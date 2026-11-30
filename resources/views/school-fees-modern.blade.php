@@ -21,7 +21,9 @@
     $programTitle = DB::table('program')->where('code', $student->program ?? '')->value('title') ?: ($student->program ?? '—');
     $facultyTitle = DB::table('faculty')->where('code', $student->faculty ?? '')->value('title') ?: ($student->faculty ?? '—');
     $departmentTitle = DB::table('department')->where('code', $student->department ?? '')->value('title') ?: ($student->department ?? '—');
-    $logo = is_file(public_path('uploads/setting/pic.jpg')) ? asset('uploads/setting/pic.jpg') : asset('card/logo.png');
+    $logo = is_file(public_path('uploads/setting/pic.jpg'))
+        ? asset('uploads/setting/pic.jpg')
+        : (is_file(public_path('uploads/logo2.png')) ? asset('uploads/logo2.png') : asset('card/logo.png'));
     $money = static fn ($value) => '₦' . number_format((float) $value, 2);
 @endphp
 <!doctype html>
