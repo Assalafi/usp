@@ -1125,6 +1125,9 @@ class InvoicesController extends Controller
                 ->get();
 
             $hasPostUtme = false;
+            $schoolFeePaid = false;
+            $assignedIdNumber = null;
+            $assignedIdNo = null;
             foreach ($invoices as $invoice) {
                 if ($invoice->description == 'HOSTEL-MAINTENANCE/FEES') {
                     // Update hostel payment status
@@ -1155,6 +1158,7 @@ class InvoicesController extends Controller
                     }
                 } elseif ($invoice->description == 'UNIVERSITY OF MAIDUGURI-1000127 FEES') {
                     // Handle ID number assignment
+                    $schoolFeePaid = true;
                     $session = DB::table('session')->where('status', '1')->value('title');
 
                     $student = Student::where([
@@ -1210,10 +1214,11 @@ class InvoicesController extends Controller
 
                             if ((string) $existingInvoice->username === (string) session('id')) {
                                 $req->session()->put('id_number', $id_number);
+                                $req->session()->put('id_no', $id_no);
                             }
                             $req->session()->put('log', '1');
-
-                            return $this->verificationNotice($req, 'success', $id_number . ' assigned as your ID Number');
+                            $assignedIdNumber = $id_number;
+                            $assignedIdNo = $id_no;
                         }
                     }
                 } elseif ($invoice->description == 'POST UTME') {
@@ -1226,6 +1231,16 @@ class InvoicesController extends Controller
                 $req->session()->put('log', '1');
                 $req->session()->forget('payment');
                 return redirect('/application')->with('success', 'Successfully Paid');
+            }
+            if ($schoolFeePaid && (string) $existingInvoice->username === (string) session('id')) {
+                $req->session()->forget('payment');
+                $req->session()->put('log', '1');
+                if ($assignedIdNumber !== null) {
+                    $req->session()->put('id_number', $assignedIdNumber);
+                    $req->session()->put('id_no', $assignedIdNo);
+                    return redirect('/dash')->with('success', $assignedIdNumber . ' assigned as your ID Number. Your school-fee payment was confirmed.');
+                }
+                return redirect('/dash')->with('success', 'Your school-fee payment was confirmed successfully.');
             }
             return $this->verificationNotice($req, 'success', 'Payment verified successfully.');
         }, 3);
