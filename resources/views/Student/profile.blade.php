@@ -341,20 +341,22 @@
                                 </div>
                                 {{-- Print BIO Data/Course Registration --}}
                                 @if (session('activeProfile') == 1)
-                                     <form action="{{ url('/student-details-pdf') }}" method="GET" target="_blank" class="student-bio-print-form mt-2">
-                                         <label for="bio-print-session" class="small font-weight-bold text-muted mb-1">Session for course registration</label>
-                                         <div class="input-group">
+                                     <form action="{{ url('/student-details-pdf') }}" method="GET" target="_blank" class="student-bio-print-form mt-3">
+                                         <div class="student-bio-print-heading">
+                                             <span class="student-bio-print-icon"><i class="fas fa-file-signature" aria-hidden="true"></i></span>
+                                             <span><strong>Print BIO Data / Course Registration</strong><small>Choose the session to include in your printout.</small></span>
+                                         </div>
+                                         <label for="bio-print-session" class="student-bio-print-label">Academic session</label>
+                                         <div class="student-bio-print-controls">
                                              <select id="bio-print-session" name="session" class="form-control" required>
-                                                 <option value="">Select session</option>
+                                                 <option value="">Select academic session</option>
                                                  @foreach ($availableSessions as $sessionOption)
                                                      <option value="{{ $sessionOption->title }}" {{ $sessionOption->title === $currentSession ? 'selected' : '' }}>{{ $sessionOption->title }}{{ $sessionOption->title === $currentSession ? ' — current' : '' }}</option>
                                                  @endforeach
                                              </select>
-                                             <div class="input-group-append">
-                                                 <button type="submit" class="btn btn-primary"><i class="fas fa-print mr-1"></i> Print</button>
-                                             </div>
+                                             <button type="submit" class="btn btn-primary student-bio-print-submit"><i class="fas fa-print mr-1" aria-hidden="true"></i>Open printout</button>
                                          </div>
-                                         <small class="form-text text-muted">Your BIO Data will include courses registered in the selected session.</small>
+                                         <small class="student-bio-print-help"><i class="fas fa-circle-info mr-1" aria-hidden="true"></i>Registered courses are loaded from the selected session.</small>
                                      </form>
                                 @else
                                     <a href="#" class="btn btn-warning" style="width: 100%"><i
@@ -2051,6 +2053,18 @@
         .student-profile-page .sp-page-edit-disabled:hover { background:#eef3f7; color:#64748b; }
         .student-profile-page .sp-card-edit-action { margin-top:.7rem; }
         .student-profile-page .sp-card-edit-action .sp-page-edit { width:100%; justify-content:center; }
+         .student-profile-page .student-bio-print-form { padding:1rem; border:1px solid #dcecf5; border-radius:14px; background:linear-gradient(135deg,#f7fcff,#eef8fd); box-shadow:0 5px 14px rgba(35,108,145,.07); }
+         .student-profile-page .student-bio-print-heading { display:flex; align-items:center; gap:.7rem; margin-bottom:.9rem; color:#17445d; }
+         .student-profile-page .student-bio-print-heading > span:last-child { display:flex; flex-direction:column; gap:.16rem; min-width:0; }
+         .student-profile-page .student-bio-print-heading strong { font-size:.84rem; line-height:1.25; }
+         .student-profile-page .student-bio-print-heading small { color:#6c8492; font-size:.72rem; line-height:1.3; }
+         .student-profile-page .student-bio-print-icon { display:grid; place-items:center; flex:0 0 auto; width:36px; height:36px; border-radius:11px; background:#d9f0fb; color:#1379ad; font-size:.95rem; }
+         .student-profile-page .student-bio-print-label { display:block; margin-bottom:.35rem; color:#607b8b; font-size:.72rem; font-weight:800; letter-spacing:.03em; text-transform:uppercase; }
+         .student-profile-page .student-bio-print-controls { display:flex; align-items:stretch; gap:.55rem; }
+         .student-profile-page .student-bio-print-controls select { min-width:0; flex:1 1 auto; height:45px; border:1px solid #c8dfe9; border-radius:10px; color:#21475d; background:#fff; font-size:.82rem; }
+         .student-profile-page .student-bio-print-submit { flex:0 0 auto; min-height:45px; padding:.6rem .85rem; border:0; border-radius:10px; background:#168ac4; box-shadow:0 5px 12px rgba(22,138,196,.2); font-size:.78rem; font-weight:800; white-space:nowrap; }
+         .student-profile-page .student-bio-print-submit:hover { background:#0f72a5; }
+         .student-profile-page .student-bio-print-help { display:block; margin-top:.55rem; color:#708996; font-size:.7rem; line-height:1.35; }
         .student-profile-page .sp-secure-pill { display:inline-flex; align-items:center; gap:.4rem; border:1px solid #ccebdc; background:#effaf4; color:#278155; border-radius:999px; padding:.5rem .8rem; white-space:nowrap; font-size:.78rem; font-weight:700; }
         .student-profile-page form > .row > .col-md-12 > .card { border:1px solid #e5eef5; }
         .student-profile-page .nav-pills { position:sticky; top:0; z-index:4; margin:-.25rem -.25rem 1rem; padding:.4rem; box-shadow:0 5px 14px rgba(35,78,105,.06); }
@@ -2127,6 +2141,9 @@
             .student-profile-page .sp-documents-heading p { margin-top:.55rem; }
             .student-profile-page .sp-document-list { grid-template-columns:1fr; }
             .student-profile-page .sp-card-edit-action { margin-top:.55rem; }
+             .student-profile-page .student-bio-print-form { padding:.85rem; }
+             .student-profile-page .student-bio-print-controls { flex-direction:column; gap:.5rem; }
+             .student-profile-page .student-bio-print-controls select,.student-profile-page .student-bio-print-submit { width:100%; min-height:44px; }
             .student-profile-page .sp-edit-intro { align-items:flex-start; flex-direction:column; margin:.9rem 0 .6rem; gap:.55rem; }
             .student-profile-page .sp-edit-actions { width:100%; justify-content:space-between; }
             .student-profile-page .sp-page-edit { flex:1; justify-content:center; }
