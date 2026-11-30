@@ -85,13 +85,10 @@ class InterUniversityTransferController extends Controller
             ->orderBy('id', 'desc')
             ->first();
 
-        // Check if has paid
-        $hasPaid = DB::table('invoices')
-            ->where('username', session('id'))
-            ->where('description', 'INTER-UNIVERSITY TRANSFER FEE')
-            ->where('session', session('system_session'))
-            ->where('status', 'Paid')
-            ->exists();
+        // Payment data can contain legacy spacing/casing differences. Use the
+        // same normalized check everywhere so a verified invoice unlocks the
+        // application consistently.
+        $hasPaid = $this->hasPaidTransferInvoice(session('system_session'));
 
         $data = [
             'page' => 'inter university transfer',
@@ -115,15 +112,14 @@ class InterUniversityTransferController extends Controller
             return redirect('/')->with('error', 'Unauthorized access');
         }
 
-        $transferInvoices = DB::table('invoices')
-            ->where('username', session('id'))
-            ->where('description', 'INTER-UNIVERSITY TRANSFER FEE')
+        $transferInvoices = $this->transferInvoiceQuery()
             ->orderByDesc('id')
             ->get();
 
         $currentSession = trim((string) session('system_session'));
         $currentPaid = $transferInvoices->contains(function ($invoice) use ($currentSession) {
-            return (string) $invoice->session === $currentSession && (string) $invoice->status === 'Paid';
+            return trim((string) $invoice->session) === $currentSession
+                && in_array(strtolower(trim((string) $invoice->status)), ['paid', 'successful', 'completed'], true);
         });
         $currentPending = $transferInvoices
             ->first(function ($invoice) use ($currentSession) {
@@ -164,13 +160,37 @@ class InterUniversityTransferController extends Controller
      */
     private function currentPendingTransferInvoice()
     {
-        return DB::table('invoices')
-            ->where('username', session('id'))
-            ->where('description', 'INTER-UNIVERSITY TRANSFER FEE')
-            ->where('session', session('system_session'))
-            ->where('status', 'Pending')
+        return $this->transferInvoiceQuery()
+            ->whereRaw('TRIM(session) = ?', [trim((string) session('system_session'))])
+            ->whereRaw("LOWER(TRIM(status)) = 'pending'")
             ->whereNotNull('rrr')
             ->first();
+    }
+
+    /**
+     * Base query for transfer invoices, normalizing legacy description data.
+     */
+    private function transferInvoiceQuery()
+    {
+        return DB::table('invoices')
+            ->where('username', session('id'))
+            ->whereRaw('UPPER(TRIM(description)) = ?', ['INTER-UNIVERSITY TRANSFER FEE']);
+    }
+
+    /**
+     * Determine whether the signed-in transfer applicant has a completed
+     * payment for a particular session.
+     */
+    private function hasPaidTransferInvoice($session = null)
+    {
+        $query = $this->transferInvoiceQuery()
+            ->whereRaw("LOWER(TRIM(status)) IN ('paid', 'successful', 'completed')");
+
+        if ($session !== null) {
+            $query->whereRaw('TRIM(session) = ?', [trim((string) $session)]);
+        }
+
+        return $query->exists();
     }
 
     /**
@@ -189,12 +209,7 @@ class InterUniversityTransferController extends Controller
         // A completed payment for the current session must remain the only
         // payable transfer fee. Older-session references are still displayed
         // and can be verified independently on the payment history page.
-        $currentPaid = DB::table('invoices')
-            ->where('username', session('id'))
-            ->where('description', 'INTER-UNIVERSITY TRANSFER FEE')
-            ->where('session', session('system_session'))
-            ->where('status', 'Paid')
-            ->exists();
+        $currentPaid = $this->hasPaidTransferInvoice(session('system_session'));
 
         if ($currentPaid) {
             return response()->json([
@@ -294,9 +309,7 @@ class InterUniversityTransferController extends Controller
             return redirect('/inter-university-transfer/payment')->with('error', 'RRR is required for verification');
         }
 
-        $invoice = DB::table('invoices')
-            ->where('username', session('id'))
-            ->where('description', 'INTER-UNIVERSITY TRANSFER FEE')
+        $invoice = $this->transferInvoiceQuery()
             ->where('rrr', $rrr)
             ->first();
 
@@ -366,12 +379,7 @@ class InterUniversityTransferController extends Controller
         }
 
         // Check payment
-        $hasPaid = DB::table('invoices')
-            ->where('username', session('id'))
-            ->where('description', 'INTER-UNIVERSITY TRANSFER FEE')
-            ->where('session', session('system_session'))
-            ->where('status', 'Paid')
-            ->exists();
+        $hasPaid = $this->hasPaidTransferInvoice(session('system_session'));
 
         if (!$hasPaid) {
             return redirect('/inter-university-transfer/payment')->with('error', 'Please complete payment first.');
