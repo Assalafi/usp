@@ -5,7 +5,7 @@
             <ul class="breadcrumb"><li class="breadcrumb-item"><a href="/dash"><i class="feather icon-home"></i></a></li><li class="breadcrumb-item"><a href="/inter-university-transfer">Transfer</a></li><li class="breadcrumb-item"><a href="#">Payments</a></li></ul>
         </div></div></div></div>
         <div class="transfer-pay-shell">
-            <section class="transfer-pay-hero"><div><span class="transfer-pay-eyebrow">Inter-university transfer</span><h1>Keep every payment reference in one place.</h1><p>Each reference below is separate. Pay or verify it from its own card, including payments from earlier sessions.</p></div><div class="transfer-pay-hero-icon" aria-hidden="true"><i class="fas fa-receipt"></i></div></section>
+            <section class="transfer-pay-hero transfer-pay-hero-compact"><div><span class="transfer-pay-eyebrow">Transfer payments</span><h1>Payment history</h1><p>View and manage your transfer payment references.</p></div></section>
             @if (session('error'))<div class="transfer-pay-alert transfer-pay-alert-danger" role="alert"><i class="fas fa-exclamation-circle"></i><span>{{ session('error') }}</span></div>@endif
             @if (session('success'))<div class="transfer-pay-alert transfer-pay-alert-success" role="status"><i class="fas fa-check-circle"></i><span>{{ session('success') }}</span></div>@endif
             @if (session('info'))<div class="transfer-pay-alert transfer-pay-alert-info" role="status"><i class="fas fa-info-circle"></i><span>{{ session('info') }}</span></div>@endif
@@ -77,6 +77,13 @@
     .transfer-payment-page .page-wrapper { padding-top: 0 !important; }
     .transfer-payment-page .transfer-pay-shell { padding-top: 18px; }
     @media (max-width: 767px) { .transfer-payment-page .transfer-pay-shell { padding-top: 10px; } }
+</style>
+<style>
+    .transfer-pay-hero.transfer-pay-hero-compact { background: #ffffff; color: #18344d; border: 1px solid #dfe8f0; box-shadow: 0 5px 18px rgba(31, 52, 78, .05); padding: 22px 24px; }
+    .transfer-pay-hero-compact .transfer-pay-eyebrow { color: #287ea9; }
+    .transfer-pay-hero-compact h1 { color: #18344d; font-size: 1.55rem; margin: 5px 0 3px; }
+    .transfer-pay-hero-compact p { color: #6c7d8f; font-size: .88rem; }
+    @media (max-width: 767px) { .transfer-pay-hero.transfer-pay-hero-compact { padding: 18px 16px; } .transfer-pay-hero-compact h1 { font-size: 1.25rem; } }
 </style>
 <script>
 (function () {
