@@ -1,212 +1,74 @@
-<!-- Start Content-->
-<div class="main-body">
+<div class="main-body transfer-payment-page">
     <div class="page-wrapper">
-        <div class="page-header">
-            <div class="page-block">
-                <div class="row align-items-center">
-                    <div class="col-md-12">
-                        <div class="page-header-title">
-                            <h5 class="m-b-10">Inter-University Transfer - Payment</h5>
-                        </div>
-                        <ul class="breadcrumb">
-                            <li class="breadcrumb-item"><a href="/dash"><i class="feather icon-home"></i></a></li>
-                            <li class="breadcrumb-item"><a href="/inter-university-transfer">Transfer</a></li>
-                            <li class="breadcrumb-item"><a href="#!">Payment</a></li>
-                        </ul>
-                    </div>
+        <div class="page-header transfer-page-header"><div class="page-block"><div class="row align-items-center"><div class="col-md-12">
+            <div class="page-header-title"><h5 class="m-b-10"><i class="fas fa-exchange-alt mr-2"></i>Transfer payment centre</h5><p class="transfer-page-subtitle mb-0">Review every transfer payment and complete any payment still waiting.</p></div>
+            <ul class="breadcrumb"><li class="breadcrumb-item"><a href="/dash"><i class="feather icon-home"></i></a></li><li class="breadcrumb-item"><a href="/inter-university-transfer">Transfer</a></li><li class="breadcrumb-item"><a href="#">Payments</a></li></ul>
+        </div></div></div></div>
+        <div class="transfer-pay-shell">
+            <section class="transfer-pay-hero"><div><span class="transfer-pay-eyebrow">Inter-university transfer</span><h1>Keep every payment reference in one place.</h1><p>Each reference below is separate. Pay or verify it from its own card, including payments from earlier sessions.</p></div><div class="transfer-pay-hero-icon" aria-hidden="true"><i class="fas fa-receipt"></i></div></section>
+            @if (session('error'))<div class="transfer-pay-alert transfer-pay-alert-danger" role="alert"><i class="fas fa-exclamation-circle"></i><span>{{ session('error') }}</span></div>@endif
+            @if (session('success'))<div class="transfer-pay-alert transfer-pay-alert-success" role="status"><i class="fas fa-check-circle"></i><span>{{ session('success') }}</span></div>@endif
+            @if (session('info'))<div class="transfer-pay-alert transfer-pay-alert-info" role="status"><i class="fas fa-info-circle"></i><span>{{ session('info') }}</span></div>@endif
+            <section class="transfer-pay-stat-grid" aria-label="Payment summary">
+                <div class="transfer-pay-stat"><span class="transfer-pay-stat-icon transfer-pay-stat-blue"><i class="fas fa-layer-group"></i></span><div><strong>{{ $payments->count() }}</strong><small>All payments</small></div></div>
+                <div class="transfer-pay-stat"><span class="transfer-pay-stat-icon transfer-pay-stat-green"><i class="fas fa-check-circle"></i></span><div><strong>{{ $paidCount }}</strong><small>Verified</small></div></div>
+                <div class="transfer-pay-stat"><span class="transfer-pay-stat-icon transfer-pay-stat-amber"><i class="fas fa-clock"></i></span><div><strong>{{ $pendingCount }}</strong><small>Waiting for action</small></div></div>
+            </section>
+            <section class="transfer-pay-current">
+                <div class="transfer-pay-section-heading"><div><span class="transfer-pay-kicker">Current session</span><h2>{{ $currentSession ?: 'Current session' }}</h2></div>
+                    @if ($currentPaid)<span class="transfer-pay-pill transfer-pay-pill-success"><i class="fas fa-check"></i> Payment complete</span>
+                    @elseif ($currentPending)<span class="transfer-pay-pill transfer-pay-pill-warning"><i class="fas fa-hourglass-half"></i> Payment waiting</span>
+                    @else<span class="transfer-pay-pill transfer-pay-pill-neutral"><i class="fas fa-plus"></i> New payment</span>@endif
                 </div>
-            </div>
-        </div>
-
-        <div class="row justify-content-center">
-            <div class="col-lg-8">
-                <div class="card">
-                    <div class="card-header bg-primary text-white">
-                        <h5 class="mb-0"><i class="fas fa-credit-card mr-2"></i> Transfer Fee Payment</h5>
+                @if ($currentPaid)
+                    <div class="transfer-pay-state transfer-pay-state-success"><div class="transfer-pay-state-icon"><i class="fas fa-check"></i></div><div><h3>Your transfer payment is complete.</h3><p>You can continue with your transfer application for {{ $currentSession }}.</p></div><a class="btn transfer-pay-btn transfer-pay-btn-success" href="/inter-university-transfer"><i class="fas fa-arrow-right mr-1"></i> Continue</a></div>
+                @elseif ($currentPending)
+                    <div class="transfer-pay-state transfer-pay-state-warning"><div class="transfer-pay-state-icon"><i class="fas fa-clock"></i></div><div><h3>A payment is already waiting for this session.</h3><p>Use the payment card below to continue or verify the same reference after you have paid.</p></div></div>
+                @else
+                    <div class="transfer-pay-create"><div class="transfer-pay-create-copy"><h3>Start a new transfer payment</h3><p>Select where the transfer is coming from. The amount shown includes the applicable payment charge.</p></div>
+                        <div class="transfer-pay-create-controls"><label for="transferType">Transfer type <span>*</span></label><select class="form-control" id="transferType" aria-describedby="transferAmountHint"><option value="">Select transfer type</option><option value="within_nigeria">Within Nigeria — ₦{{ number_format($withinNigeriaFee, 2) }}</option><option value="abroad">From outside Nigeria — ₦{{ number_format($abroadFee, 2) }}</option></select><div id="transferAmountHint" class="transfer-pay-selected-amount" aria-live="polite">Select a transfer type to see the amount.</div><button type="button" id="createPayBtn" class="btn transfer-pay-btn transfer-pay-btn-primary" disabled><span class="transfer-pay-btn-label"><i class="fas fa-credit-card mr-1"></i> Create payment</span><span class="transfer-pay-spinner" aria-hidden="true"></span></button><div id="createPayStatus" class="transfer-pay-inline-status" role="status" aria-live="polite"></div></div>
                     </div>
-                    <div class="card-body">
-                        <div class="alert alert-info">
-                            <strong>Payment Information:</strong>
-                            <table class="table table-sm table-borderless mt-2 mb-0">
-                                <tr>
-                                    <td><i class="fas fa-arrow-right mr-1"></i> Within Nigeria:</td>
-                                    <td><strong>&#8358;{{ number_format($withinNigeriaFee, 2) }}</strong></td>
-                                </tr>
-                                <tr>
-                                    <td><i class="fas fa-arrow-right mr-1"></i> From Abroad:</td>
-                                    <td><strong>&#8358;{{ number_format($abroadFee, 2) }}</strong></td>
-                                </tr>
-                            </table>
-                        </div>
-
-                        <div class="form-group mb-4">
-                            <label><strong>Select Transfer Type <span class="text-danger">*</span></strong></label>
-                            <select class="form-control" id="transferType" required>
-                                <option value="">-- Select Transfer Type --</option>
-                                <option value="within_nigeria">Within Nigeria -
-                                    &#8358;{{ number_format($withinNigeriaFee, 2) }}</option>
-                                <option value="abroad">From Abroad - &#8358;{{ number_format($abroadFee, 2) }}</option>
-                            </select>
-                        </div>
-
-                        <div id="paymentAmount" class="text-center mb-4" style="display:none;">
-                            <h4>Amount to Pay: <span id="amountDisplay" class="text-primary">&#8358;0.00</span></h4>
-                        </div>
-
-                        @if ($existingRrr)
-                            <div class="alert alert-warning">
-                                <strong>Existing RRR Found:</strong> {{ $existingRrr }}<br>
-                                <small>You have a pending payment. Use the buttons below to complete or verify
-                                    it.</small>
-                            </div>
-                        @endif
-
-                        <div class="text-center">
-                            <button type="button" id="payBtn" class="btn btn-primary btn-lg mr-2" disabled>
-                                <i class="fas fa-money-bill-wave mr-2"></i> Pay with Remita
-                            </button>
-                            <button type="button" id="verifyBtn" class="btn btn-success btn-lg" style="display:none;">
-                                <i class="fas fa-check-circle mr-2"></i> Verify Payment
-                            </button>
-                        </div>
-
-                        <div id="loadingDiv" class="text-center mt-3" style="display:none;">
-                            <div class="spinner-border text-primary" role="status">
-                                <span class="sr-only">Loading...</span>
-                            </div>
-                            <p class="mt-2">Initializing payment...</p>
-                        </div>
+                @endif
+            </section>
+            <section class="transfer-pay-history">
+                <div class="transfer-pay-section-heading transfer-pay-history-heading"><div><span class="transfer-pay-kicker">Payment history</span><h2>All transfer payment references</h2></div><span class="transfer-pay-history-note">Each reference has its own actions</span></div>
+                <div class="transfer-pay-guidance"><i class="fas fa-shield-alt"></i><span>After paying, verify the matching RRR on the same card. A verified payment is kept in your history for reference.</span></div>
+                @if ($payments->count())
+                    <div class="transfer-pay-list">
+                        @foreach ($payments as $payment)
+                            @php $status = strtolower(trim((string) ($payment->status ?? ''))); $isPaid = $status === 'paid'; $isPending = $status === 'pending'; $paymentDate = !empty($payment->created_at) ? $payment->created_at : ($payment->created ?? null); @endphp
+                            <article class="transfer-pay-record" data-payment-row data-rrr="{{ $payment->rrr }}" data-amount="{{ (float) $payment->amount }}">
+                                <div class="transfer-pay-record-status {{ $isPaid ? 'is-paid' : ($isPending ? 'is-pending' : 'is-other') }}"><span class="transfer-pay-record-icon"><i class="fas {{ $isPaid ? 'fa-check' : ($isPending ? 'fa-clock' : 'fa-file-invoice') }}"></i></span><span>{{ $isPaid ? 'Verified' : ($isPending ? 'Waiting for payment' : ucfirst($status ?: 'Recorded')) }}</span></div>
+                                <div class="transfer-pay-record-main"><div class="transfer-pay-record-title-row"><h3>Inter-university transfer fee</h3><strong>₦{{ number_format((float) $payment->amount, 2) }}</strong></div><div class="transfer-pay-record-meta"><span><i class="fas fa-calendar-alt"></i> Session {{ $payment->session ?: 'Not specified' }}</span><span><i class="fas fa-clock"></i> {{ $paymentDate ? date('d M Y, h:i A', strtotime($paymentDate)) : 'Date not available' }}</span></div><div class="transfer-pay-rrr"><span>RRR</span><code>{{ $payment->rrr ?: 'Not available' }}</code></div></div>
+                                <div class="transfer-pay-record-actions">
+                                    @if ($isPending && $payment->rrr)
+                                        <button type="button" class="btn transfer-pay-btn transfer-pay-btn-primary js-transfer-pay" data-rrr="{{ $payment->rrr }}" data-amount="{{ (float) $payment->amount }}"><span class="transfer-pay-btn-label"><i class="fas fa-credit-card mr-1"></i> Pay now</span><span class="transfer-pay-spinner" aria-hidden="true"></span></button>
+                                        <button type="button" class="btn transfer-pay-btn transfer-pay-btn-outline js-transfer-verify" data-rrr="{{ $payment->rrr }}"><span class="transfer-pay-btn-label"><i class="fas fa-check-circle mr-1"></i> Verify payment</span><span class="transfer-pay-spinner" aria-hidden="true"></span></button>
+                                    @elseif ($isPaid)<span class="transfer-pay-verified-label"><i class="fas fa-check-circle"></i> Payment verified</span>
+                                    @else<span class="transfer-pay-muted-label">No action available</span>@endif
+                                </div>
+                            </article>
+                        @endforeach
                     </div>
-                </div>
-            </div>
+                @else
+                    <div class="transfer-pay-empty"><span><i class="fas fa-receipt"></i></span><h3>No transfer payments yet</h3><p>Create your first payment above and it will appear here with its RRR and payment actions.</p></div>
+                @endif
+            </section>
         </div>
     </div>
 </div>
-
-@php
-    $remitaMode = \App\Http\Controllers\SystemSettingsController::get('remita_mode', 'demo');
-    $remitaJsUrl =
-        $remitaMode == 'live'
-            ? 'https://login.remita.net/payment/v1/remita-pay-inline.bundle.js'
-            : 'https://demo.remita.net/payment/v1/remita-pay-inline.bundle.js';
-@endphp
+@php $remitaMode = \App\Http\Controllers\SystemSettingsController::get('remita_mode', 'demo'); $remitaJsUrl = $remitaMode == 'live' ? 'https://login.remita.net/payment/v1/remita-pay-inline.bundle.js' : 'https://demo.remita.net/payment/v1/remita-pay-inline.bundle.js'; @endphp
 <script src="{{ $remitaJsUrl }}"></script>
-
-<script>
-    var currentRrr = "{{ $existingRrr ?? '' }}";
-    var currentAmount = {{ $existingAmount ?? 0 }};
-
-    $('#transferType').on('change', function() {
-        var type = $(this).val();
-        if (type) {
-            var amount = type == 'within_nigeria' ? {{ $withinNigeriaFee }} : {{ $abroadFee }};
-            $('#amountDisplay').html('&#8358;' + amount.toLocaleString('en-NG', {
-                minimumFractionDigits: 2
-            }));
-            $('#paymentAmount').show();
-            $('#payBtn').prop('disabled', false);
-        } else {
-            $('#paymentAmount').hide();
-            $('#payBtn').prop('disabled', true);
-        }
-    });
-
-    @if ($existingRrr)
-        $('#verifyBtn').show();
-        $('#transferType').prop('disabled', true);
-        $('#payBtn').text('Pay Existing RRR: {{ $existingRrr }}').prop('disabled', false);
-    @endif
-
-    $('#payBtn').on('click', function() {
-        if (currentRrr) {
-            makePayment(currentRrr, currentAmount);
-            return;
-        }
-
-        var transferType = $('#transferType').val();
-        if (!transferType) {
-            swal('Error', 'Please select transfer type', 'error');
-            return;
-        }
-
-        initializePayment(transferType);
-    });
-
-    $('#verifyBtn').on('click', function() {
-        var rrr = currentRrr || prompt('Enter your RRR number:');
-        if (rrr) {
-            window.location.href = '/inter-university-transfer/verify?rrr=' + rrr;
-        }
-    });
-
-    function initializePayment(transferType) {
-        $('#loadingDiv').show();
-        $('#payBtn').prop('disabled', true);
-
-        $.ajax({
-            url: '{{ route('inter-transfer.initialize-payment') }}',
-            type: 'POST',
-            data: {
-                _token: '{{ csrf_token() }}',
-                transfer_type: transferType
-            },
-            success: function(response) {
-                $('#loadingDiv').hide();
-                if (response.success) {
-                    currentRrr = response.rrr;
-                    currentAmount = response.amount;
-                    $('#verifyBtn').show();
-                    makePayment(response.rrr, response.amount);
-                }
-            },
-            error: function(xhr) {
-                $('#loadingDiv').hide();
-                $('#payBtn').prop('disabled', false);
-                var msg = xhr.responseJSON ? xhr.responseJSON.error : 'Payment initialization failed';
-                swal('Error', msg, 'error');
-            }
-        });
-    }
-
-    function makePayment(rrr, amount) {
-        console.log('=== Payment Debug ===');
-        console.log('RRR:', rrr);
-        console.log('Amount:', amount);
-        console.log('RmPaymentEngine available:', typeof RmPaymentEngine !== 'undefined');
-
-        try {
-            var paymentEngine = RmPaymentEngine.init({
-                key: "{{ config('services.remita.public_key') }}",
-                processRrr: true,
-                channels: 'card,bank,branch,ussd,qr,ibank,paywithremita,buyoncredit,wallet,phonenumber,transfer,enaira',
-                transactionId: Math.floor(Math.random() * 1101233),
-                extendedData: {
-                    customFields: [{
-                        name: "rrr",
-                        value: rrr
-                    }]
-                },
-                onSuccess: function(response) {
-                    console.log('Payment successful:', response);
-                    window.location.href = '/inter-university-transfer/verify?rrr=' + rrr;
-                },
-                onError: function(response) {
-                    console.log('Payment error:', response);
-                    swal('Payment Error',
-                        'Payment could not be completed. Please try again or use Verify Payment.',
-                        'error');
-                },
-                onClose: function() {
-                    console.log('Payment window closed');
-                    $('#payBtn').prop('disabled', false);
-                }
-            });
-
-            paymentEngine.showPaymentWidget();
-        } catch (error) {
-            console.error('Error initializing payment:', error);
-            swal('Payment Error', 'Could not initialize payment widget. Please try again.', 'error');
-            $('#payBtn').prop('disabled', false);
-        }
-    }
-</script>
+<style>
+.transfer-payment-page{background:#f4f7fb;min-height:100%}.transfer-page-header{margin-bottom:0}.transfer-page-subtitle{color:#6b7b90;font-size:.9rem}.transfer-pay-shell{max-width:1180px;margin:0 auto;padding:0 18px 48px}.transfer-pay-hero{background:linear-gradient(120deg,#0f4c81,#168ac0);color:#fff;border-radius:18px;padding:28px 30px;display:flex;justify-content:space-between;gap:20px;align-items:center;box-shadow:0 14px 34px rgba(15,76,129,.18)}.transfer-pay-eyebrow,.transfer-pay-kicker{text-transform:uppercase;letter-spacing:.1em;font-weight:700;font-size:.7rem}.transfer-pay-hero h1{font-size:clamp(1.45rem,3vw,2.15rem);margin:7px 0 8px;font-weight:700}.transfer-pay-hero p{margin:0;max-width:680px;color:rgba(255,255,255,.86)}.transfer-pay-hero-icon{width:66px;height:66px;border-radius:18px;background:rgba(255,255,255,.16);display:grid;place-items:center;font-size:1.8rem;flex:0 0 auto}.transfer-pay-alert{margin-top:18px;border-radius:12px;padding:13px 16px;display:flex;gap:10px;align-items:flex-start;font-size:.9rem}.transfer-pay-alert-danger{color:#8e2730;background:#fff0f1;border:1px solid #f5c9cd}.transfer-pay-alert-success{color:#166534;background:#edfbf2;border:1px solid #bde8c9}.transfer-pay-alert-info{color:#0e5575;background:#edf8fd;border:1px solid #c4e8f5}.transfer-pay-stat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:18px 0}.transfer-pay-stat{background:#fff;border:1px solid #e4ebf3;border-radius:14px;padding:17px;display:flex;align-items:center;gap:12px;box-shadow:0 4px 14px rgba(31,52,78,.04)}.transfer-pay-stat-icon{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;font-size:1.05rem}.transfer-pay-stat-blue{color:#0b66a5;background:#e7f3fb}.transfer-pay-stat-green{color:#17804c;background:#eaf8ef}.transfer-pay-stat-amber{color:#9a6700;background:#fff6dd}.transfer-pay-stat strong{display:block;font-size:1.35rem;line-height:1.1;color:#19324d}.transfer-pay-stat small{color:#72839a}.transfer-pay-current,.transfer-pay-history{background:#fff;border:1px solid #e4ebf3;border-radius:16px;padding:22px;margin-top:16px;box-shadow:0 5px 20px rgba(31,52,78,.04)}.transfer-pay-section-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px}.transfer-pay-section-heading h2{font-size:1.22rem;margin:3px 0 0;color:#1a334d;font-weight:700}.transfer-pay-kicker{color:#287ea9}.transfer-pay-pill{border-radius:999px;padding:7px 11px;font-size:.78rem;font-weight:700;white-space:nowrap}.transfer-pay-pill-success{color:#167143;background:#e7f7ed}.transfer-pay-pill-warning{color:#8a6000;background:#fff5d9}.transfer-pay-pill-neutral{color:#38627b;background:#edf4f8}.transfer-pay-state{display:flex;align-items:center;gap:13px;border-radius:13px;padding:16px}.transfer-pay-state-success{background:#effaf3;border:1px solid #c6ead1}.transfer-pay-state-warning{background:#fff9e9;border:1px solid #f1dfaa}.transfer-pay-state-icon{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;flex:0 0 auto}.transfer-pay-state-success .transfer-pay-state-icon{color:#16804c;background:#d7f2df}.transfer-pay-state-warning .transfer-pay-state-icon{color:#946b08;background:#ffedb2}.transfer-pay-state h3,.transfer-pay-create h3{margin:0 0 3px;color:#20384e;font-size:1rem}.transfer-pay-state p,.transfer-pay-create p{margin:0;color:#66798d;font-size:.87rem}.transfer-pay-state .transfer-pay-btn{margin-left:auto}.transfer-pay-create{display:grid;grid-template-columns:1fr minmax(280px,380px);gap:26px;align-items:end}.transfer-pay-create-controls label{color:#29445d;font-weight:700;font-size:.85rem;display:block;margin-bottom:6px}.transfer-pay-create-controls label span{color:#cf3c4b}.transfer-pay-create-controls select{height:44px;border-radius:9px;border-color:#d9e3ec}.transfer-pay-selected-amount{min-height:22px;color:#64788d;font-size:.82rem;margin:7px 0 10px}.transfer-pay-btn{border-radius:9px;min-height:40px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:5px;position:relative}.transfer-pay-btn-primary{color:#fff!important;background:#0f73ae;border-color:#0f73ae}.transfer-pay-btn-primary:hover{background:#095f92;border-color:#095f92;color:#fff!important}.transfer-pay-btn-success{color:#fff!important;background:#17804c;border-color:#17804c}.transfer-pay-btn-outline{color:#0e679c!important;background:#fff;border:1px solid #94c7df}.transfer-pay-btn-outline:hover{color:#084d75!important;background:#eef8fd}.transfer-pay-btn[disabled]{opacity:.7;cursor:wait}.transfer-pay-spinner{width:14px;height:14px;border:2px solid rgba(255,255,255,.35);border-top-color:currentColor;border-radius:50%;display:none;animation:transfer-pay-spin .7s linear infinite}.transfer-pay-btn-outline .transfer-pay-spinner{border-color:rgba(15,115,174,.2);border-top-color:#0f73ae}.transfer-pay-btn.is-busy .transfer-pay-spinner{display:inline-block}.transfer-pay-btn.is-busy .transfer-pay-btn-label{opacity:.72}.transfer-pay-inline-status{margin-top:8px;font-size:.82rem;color:#bd303e;min-height:18px}.transfer-pay-guidance{background:#f1f8fc;color:#3c627a;border:1px solid #d8edf6;border-radius:10px;padding:11px 13px;font-size:.83rem;display:flex;gap:8px;margin-bottom:14px}.transfer-pay-history-note{color:#75879a;font-size:.82rem}.transfer-pay-list{display:grid;gap:10px}.transfer-pay-record{display:grid;grid-template-columns:145px minmax(0,1fr) 190px;gap:16px;align-items:center;border:1px solid #e5ecf3;border-radius:13px;padding:16px;background:#fbfdff}.transfer-pay-record-status{align-self:start;display:inline-flex;align-items:center;gap:7px;font-size:.75rem;font-weight:700}.transfer-pay-record-status.is-paid{color:#187446}.transfer-pay-record-status.is-pending{color:#996d08}.transfer-pay-record-status.is-other{color:#6c7e8f}.transfer-pay-record-icon{width:27px;height:27px;border-radius:8px;display:grid;place-items:center;background:#edf4f8}.is-paid .transfer-pay-record-icon{background:#e0f5e8}.is-pending .transfer-pay-record-icon{background:#fff1c8}.transfer-pay-record-title-row{display:flex;gap:10px;align-items:center;justify-content:space-between}.transfer-pay-record-title-row h3{color:#20384f;font-size:.95rem;margin:0}.transfer-pay-record-title-row strong{color:#1a334d;white-space:nowrap}.transfer-pay-record-meta{display:flex;flex-wrap:wrap;gap:10px 16px;margin:7px 0;color:#718397;font-size:.78rem}.transfer-pay-record-meta i{color:#4d89ab;margin-right:4px}.transfer-pay-rrr{display:flex;align-items:center;gap:8px;color:#718397;font-size:.78rem}.transfer-pay-rrr code{color:#22435c;background:#eef4f8;border-radius:5px;padding:3px 6px;letter-spacing:.03em}.transfer-pay-record-actions{display:flex;flex-direction:column;gap:7px}.transfer-pay-record-actions .transfer-pay-btn{width:100%;font-size:.78rem}.transfer-pay-verified-label{color:#187446;font-size:.82rem;font-weight:700;text-align:center}.transfer-pay-muted-label{color:#8292a2;font-size:.8rem;text-align:center}.transfer-pay-empty{text-align:center;padding:32px 15px;color:#718397}.transfer-pay-empty>span{width:52px;height:52px;display:grid;place-items:center;margin:0 auto 10px;border-radius:15px;color:#217ba8;background:#eaf5fb;font-size:1.25rem}.transfer-pay-empty h3{color:#27445d;font-size:1rem;margin:0 0 4px}.transfer-pay-empty p{margin:0;font-size:.86rem}@keyframes transfer-pay-spin{to{transform:rotate(360deg)}}
++@media(max-width:767px){.transfer-pay-shell{padding:0 10px 32px}.transfer-pay-hero{padding:21px 18px;border-radius:14px}.transfer-pay-hero-icon{width:48px;height:48px;font-size:1.25rem;border-radius:13px}.transfer-pay-stat-grid{gap:8px}.transfer-pay-stat{padding:12px 9px;gap:7px}.transfer-pay-stat-icon{width:32px;height:32px;font-size:.82rem}.transfer-pay-stat strong{font-size:1.1rem}.transfer-pay-stat small{font-size:.7rem}.transfer-pay-current,.transfer-pay-history{padding:15px;border-radius:13px}.transfer-pay-section-heading{align-items:flex-start;flex-direction:column}.transfer-pay-section-heading .transfer-pay-pill{align-self:flex-start}.transfer-pay-create{grid-template-columns:1fr;gap:16px}.transfer-pay-state{flex-wrap:wrap}.transfer-pay-state .transfer-pay-btn{margin-left:51px;width:calc(100% - 51px)}.transfer-pay-record{grid-template-columns:1fr;gap:10px;padding:13px}.transfer-pay-record-actions{flex-direction:row;flex-wrap:wrap}.transfer-pay-record-actions .transfer-pay-btn{flex:1 1 145px}.transfer-pay-record-title-row{align-items:flex-start;flex-direction:column;gap:5px}.transfer-pay-record-title-row strong{font-size:1rem}.transfer-pay-history-note{margin-top:-10px}}
++</style>
++<script>
++(function(){'use strict';var verifyUrl=@json(url('/inter-university-transfer/verify')),initializeUrl=@json(route('inter-transfer.initialize-payment')),csrfToken=@json(csrf_token()),remitaPublicKey=@json(config('services.remita.public_key'));var fees={within_nigeria:{{ (float)$withinNigeriaFee }},abroad:{{ (float)$abroadFee }}};
++function showMessage(title,message,type){if(typeof window.swal==='function'){window.swal(title,message,type||'info');return}var fallback=document.getElementById('createPayStatus');if(fallback)fallback.textContent=message}
++function setBusy(button,busy,label){if(!button)return;button.disabled=!!busy;button.classList.toggle('is-busy',!!busy);var node=button.querySelector('.transfer-pay-btn-label');if(node&&label)node.dataset.defaultLabel=node.dataset.defaultLabel||node.innerHTML;if(node&&busy)node.innerHTML='<i class="fas fa-spinner fa-spin mr-1"></i>'+label;if(node&&!busy&&node.dataset.defaultLabel)node.innerHTML=node.dataset.defaultLabel}
++function waitForRemita(ready,failed){var tries=0,timer=setInterval(function(){if(typeof window.RmPaymentEngine!=='undefined'){clearInterval(timer);ready();return}if(++tries>=30){clearInterval(timer);failed()}},500)}
++function openPayment(button,rrr,amount){setBusy(button,true,'Opening payment');waitForRemita(function(){try{var engine=window.RmPaymentEngine.init({key:remitaPublicKey,processRrr:true,channels:'card,bank,branch,ussd,qr,ibank,paywithremita,buyoncredit,wallet,phonenumber,transfer,enaira',transactionId:'UG-TRANSFER-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),extendedData:{customFields:[{name:'rrr',value:rrr}]},onSuccess:function(){window.location.href=verifyUrl+'?rrr='+encodeURIComponent(rrr)},onError:function(response){setBusy(button,false);var message=response&&(response.message||response.error)?(response.message||response.error):'The payment was not completed. Please try again later.';showMessage('Payment not completed',message,'error')},onClose:function(){setBusy(button,false)}});engine.showPaymentWidget()}catch(error){setBusy(button,false);showMessage('Payment service unavailable','The payment window could not be opened right now. Please try again later.','error')}},function(){setBusy(button,false);showMessage('Payment service unavailable','The payment window is still loading. Please try again later.','error')})}
++document.querySelectorAll('.js-transfer-pay').forEach(function(button){button.addEventListener('click',function(){openPayment(button,button.dataset.rrr,button.dataset.amount)})});document.querySelectorAll('.js-transfer-verify').forEach(function(button){button.addEventListener('click',function(){var rrr=button.dataset.rrr;if(!rrr)return;setBusy(button,true,'Verifying');window.location.href=verifyUrl+'?rrr='+encodeURIComponent(rrr)})});
++var typeSelect=document.getElementById('transferType'),createButton=document.getElementById('createPayBtn'),amountHint=document.getElementById('transferAmountHint'),createStatus=document.getElementById('createPayStatus');if(typeSelect&&createButton){typeSelect.addEventListener('change',function(){var amount=fees[typeSelect.value];createButton.disabled=!amount;amountHint.textContent=amount?'Amount to pay: ₦'+Number(amount).toLocaleString('en-NG',{minimumFractionDigits:2}):'Select a transfer type to see the amount.';createStatus.textContent=''});createButton.addEventListener('click',function(){var transferType=typeSelect.value;if(!transferType)return;setBusy(createButton,true,'Preparing payment');createStatus.textContent='';fetch(initializeUrl,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':csrfToken},body:JSON.stringify({transfer_type:transferType})}).then(function(response){return response.json().then(function(payload){if(!response.ok)throw new Error(payload.error||'Payment could not be prepared.');return payload})}).then(function(payload){if(!payload.success||!payload.rrr)throw new Error('Payment reference could not be created.');openPayment(createButton,payload.rrr,payload.amount)}).catch(function(error){setBusy(createButton,false);createStatus.textContent=error.message||'Payment could not be prepared. Please try again later.'})})}})();
++</script>

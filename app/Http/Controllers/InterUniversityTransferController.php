@@ -115,39 +115,62 @@ class InterUniversityTransferController extends Controller
             return redirect('/')->with('error', 'Unauthorized access');
         }
 
-        // Check if already paid
-        $hasPaid = DB::table('invoices')
+        $transferInvoices = DB::table('invoices')
             ->where('username', session('id'))
             ->where('description', 'INTER-UNIVERSITY TRANSFER FEE')
-            ->where('session', session('system_session'))
-            ->where('status', 'Paid')
-            ->exists();
+            ->orderByDesc('id')
+            ->get();
 
-        if ($hasPaid) {
-            return redirect('/inter-university-transfer')->with('info', 'Payment already completed.');
-        }
+        $currentSession = trim((string) session('system_session'));
+        $currentPaid = $transferInvoices->contains(function ($invoice) use ($currentSession) {
+            return (string) $invoice->session === $currentSession && (string) $invoice->status === 'Paid';
+        });
+        $currentPending = $transferInvoices
+            ->first(function ($invoice) use ($currentSession) {
+                return (string) $invoice->session === $currentSession
+                    && (string) $invoice->status === 'Pending'
+                    && trim((string) $invoice->rrr) !== '';
+            });
 
-        // Check for existing pending invoice
-        $existingInvoice = DB::table('invoices')
+        // Only prevent a new invoice for the current session when one is
+        // already pending. Historical invoices remain visible and verifiable.
+        $existingInvoice = $currentPending;
+
+        $withinNigeriaFee = (float) SystemSettingsController::get('inter_university_transfer_fee_nigeria', 150000);
+        $abroadFee = (float) SystemSettingsController::get('inter_university_transfer_fee_abroad', 250000);
+        $paidCount = $transferInvoices->where('status', 'Paid')->count();
+        $pendingCount = $transferInvoices->where('status', 'Pending')->count();
+
+        $data = [
+            'page' => 'inter university transfer payment',
+            'withinNigeriaFee' => $withinNigeriaFee,
+            'abroadFee' => $abroadFee,
+            'payments' => $transferInvoices,
+            'currentSession' => $currentSession,
+            'currentPaid' => $currentPaid,
+            'currentPending' => $currentPending,
+            'paidCount' => $paidCount,
+            'pendingCount' => $pendingCount,
+            'existingRrr' => $existingInvoice ? $existingInvoice->rrr : null,
+            'existingAmount' => $existingInvoice ? (float) $existingInvoice->amount : null,
+        ];
+
+        return view('main', $data);
+    }
+
+    /**
+     * Return the current session's pending invoice, if any, when creating a
+     * new transfer payment. Older-session invoices must not block this check.
+     */
+    private function currentPendingTransferInvoice()
+    {
+        return DB::table('invoices')
             ->where('username', session('id'))
             ->where('description', 'INTER-UNIVERSITY TRANSFER FEE')
             ->where('session', session('system_session'))
             ->where('status', 'Pending')
             ->whereNotNull('rrr')
             ->first();
-
-        $withinNigeriaFee = (float) SystemSettingsController::get('inter_university_transfer_fee_nigeria', 150000);
-        $abroadFee = (float) SystemSettingsController::get('inter_university_transfer_fee_abroad', 250000);
-
-        $data = [
-            'page' => 'inter university transfer payment',
-            'withinNigeriaFee' => $withinNigeriaFee,
-            'abroadFee' => $abroadFee,
-            'existingRrr' => $existingInvoice ? $existingInvoice->rrr : null,
-            'existingAmount' => $existingInvoice ? (float) $existingInvoice->amount : null,
-        ];
-
-        return view('main', $data);
     }
 
     /**
@@ -163,18 +186,28 @@ class InterUniversityTransferController extends Controller
             'transfer_type' => 'required|in:within_nigeria,abroad',
         ]);
 
+        // A completed payment for the current session must remain the only
+        // payable transfer fee. Older-session references are still displayed
+        // and can be verified independently on the payment history page.
+        $currentPaid = DB::table('invoices')
+            ->where('username', session('id'))
+            ->where('description', 'INTER-UNIVERSITY TRANSFER FEE')
+            ->where('session', session('system_session'))
+            ->where('status', 'Paid')
+            ->exists();
+
+        if ($currentPaid) {
+            return response()->json([
+                'error' => 'Your transfer payment for the current session is already complete.',
+            ], 422);
+        }
+
         $amount = $request->transfer_type == 'within_nigeria'
             ? (float) SystemSettingsController::get('inter_university_transfer_fee_nigeria', 150000)
             : (float) SystemSettingsController::get('inter_university_transfer_fee_abroad', 250000);
 
         // Check for existing pending invoice with RRR
-        $existingInvoice = DB::table('invoices')
-            ->where('username', session('id'))
-            ->where('description', 'INTER-UNIVERSITY TRANSFER FEE')
-            ->where('session', session('system_session'))
-            ->where('status', 'Pending')
-            ->whereNotNull('rrr')
-            ->first();
+        $existingInvoice = $this->currentPendingTransferInvoice();
 
         if ($existingInvoice) {
             return response()->json([
@@ -256,9 +289,25 @@ class InterUniversityTransferController extends Controller
             return redirect('/')->with('error', 'Unauthorized');
         }
 
-        $rrr = $request->query('rrr');
+        $rrr = trim((string) $request->query('rrr'));
         if (!$rrr) {
             return redirect('/inter-university-transfer/payment')->with('error', 'RRR is required for verification');
+        }
+
+        $invoice = DB::table('invoices')
+            ->where('username', session('id'))
+            ->where('description', 'INTER-UNIVERSITY TRANSFER FEE')
+            ->where('rrr', $rrr)
+            ->first();
+
+        if (!$invoice) {
+            return redirect('/inter-university-transfer/payment')
+                ->with('error', 'That payment reference does not belong to this transfer account.');
+        }
+
+        if ((string) $invoice->status === 'Paid') {
+            return redirect('/inter-university-transfer/payment')
+                ->with('info', 'This payment has already been verified.');
         }
 
         $remitaBaseUrl = SystemSettingsController::getRemitaBaseUrl();
@@ -289,13 +338,13 @@ class InterUniversityTransferController extends Controller
         ]);
 
         if (isset($result['status']) && in_array($result['status'], ['00', '01'])) {
-            DB::table('invoices')->where('rrr', $rrr)->update([
+            DB::table('invoices')->where('id', $invoice->id)->update([
                 'status' => 'Paid',
                 'updated_at' => date('Y-m-d'),
             ]);
 
-            return redirect('/inter-university-transfer')
-                ->with('success', 'Payment verified successfully! You can now fill your application.');
+            return redirect('/inter-university-transfer/payment')
+                ->with('success', 'Payment '.$rrr.' was verified successfully.');
         }
 
         $errorMsg = 'Payment verification failed.';
