@@ -1003,6 +1003,10 @@ class InvoicesController extends Controller
             return $this->verificationNotice($req, 'error', 'This payment reference was not found on your account. Check the RRR or contact the accounts office.');
         }
         if ($this->invoiceIsConfirmed($existingInvoice)) {
+            $studentRedirect = $this->studentSchoolFeeRedirect($req, $existingInvoice);
+            if ($studentRedirect) {
+                return $studentRedirect;
+            }
             return $this->verificationNotice($req, 'success', 'Payment already verified. Your receipt is available.');
         }
 
@@ -1019,6 +1023,10 @@ class InvoicesController extends Controller
                 return $this->verificationNotice($req, 'error', 'This invoice is no longer available. Please contact the accounts office.');
             }
             if ($this->invoiceIsConfirmed($existingInvoice)) {
+                $studentRedirect = $this->studentSchoolFeeRedirect($req, $existingInvoice);
+                if ($studentRedirect) {
+                    return $studentRedirect;
+                }
                 return $this->verificationNotice($req, 'success', 'Payment already verified. Your receipt is available.');
             }
 
@@ -1076,6 +1084,34 @@ class InvoicesController extends Controller
     private function invoiceIsConfirmed($invoice): bool
     {
         return $invoice && (string) $invoice->status === 'Paid';
+    }
+
+    private function studentSchoolFeeRedirect(Request $request, $invoice)
+    {
+        if (!$invoice
+            || (string) ($invoice->description ?? '') !== 'UNIVERSITY OF MAIDUGURI-1000127 FEES'
+            || session('accType') !== 'Student'
+            || (string) ($invoice->username ?? '') !== (string) session('id')) {
+            return null;
+        }
+
+        $student = DB::table('students')
+            ->where('user_id', (string) session('id'))
+            ->first(['username', 'id_no']);
+        if (!$student) {
+            return null;
+        }
+
+        $request->session()->put('log', '1');
+        $request->session()->forget('payment');
+        if (!empty($student->username)) {
+            $request->session()->put('id_number', $student->username);
+        }
+        if ($student->id_no !== null) {
+            $request->session()->put('id_no', $student->id_no);
+        }
+
+        return redirect('/dash')->with('success', 'Your school-fee payment is already confirmed. You can now use the portal.');
     }
 
     private function verificationNotice(Request $request, string $type, string $message)
