@@ -341,8 +341,21 @@
                                 </div>
                                 {{-- Print BIO Data/Course Registration --}}
                                 @if (session('activeProfile') == 1)
-                                     <button type="button" class="btn btn-primary" style="width: 100%" data-toggle="modal" data-target="#studentBioPrintModal"><i
-                                             class="fas fa-print"></i> Print BIO Data/Course Registration</button>
+                                     <form action="{{ url('/student-details-pdf') }}" method="GET" target="_blank" class="student-bio-print-form mt-2">
+                                         <label for="bio-print-session" class="small font-weight-bold text-muted mb-1">Session for course registration</label>
+                                         <div class="input-group">
+                                             <select id="bio-print-session" name="session" class="form-control" required>
+                                                 <option value="">Select session</option>
+                                                 @foreach ($availableSessions as $sessionOption)
+                                                     <option value="{{ $sessionOption->title }}" {{ $sessionOption->title === $currentSession ? 'selected' : '' }}>{{ $sessionOption->title }}{{ $sessionOption->title === $currentSession ? ' — current' : '' }}</option>
+                                                 @endforeach
+                                             </select>
+                                             <div class="input-group-append">
+                                                 <button type="submit" class="btn btn-primary"><i class="fas fa-print mr-1"></i> Print</button>
+                                             </div>
+                                         </div>
+                                         <small class="form-text text-muted">Your BIO Data will include courses registered in the selected session.</small>
+                                     </form>
                                 @else
                                     <a href="#" class="btn btn-warning" style="width: 100%"><i
                                             class="fas fa-exclamation-triangle"></i> Update your profile to print your
@@ -353,34 +366,6 @@
                     </div>
                 </div>
             </div>
-            @if (session('activeProfile') == 1)
-                <div class="modal fade" id="studentBioPrintModal" tabindex="-1" role="dialog" aria-labelledby="studentBioPrintModalLabel" aria-hidden="true">
-                    <div class="modal-dialog modal-dialog-centered" role="document">
-                        <div class="modal-content border-0 shadow-lg">
-                            <div class="modal-header bg-primary text-white">
-                                <h5 class="modal-title" id="studentBioPrintModalLabel"><i class="fas fa-file-pdf mr-2"></i>Choose academic session</h5>
-                                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-                            </div>
-                            <form action="{{ url('/student-details-pdf') }}" method="GET" target="_blank">
-                                <div class="modal-body">
-                                    <p class="text-muted mb-3">Your BIO Data will include course registration for the session you select.</p>
-                                    <label for="bio-print-session" class="font-weight-bold">Academic session</label>
-                                    <select id="bio-print-session" name="session" class="form-control" required>
-                                        <option value="">Select session</option>
-                                        @foreach ($availableSessions as $sessionOption)
-                                            <option value="{{ $sessionOption->title }}" {{ $sessionOption->title === $currentSession ? 'selected' : '' }}>{{ $sessionOption->title }}{{ $sessionOption->title === $currentSession ? ' — current' : '' }}</option>
-                                        @endforeach
-                                    </select>
-                                </div>
-                                <div class="modal-footer">
-                                    <button type="button" class="btn btn-light" data-dismiss="modal">Cancel</button>
-                                    <button type="submit" class="btn btn-primary"><i class="fas fa-print mr-1"></i>Open printout</button>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-                </div>
-            @endif
             @endif
             <div class="sp-edit-intro"><div><span class="sp-kicker">Profile centre</span><h2>{{ $editMode ? 'Keep your details up to date' : 'Your profile information' }}</h2><p>{{ $editMode ? 'Complete each section below. Required fields are marked with *.' : 'Review your biodata and contact information. You can update your current level from the editor.' }}</p></div><div class="sp-edit-actions"><span class="sp-secure-pill"><i class="fas fa-shield-alt"></i> Secure &amp; private</span>@if ($editMode)<a class="sp-page-edit" href="{{ url('/profile') }}"><i class="fas fa-times"></i> Close editor</a>@endif</div></div>
             @if ($editMode)
