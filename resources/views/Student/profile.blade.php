@@ -12,6 +12,8 @@
     $lgas = DB::table('locals')->where('state_id', 8)->orderBy('local_name', 'ASC')->get();
     $editMode = request('mode') === 'edit' || $errors->any();
     $currentSession = $currentSession ?? DB::table('session')->where('status', '1')->value('title');
+    $availableSessions = collect($availableSessions ?? DB::table('session')->select('title')->orderByDesc('title')->get());
+    $levelOptions = ['100', '200', '300', '400', '500', '600', '700', '800', '900'];
     $applicantDocuments = collect($applicantDocuments ?? []);
     $studentDocuments = collect($studentDocuments ?? []);
     // Student uploads override the original applicant upload for the same type.
@@ -240,7 +242,7 @@
                         <a class="sp-page-edit" href="{{ url('/profile?mode=edit') }}" title="Update your profile information">
                             <i class="fas fa-edit"></i> Edit profile
                         </a>
-                        <small class="d-block text-muted text-center mt-2">Academic level is managed by Academic Records.</small>
+                         <small class="d-block text-muted text-center mt-2">You can update your current academic level here.</small>
                     </div>
                 </div>
                 <div class="col-md-8 sp-profile-overview">
@@ -339,8 +341,8 @@
                                 </div>
                                 {{-- Print BIO Data/Course Registration --}}
                                 @if (session('activeProfile') == 1)
-                                    <a href="/student-details-pdf" class="btn btn-primary" style="width: 100%"><i
-                                            class="fas fa-print"></i> Print BIO Data/Course Registration</a>
+                                     <button type="button" class="btn btn-primary" style="width: 100%" data-toggle="modal" data-target="#studentBioPrintModal"><i
+                                             class="fas fa-print"></i> Print BIO Data/Course Registration</button>
                                 @else
                                     <a href="#" class="btn btn-warning" style="width: 100%"><i
                                             class="fas fa-exclamation-triangle"></i> Update your profile to print your
@@ -351,8 +353,36 @@
                     </div>
                 </div>
             </div>
+            @if (session('activeProfile') == 1)
+                <div class="modal fade" id="studentBioPrintModal" tabindex="-1" role="dialog" aria-labelledby="studentBioPrintModalLabel" aria-hidden="true">
+                    <div class="modal-dialog modal-dialog-centered" role="document">
+                        <div class="modal-content border-0 shadow-lg">
+                            <div class="modal-header bg-primary text-white">
+                                <h5 class="modal-title" id="studentBioPrintModalLabel"><i class="fas fa-file-pdf mr-2"></i>Choose academic session</h5>
+                                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                            </div>
+                            <form action="{{ url('/student-details-pdf') }}" method="GET" target="_blank">
+                                <div class="modal-body">
+                                    <p class="text-muted mb-3">Your BIO Data will include course registration for the session you select.</p>
+                                    <label for="bio-print-session" class="font-weight-bold">Academic session</label>
+                                    <select id="bio-print-session" name="session" class="form-control" required>
+                                        <option value="">Select session</option>
+                                        @foreach ($availableSessions as $sessionOption)
+                                            <option value="{{ $sessionOption->title }}" {{ $sessionOption->title === $currentSession ? 'selected' : '' }}>{{ $sessionOption->title }}{{ $sessionOption->title === $currentSession ? ' — current' : '' }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-light" data-dismiss="modal">Cancel</button>
+                                    <button type="submit" class="btn btn-primary"><i class="fas fa-print mr-1"></i>Open printout</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
             @endif
-            <div class="sp-edit-intro"><div><span class="sp-kicker">Profile centre</span><h2>{{ $editMode ? 'Keep your details up to date' : 'Your profile information' }}</h2><p>{{ $editMode ? 'Complete each section below. Required fields are marked with *.' : 'Review your biodata and contact information. Academic level is managed by Academic Records.' }}</p></div><div class="sp-edit-actions"><span class="sp-secure-pill"><i class="fas fa-shield-alt"></i> Secure &amp; private</span>@if ($editMode)<a class="sp-page-edit" href="{{ url('/profile') }}"><i class="fas fa-times"></i> Close editor</a>@endif</div></div>
+            @endif
+            <div class="sp-edit-intro"><div><span class="sp-kicker">Profile centre</span><h2>{{ $editMode ? 'Keep your details up to date' : 'Your profile information' }}</h2><p>{{ $editMode ? 'Complete each section below. Required fields are marked with *.' : 'Review your biodata and contact information. You can update your current level from the editor.' }}</p></div><div class="sp-edit-actions"><span class="sp-secure-pill"><i class="fas fa-shield-alt"></i> Secure &amp; private</span>@if ($editMode)<a class="sp-page-edit" href="{{ url('/profile') }}"><i class="fas fa-times"></i> Close editor</a>@endif</div></div>
             @if ($editMode)
             @if (request('required') || session('warning'))
                 <div class="alert alert-warning border-0 shadow-sm" role="alert"><i class="fas fa-lock me-1"></i> {{ session('warning') ?: 'Complete every required item and submit your profile to unlock the student portal.' }}</div>
@@ -815,10 +845,18 @@
                                                     </div>
                                                 </div>
                                                 <div class="form-group row">
-                                                    <label class="col-sm-3 col-form-label">Current academic level</label>
+                                                    <label for="profile-level" class="col-sm-3 col-form-label">Current academic level<sup>*</sup></label>
                                                     <div class="col-sm-9">
-                                                        <input type="text" class="form-control" value="{{ $row->level ? $row->level . ' Level' : 'Not provided' }}" readonly aria-readonly="true">
-                                                        <small class="form-text text-muted">This value is maintained by Academic Records and cannot be changed from your profile.</small>
+                                                        <select class="form-control" id="profile-level" name="level" required>
+                                                            <option value="">Select current level</option>
+                                                            @foreach ($levelOptions as $levelOption)
+                                                                <option value="{{ $levelOption }}" {{ (string) $row->level === $levelOption ? 'selected' : '' }}>{{ $levelOption }} Level</option>
+                                                            @endforeach
+                                                            @if ($row->level && !in_array((string) $row->level, $levelOptions, true))
+                                                                <option value="{{ $row->level }}" selected>{{ $row->level }} Level</option>
+                                                            @endif
+                                                        </select>
+                                                        <small class="form-text text-muted">Select your current level. This updates your student record only; it does not change any session history.</small>
                                                     </div>
                                                 </div>
 

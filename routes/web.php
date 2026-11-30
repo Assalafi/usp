@@ -590,8 +590,9 @@ Route::get('/profile', function () {
     // value is presentation-only; profile completion remains independent of
     // academic session.
     $currentSession = DB::table('session')->where('status', '1')->value('title');
+    $availableSessions = DB::table('session')->select('title')->orderByDesc('title')->get();
 
-    return view('main', compact('studentDocuments', 'applicantDocuments', 'siwesBankDetails', 'currentSession') + ['page' => 'profile']);
+    return view('main', compact('studentDocuments', 'applicantDocuments', 'siwesBankDetails', 'currentSession', 'availableSessions') + ['page' => 'profile']);
 });
 Route::get('id card/{id}', [StudentIdCardController::class, 'download'])->middleware('role');
 Route::get('/student-id-card/data', [StudentIdCardController::class, 'data'])->name('student-id-card.data')->middleware('role');

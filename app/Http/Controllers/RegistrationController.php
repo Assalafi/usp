@@ -1562,10 +1562,20 @@ class RegistrationController extends Controller
      * Generate the student's information-rich biodata PDF. The current
      * session's registered courses are included when they exist.
      */
-    public function downloadStudentBioDataPdf(?string $studentId = null)
+    public function downloadStudentBioDataPdf(Request $request, ?string $studentId = null)
     {
         if (!session()->has('log')) {
             return redirect('/');
+        }
+
+        // Student-facing biodata/course-registration prints must identify the
+        // academic session explicitly. Administrator downloads for a selected
+        // student retain the current session as a safe compatibility fallback.
+        $selectedSession = trim((string) $request->query('session', ''));
+        $sessionExists = $selectedSession !== ''
+            && DB::table('session')->where('title', $selectedSession)->exists();
+        if (!$studentId && !$sessionExists) {
+            return redirect('/profile')->with('error', 'Select an academic session before printing your BIO Data/Course Registration.');
         }
 
         $student = $studentId
@@ -1650,7 +1660,9 @@ class RegistrationController extends Controller
             $student->last_name,
             $student->other_name,
         ])));
-        $currentSession = (string) (session('system_session') ?: '');
+        $currentSession = $sessionExists
+            ? $selectedSession
+            : (string) (session('system_session') ?: DB::table('session')->where('status', '1')->value('title'));
         $currentCourses = collect();
         if ($currentSession !== '' && $student->username) {
             $currentCourses = DB::table('student_course_registration')
@@ -1880,6 +1892,7 @@ class RegistrationController extends Controller
             'maiden_name' => $required . '|string|max:150',
             'religion' => $required . '|string|max:100',
             'nin' => $required . '|string|max:30',
+            'level' => $required . '|string|regex:/^[0-9]{3}$/',
             'home_address' => $required . '|string|max:500',
             'home_phone' => $required . '|string|max:30',
             'home_email' => $required . '|email|max:150',
@@ -1931,25 +1944,14 @@ class RegistrationController extends Controller
             ->where('user_id', session('id'))
             ->firstOrFail();
 
-        // Academic level is managed by Academic Records, not from the
-        // student profile form. Keep accepting the same value from an old
-        // browser form for compatibility, but never allow a different level
-        // to be written through this endpoint.
-        if ($request->has('level')) {
-            $submittedLevel = trim((string) $request->input('level'));
-            $storedLevel = trim((string) $student->level);
-            if ($submittedLevel !== '' && strcasecmp($submittedLevel, $storedLevel) !== 0) {
-                throw ValidationException::withMessages([
-                    'level' => 'Your academic level is managed by the University and cannot be changed from this profile page.',
-                ]);
-            }
-        }
-
         if ($isSubmit) {
             $this->ensureRequiredStudentDocuments($request, $student);
         }
 
         $selectedMode = $request->filled('mode_of_entry') ? strtoupper(trim((string) $request->input('mode_of_entry'))) : strtoupper(trim((string) $student->mode_of_entry));
+        $selectedLevel = $request->filled('level')
+            ? trim((string) $request->input('level'))
+            : trim((string) $student->level);
         $isNigerian = in_array(strtoupper(trim((string) $request->input('country'))), ['NIGERIA', 'NIGERIAN'], true);
         $ninValue = trim((string) $request->input('nin', ''));
         $existingNin = trim((string) $student->nin);
@@ -2041,6 +2043,9 @@ class RegistrationController extends Controller
                 'other_name' => strtoupper((string) $request->other_name),
                 'fullname' => strtoupper($request->first_name . ' ' . $request->surname . ' ' . $request->other_name),
                 'mode_of_entry' => $selectedMode,
+                 // Level changes affect only the student master record. This
+                 // profile workflow deliberately does not write session_history.
+                 'level' => $selectedLevel,
                 'gender' => strtoupper((string) $request->gender),
                 'jamb_no' => $request->jamb_no,
                 'date_of_birth' => strtoupper((string) $request->date_of_birth),
