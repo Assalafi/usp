@@ -2463,6 +2463,24 @@ class RegistrationController extends Controller
             return redirect('/');
         }
 
+        // Older new-student sessions were created before the login flow began
+        // marking the payment-only session as authenticated. Repair that
+        // trusted student session here so PayNow callbacks and RRR verification
+        // do not send the student back to the login page.
+        if (session('accType') === 'Student' && session()->has('id') && session()->has('username')) {
+            $hasStudentAccount = DB::table('users')
+                ->where('id', (string) session('id'))
+                ->where('accType', 'Student')
+                ->where('status', '1')
+                ->exists()
+                && DB::table('students')
+                    ->where('user_id', (string) session('id'))
+                    ->exists();
+            if ($hasStudentAccount) {
+                $request->session()->put('log', '1');
+            }
+        }
+
         $entry_session = DB::table('students')->where('user_id', session('id'))->select('session_of_entry')->value('session_of_entry');
         $system_session = DB::table('session')->where('status', '1')->value('title');
         if ($system_session == $entry_session) {
