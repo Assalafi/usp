@@ -1,6 +1,6 @@
 @php
-    use IlluminateSupportFacadesDB;
-    use AppHttpControllers\SystemSettingsController;
+    use Illuminate\Support\Facades\DB;
+    use App\Http\Controllers\SystemSettingsController;
 
     $student = DB::table('students')->where('user_id', session('id'))->first([
         'fullname', 'contact_email', 'contact_phone', 'faculty', 'department',
