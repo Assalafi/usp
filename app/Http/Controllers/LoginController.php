@@ -125,6 +125,14 @@ class LoginController extends Controller
                         if ($payment > 0) {
                             // dd('1');
                         } else {
+                            // Keep the authenticated session active while a new
+                            // student completes the first-session school-fee
+                            // payment.  This branch returns before the common
+                            // login finalisation below, so without this marker
+                            // the Remita verification callback treats the
+                            // student as unauthenticated and sends them back
+                            // to the login page.
+                            $req->session()->put('log', '1');
                             $req->session()->put('payment', '1');
                             return redirect('/school-fees')->with('info', 'Proceed with your payment.');
                         }

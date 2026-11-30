@@ -2466,7 +2466,7 @@ class RegistrationController extends Controller
         $entry_session = DB::table('students')->where('user_id', session('id'))->select('session_of_entry')->value('session_of_entry');
         $system_session = DB::table('session')->where('status', '1')->value('title');
         if ($system_session == $entry_session) {
-            return view('school fees');
+            return view('school-fees-modern');
         } else {
             return redirect('/dash');
         }
