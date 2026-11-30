@@ -67,6 +67,7 @@ class Applicant extends Model
     protected $casts = [
         'dob' => 'date',
         'score' => 'decimal:2',
+        'admitted' => 'boolean',
         'submitted_at' => 'datetime',
         'admission_date' => 'datetime',
         'rejection_date' => 'datetime',

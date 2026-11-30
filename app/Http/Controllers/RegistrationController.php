@@ -726,8 +726,11 @@ class RegistrationController extends Controller
                 return response()->json(['error' => 'Applicant record not found'], 404);
             }
 
-            // Check if already submitted
-            if ($applicant->status === 'Submitted') {
+            // An admitted applicant may correct their application details, but
+            // editing must never withdraw or downgrade the admission decision.
+            // Keep accepting the final-submit request so the rest of the form
+            // can be completed without changing the applicant's decision.
+            if ($applicant->status === 'Submitted' && !(bool) $applicant->admitted) {
                 return response()->json(['error' => 'Application has already been submitted'], 400);
             }
 
@@ -763,11 +766,18 @@ class RegistrationController extends Controller
                 ], 422);
             }
 
-            // Update applicant status to Submitted and set submission timestamp
+            // Preserve admission as the authoritative decision. Older records
+            // may have admitted=1 while status was accidentally changed to
+            // Submitted during an edit; normalize those records here too.
+            $isAdmitted = strcasecmp((string) $applicant->status, 'Admitted') === 0
+                || (bool) $applicant->admitted;
+
+            // Update applicant status and set submission timestamp
             DB::table('applicants')
                 ->where('user_id', $userId)
                 ->update([
-                    'status' => $applicant->status == 1 ? 'Admitted' : 'Submitted',
+                    'status' => $isAdmitted ? 'Admitted' : 'Submitted',
+                    'admitted' => $isAdmitted ? 1 : (int) $applicant->admitted,
                     'submitted_at' => now(),
                     'updated_at' => now()
                 ]);
@@ -873,6 +883,17 @@ class RegistrationController extends Controller
             return redirect('/')->with('error', 'Applicant record not found.');
         }
 
+        // The admission flag is the durable decision marker used by the
+        // admission-list importer. Normalize older records whose status was
+        // accidentally changed while editing, so the dashboard and admission
+        // letter remain consistent without changing any admission details.
+        if ((bool) $applicant->admitted && strcasecmp((string) $applicant->status, 'Admitted') !== 0) {
+            $applicant->forceFill([
+                'status' => 'Admitted',
+                'admitted' => 1,
+            ])->save();
+        }
+
         // Get JAMB information if UTME applicant
         $jambData = [];
         if (strtoupper($applicant->mode) === 'UTME') {
@@ -913,12 +934,40 @@ class RegistrationController extends Controller
         ));
     }
 
-    // changeApplicationStatus
+    // Allow an applicant to edit saved details without resetting an admission.
     public function changeApplicationStatus(Request $request)
     {
-        $status = 'Pending';
         $userId = session('id');
-        DB::table('applicants')->where('user_id', $userId)->update(['status' => $status]);
+        if (!$userId) {
+            return redirect('/')->with('error', 'Please log in to continue.');
+        }
+
+        $applicant = Applicant::where('user_id', $userId)->first();
+        if (!$applicant) {
+            return redirect('/')->with('error', 'Applicant record not found.');
+        }
+
+        $isAdmitted = strcasecmp((string) $applicant->status, 'Admitted') === 0
+            || (bool) $applicant->admitted;
+
+        if ($isAdmitted) {
+            // Repair the legacy state (admitted flag set but status submitted)
+            // without touching admission remarks, date, or academic placement.
+            if (strcasecmp((string) $applicant->status, 'Admitted') !== 0) {
+                $applicant->forceFill([
+                    'status' => 'Admitted',
+                    'admitted' => 1,
+                ])->save();
+            }
+
+            return redirect('/application')->with('success', 'You may update your application details. Your admission remains confirmed.');
+        }
+
+        DB::table('applicants')->where('user_id', $userId)->update([
+            'status' => 'Pending',
+            'updated_at' => now(),
+        ]);
+
         return redirect('/application')->with('success', 'Application edit enabled.');
     }
 
@@ -1310,8 +1359,11 @@ class RegistrationController extends Controller
             }
         }
 
-        // Check if the applicant status is not pending, redirect to dashboard
-        if ($applicant && $applicant->status !== 'Pending') {
+        // Pending applicants can continue their application. An admitted
+        // applicant can also edit saved details, but admission remains intact.
+        $canEditAdmitted = $applicant
+            && (strcasecmp((string) $applicant->status, 'Admitted') === 0 || (bool) $applicant->admitted);
+        if ($applicant && $applicant->status !== 'Pending' && !$canEditAdmitted) {
             return redirect('/applicant-dashboard');
         }
 
@@ -3013,6 +3065,7 @@ class RegistrationController extends Controller
             // Update applicant status to Admitted
             $applicant->update([
                 'status' => 'Admitted',
+                'admitted' => 1,
                 'admission_date' => now(),
                 'admission_remarks' => $request->remarks,
                 'admitted_by' => session('username', 'Admin'),
