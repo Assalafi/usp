@@ -1,23 +1,18 @@
 <!-- Start Content-->
-<div class="main-body">
+<div class="main-body transfer-application-page">
     <div class="page-wrapper">
-        <div class="page-header">
-            <div class="page-block">
-                <div class="row align-items-center">
-                    <div class="col-md-12">
-                        <div class="page-header-title">
-                            <h5 class="m-b-10">Inter-University Transfer Application</h5>
-                        </div>
-                        <ul class="breadcrumb">
-                            <li class="breadcrumb-item"><a href="/dash"><i class="feather icon-home"></i></a></li>
-                            <li class="breadcrumb-item"><a href="#!">Inter-University Transfer</a></li>
-                        </ul>
-                    </div>
+        <div class="transfer-app-shell">
+            <div class="transfer-app-heading">
+                <div>
+                    <span class="transfer-app-eyebrow">TRANSFER SERVICES</span>
+                    <h1>Inter-university transfer</h1>
+                    <p>Complete your application and follow its review status.</p>
                 </div>
+                <a href="/inter-university-transfer/payment" class="btn transfer-app-payment-link"><i class="fas fa-receipt mr-1"></i> Payment history</a>
             </div>
         </div>
 
-        <div class="row">
+        <div class="row transfer-app-content">
             <div class="col-lg-8">
                 @if (!$hasPaid && !$application)
                     <!-- Step 1: Payment Required -->
@@ -372,6 +367,67 @@
         </div>
     </div>
 </div>
+
+<style>
+    .transfer-application-page { background: #f4f7fb; min-height: 100%; }
+    .transfer-application-page .page-wrapper { padding-top: 0; }
+    .transfer-app-shell { max-width: 1180px; margin: 0 auto; padding: 18px 18px 0; }
+    .transfer-app-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 20px 24px; background: #fff; border: 1px solid #dfe8f0; border-radius: 15px; box-shadow: 0 5px 18px rgba(31,52,78,.05); }
+    .transfer-app-eyebrow { color: #287ea9; font-size: .7rem; font-weight: 800; letter-spacing: .11em; }
+    .transfer-app-heading h1 { color: #18344d; font-size: 1.55rem; line-height: 1.2; margin: 5px 0 3px; font-weight: 700; }
+    .transfer-app-heading p { color: #6c7d8f; font-size: .88rem; margin: 0; }
+    .transfer-app-payment-link { color: #0e679c !important; border: 1px solid #a8d1e5; background: #f4fbff; border-radius: 9px; font-weight: 700; white-space: nowrap; }
+    .transfer-app-payment-link:hover { color: #084d75 !important; background: #e7f6fd; }
+    .transfer-app-content { max-width: 1180px; margin: 16px auto 0; padding: 0 18px 48px; }
+    .transfer-app-content > [class*="col-"] { padding-left: 7px; padding-right: 7px; }
+    .transfer-application-page .card { border: 1px solid #e1e9f1; border-radius: 15px; overflow: hidden; box-shadow: 0 5px 20px rgba(31,52,78,.045); margin-bottom: 16px; }
+    .transfer-application-page .card-header { border: 0; padding: 15px 18px; font-weight: 700; }
+    .transfer-application-page .card-header h5, .transfer-application-page .card-header h6 { margin: 0; font-weight: 700; }
+    .transfer-application-page .card-header.bg-warning { background: #fff6df !important; color: #795b0c !important; }
+    .transfer-application-page .card-header.bg-success { background: #eaf8ef !important; color: #176b42 !important; }
+    .transfer-application-page .card-header.bg-primary { background: #eaf4fb !important; color: #16577f !important; }
+    .transfer-application-page .card-header.bg-dark { background: #203b54 !important; color: #fff !important; }
+    .transfer-application-page .card-header.bg-info { background: #eaf7fc !important; color: #17627e !important; }
+    .transfer-application-page .card-body { padding: 20px; }
+    .transfer-application-page .card-body > .fa-3x { display: grid; place-items: center; width: 58px; height: 58px; margin: 0 auto 14px; border-radius: 16px; font-size: 1.35rem; background: #eef6fb; }
+    .transfer-application-page .card-body h5 { color: #20384e; font-weight: 700; }
+    .transfer-application-page .card-body .text-muted { color: #718397 !important; }
+    .transfer-application-page .btn-lg { min-height: 44px; border-radius: 9px; font-weight: 700; }
+    .transfer-application-page .btn-primary { background: #0f73ae; border-color: #0f73ae; }
+    .transfer-application-page .btn-success { background: #17804c; border-color: #17804c; }
+    .transfer-application-page .table { margin-bottom: 0; color: #314b62; }
+    .transfer-application-page .table th { color: #5d7184; background: #f6f9fc; font-weight: 700; border-color: #e3ebf2; white-space: nowrap; }
+    .transfer-application-page .table td { border-color: #e3ebf2; vertical-align: middle; }
+    .transfer-application-page .badge { border-radius: 999px; padding: 6px 9px; font-weight: 700; }
+    .transfer-application-page .badge.bg-success { color: #176b42; background: #e5f6eb !important; }
+    .transfer-application-page .badge.bg-warning { color: #7b5d0d; background: #fff2c9 !important; }
+    .transfer-application-page .badge.bg-danger { color: #9b2835; background: #ffe9eb !important; }
+    .transfer-application-page .badge.bg-secondary { color: #53697d; background: #edf2f6 !important; }
+    .transfer-application-page .alert { border-radius: 11px; border-width: 1px; }
+    .transfer-application-page .alert-warning { color: #765b0f; background: #fff9e8; border-color: #f0dfa8; }
+    .transfer-application-page .alert-info { color: #245c77; background: #eef8fc; border-color: #cde8f2; }
+    .transfer-application-page .border-info { border-color: #cde8f2 !important; }
+    .transfer-application-page input[type=file] { height: auto; min-height: 43px; border-radius: 8px; border-color: #d7e2eb; padding: 9px 10px; }
+    .transfer-application-page .form-control { border-radius: 8px; border-color: #d7e2eb; }
+    .transfer-application-page .card-header.bg-info + .card-body label { color: #2a455c; }
+    .transfer-application-page .col-lg-4 .card { position: sticky; top: 18px; }
+    .transfer-application-page .col-lg-4 ol { color: #566d81; line-height: 1.9; }
+    .transfer-application-page .col-lg-4 ol li.text-success { color: #187446 !important; }
+    .transfer-application-page .col-lg-4 hr { border-color: #e5edf3; }
+    @media (max-width: 767px) {
+        .transfer-app-shell { padding: 10px 10px 0; }
+        .transfer-app-heading { align-items: flex-start; flex-direction: column; padding: 17px 16px; gap: 13px; }
+        .transfer-app-heading h1 { font-size: 1.27rem; }
+        .transfer-app-payment-link { width: 100%; text-align: center; }
+        .transfer-app-content { margin-top: 10px; padding: 0 3px 32px; }
+        .transfer-app-content > [class*="col-"] { padding-left: 4px; padding-right: 4px; }
+        .transfer-application-page .card-body { padding: 15px; }
+        .transfer-application-page .table-responsive { border-radius: 9px; }
+        .transfer-application-page .col-lg-4 .card { position: static; }
+        .transfer-application-page .row.align-items-end > [class*="col-"] { margin-bottom: 9px; }
+        .transfer-application-page .row.align-items-end > [class*="col-"]:last-child { margin-bottom: 0; }
+    }
+</style>
 
 {{-- Forced JAMB Upload Modal --}}
 @if ($application && !in_array($application->status, ['Draft', 'Payment Pending']))
