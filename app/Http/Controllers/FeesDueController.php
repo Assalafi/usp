@@ -513,8 +513,28 @@ class FeesDueController extends Controller
         }
 
         $reference = trim((string) $request->query('student_number', ''));
+        $recipientType = trim((string) $request->query('recipient_type', 'student'));
         if ($reference === '') {
             return response()->json(['message' => 'Enter a student ID number first.'], 422);
+        }
+        if ($recipientType === 'user') {
+            $user = DB::table('users')
+                ->where('username', $reference)
+                ->orWhere('id', $reference)
+                ->first(['id', 'username', 'name', 'phone', 'accType']);
+            if (!$user) {
+                return response()->json(['message' => 'No portal account was found for that username or account ID.'], 404);
+            }
+            return response()->json(['user' => [
+                'user_id' => (string) $user->id,
+                'username' => (string) $user->username,
+                'name' => trim((string) $user->name),
+                'phone' => trim((string) $user->phone),
+                'account_type' => trim((string) $user->accType),
+            ]]);
+        }
+        if ($recipientType !== 'student') {
+            return response()->json(['message' => 'Choose a student or portal user.'], 422);
         }
 
         $student = DB::table('students')
@@ -572,8 +592,9 @@ class FeesDueController extends Controller
         }
 
         $validated = $request->validate([
-            'recipient_type' => 'required|in:student,other',
+            'recipient_type' => 'required|in:student,user,other',
             'student_number' => 'nullable|string|max:80|required_if:recipient_type,student',
+            'portal_username' => 'nullable|string|max:100|required_if:recipient_type,user',
             'payer_name' => 'nullable|string|max:160',
             'email' => 'nullable|email:rfc,dns|max:160',
             'phone' => ['nullable', 'string', 'max:30', 'regex:/^[0-9+()\s-]{7,30}$/'],
@@ -592,6 +613,7 @@ class FeesDueController extends Controller
 
         $recipientType = (string) $validated['recipient_type'];
         $student = null;
+        $portalUser = null;
         if ($recipientType === 'student') {
             $student = DB::table('students')
                 ->leftJoin('users', 'users.id', '=', 'students.user_id')
@@ -605,6 +627,7 @@ class FeesDueController extends Controller
                     'students.user_id', 'students.username', 'students.fullname',
                     'students.contact_email', 'students.home_email',
                     'students.contact_phone', 'students.home_phone',
+                    'students.faculty', 'students.department', 'students.program', 'students.level',
                     'users.name as account_name', 'users.phone as account_phone',
                 ])
                 ->first();
@@ -612,6 +635,18 @@ class FeesDueController extends Controller
             if (!$student || trim((string) $student->user_id) === '') {
                 return redirect()->back()->withInput()->withErrors([
                     'student_number' => 'No student record was found for that ID number.',
+                ]);
+            }
+        } elseif ($recipientType === 'user') {
+            $portalUser = DB::table('users')
+                ->where(function ($query) use ($validated) {
+                    $reference = trim((string) $validated['portal_username']);
+                    $query->where('username', $reference)->orWhere('id', $reference);
+                })
+                ->first(['id', 'username', 'name', 'phone', 'accType']);
+            if (!$portalUser) {
+                return redirect()->back()->withInput()->withErrors([
+                    'portal_username' => 'No portal account was found for that username or account ID.',
                 ]);
             }
         }
@@ -623,6 +658,10 @@ class FeesDueController extends Controller
             $payerName = $payerName ?: trim((string) ($student->fullname ?: $student->account_name));
             $payerEmail = $payerEmail ?: strtolower(trim((string) ($student->contact_email ?: $student->home_email)));
             $payerPhone = $payerPhone ?: trim((string) ($student->contact_phone ?: $student->home_phone ?: $student->account_phone));
+        }
+        if ($portalUser) {
+            $payerName = $payerName ?: trim((string) $portalUser->name);
+            $payerPhone = $payerPhone ?: trim((string) $portalUser->phone);
         }
         if ($payerName === '' || $payerEmail === '' || $payerPhone === '') {
             $missing = [];
@@ -652,6 +691,16 @@ class FeesDueController extends Controller
         }
         if ($baseAmount <= 0) {
             return redirect()->back()->withInput()->with('error', 'Enter the amount to collect for this service.');
+        }
+
+        $currentSession = trim((string) SystemSettingsController::getSchoolFeesSession());
+        $allowedSessions = DB::table('session')->whereNotNull('title')->pluck('title')
+            ->map(fn ($value) => trim((string) $value))->filter()->all();
+        if ($currentSession !== '') $allowedSessions[] = $currentSession;
+        $nextSession = $this->nextAcademicSession($currentSession);
+        if ($nextSession !== null) $allowedSessions[] = $nextSession;
+        if (!in_array(trim((string) $validated['session']), array_unique($allowedSessions), true)) {
+            return redirect()->back()->withInput()->withErrors(['session' => 'Choose the current, a listed, or the next academic session.']);
         }
 
         $orderId = (string) random_int(92343459459, 93438458488);
@@ -690,7 +739,7 @@ class FeesDueController extends Controller
 
         try {
             $invoiceId = RemitaPaymentService::storeInvoice([
-                'username' => $student ? $student->user_id : session('id'),
+                'username' => $student ? $student->user_id : ($portalUser ? $portalUser->id : session('id')),
                 'name' => $payer['name'],
                 'phone' => $payer['phone'],
                 'email' => $payer['email'],
@@ -703,7 +752,11 @@ class FeesDueController extends Controller
                 'status' => 'Pending',
                 'payment_method' => 'Remita',
                 'fees_type' => 'Admin initiated',
-                'amount_type' => $student ? 'Student' : 'External payer',
+                'amount_type' => ($student || $portalUser) ? 'Student' : 'External payer',
+                'faculty' => $student->faculty ?? null,
+                'department' => $student->department ?? null,
+                'program' => $student->program ?? null,
+                'level' => $student->level ?? null,
                 'created_at' => now(),
                 'updated_at' => now(),
             ], $prepared);
