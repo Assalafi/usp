@@ -548,6 +548,9 @@ class FeesDueController extends Controller
                 'students.home_email',
                 'students.contact_phone',
                 'students.home_phone',
+                'students.program',
+                'students.level',
+                'students.level_of_entry',
                 'users.name as account_name',
                 'users.phone as account_phone',
             ])
@@ -557,6 +560,19 @@ class FeesDueController extends Controller
             return response()->json(['message' => 'No student record was found for that ID number.'], 404);
         }
 
+        $feeLevels = DB::table('school_fees')
+            ->where('program', trim((string) $student->program))
+            ->whereIn('type', ['NEW', 'RETURNING'])
+            ->where('status', '1')
+            ->orderByRaw('CAST(level AS UNSIGNED)')
+            ->get(['level', 'type', 'amount'])
+            ->map(fn ($fee) => [
+                'level' => trim((string) $fee->level),
+                'type' => strtoupper(trim((string) $fee->type)),
+                'amount' => (float) $fee->amount,
+            ])
+            ->values();
+
         return response()->json([
             'student' => [
                 'user_id' => (string) $student->user_id,
@@ -564,6 +580,10 @@ class FeesDueController extends Controller
                 'name' => trim((string) ($student->fullname ?: $student->account_name)),
                 'email' => trim((string) ($student->contact_email ?: $student->home_email)),
                 'phone' => trim((string) ($student->contact_phone ?: $student->home_phone ?: $student->account_phone)),
+                'program' => trim((string) $student->program),
+                'current_level' => trim((string) $student->level),
+                'level_of_entry' => trim((string) $student->level_of_entry),
+                'fee_levels' => $feeLevels,
             ],
         ]);
     }
@@ -596,6 +616,7 @@ class FeesDueController extends Controller
             'phone' => ['nullable', 'string', 'max:30', 'regex:/^[0-9+()\s-]{7,30}$/'],
             'description' => 'required|string|max:180',
             'service_type' => 'required|string|max:80',
+            'level' => 'nullable|string|max:10|required_if:service_type,school_fees',
             'amount' => 'nullable|numeric|min:1|max:999999999.99',
             'session' => 'required|string|max:30',
             'primary_account_name' => 'required|string|max:160',
@@ -619,6 +640,7 @@ class FeesDueController extends Controller
                     'students.contact_email', 'students.home_email',
                     'students.contact_phone', 'students.home_phone',
                     'students.faculty', 'students.department', 'students.program', 'students.level',
+                    'students.level_of_entry',
                     'users.name as account_name', 'users.phone as account_phone',
                 ])
                 ->first();
@@ -677,7 +699,27 @@ class FeesDueController extends Controller
         }
 
         $baseAmount = (float) ($validated['amount'] ?? 0);
-        if ($baseAmount <= 0) {
+        if ($service['key'] === 'school_fees') {
+            if (!$student) {
+                return redirect()->back()->withInput()->withErrors([
+                    'student_number' => 'School fees can only be created for a student record. Select a student and find the record first.',
+                ]);
+            }
+            $level = trim((string) $validated['level']);
+            $feeType = $level !== '' && $level === trim((string) $student->level_of_entry) ? 'NEW' : 'RETURNING';
+            $fee = DB::table('school_fees')
+                ->where('program', trim((string) $student->program))
+                ->where('level', $level)
+                ->where('type', $feeType)
+                ->where('status', '1')
+                ->first(['amount']);
+            if (!$fee || (float) $fee->amount <= 0) {
+                return redirect()->back()->withInput()->withErrors([
+                    'level' => 'No active ' . strtolower($feeType) . ' school-fee amount is configured for this student’s programme and selected level.',
+                ]);
+            }
+            $baseAmount = (float) $fee->amount;
+        } elseif ($baseAmount <= 0) {
             $baseAmount = (float) ($service['amount'] ?? 0);
         }
         if ($baseAmount <= 0) {
