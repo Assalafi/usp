@@ -551,6 +551,7 @@ class FeesDueController extends Controller
                 'students.program',
                 'students.level',
                 'students.level_of_entry',
+                'students.session_of_entry',
                 'users.name as account_name',
                 'users.phone as account_phone',
             ])
@@ -583,6 +584,7 @@ class FeesDueController extends Controller
                 'program' => trim((string) $student->program),
                 'current_level' => trim((string) $student->level),
                 'level_of_entry' => trim((string) $student->level_of_entry),
+                'session_of_entry' => trim((string) $student->session_of_entry),
                 'fee_levels' => $feeLevels,
             ],
         ]);
@@ -641,6 +643,7 @@ class FeesDueController extends Controller
                     'students.contact_phone', 'students.home_phone',
                     'students.faculty', 'students.department', 'students.program', 'students.level',
                     'students.level_of_entry',
+                    'students.session_of_entry',
                     'users.name as account_name', 'users.phone as account_phone',
                 ])
                 ->first();
@@ -706,7 +709,9 @@ class FeesDueController extends Controller
                 ]);
             }
             $level = trim((string) $validated['level']);
-            $feeType = $level !== '' && $level === trim((string) $student->level_of_entry) ? 'NEW' : 'RETURNING';
+            $entrySession = trim((string) $student->session_of_entry);
+            $paymentSession = trim((string) $validated['session']);
+            $feeType = $entrySession !== '' && $entrySession === $paymentSession ? 'NEW' : 'RETURNING';
             $fee = DB::table('school_fees')
                 ->where('program', trim((string) $student->program))
                 ->where('level', $level)
