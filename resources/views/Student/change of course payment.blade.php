@@ -8,8 +8,8 @@
     if ($hasExistingRrr && $existingAmount) {
         $detectedType = ($existingAmount >= $vFee) ? 'voluntary' : 'obligatory';
     }
-    // app status 1 for open, 0 for closed
-    $applicationStatus = 0;
+    // Application window is open.
+    $applicationStatus = 1;
 @endphp
 @if($applicationStatus == 1)
 <!-- Start Content-->
