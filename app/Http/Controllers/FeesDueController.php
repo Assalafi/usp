@@ -539,11 +539,7 @@ class FeesDueController extends Controller
 
         $student = DB::table('students')
             ->leftJoin('users', 'users.id', '=', 'students.user_id')
-            ->where(function ($query) use ($reference) {
-                $query->where('students.username', $reference)
-                    ->orWhere('students.user_id', $reference)
-                    ->orWhere('students.id_no', $reference);
-            })
+            ->whereRaw('TRIM(students.username) = ?', [$reference])
             ->select([
                 'students.user_id',
                 'students.username',
@@ -617,12 +613,7 @@ class FeesDueController extends Controller
         if ($recipientType === 'student') {
             $student = DB::table('students')
                 ->leftJoin('users', 'users.id', '=', 'students.user_id')
-                ->where(function ($query) use ($validated) {
-                    $reference = trim((string) $validated['student_number']);
-                    $query->where('students.username', $reference)
-                        ->orWhere('students.user_id', $reference)
-                        ->orWhere('students.id_no', $reference);
-                })
+                ->whereRaw('TRIM(students.username) = ?', [trim((string) $validated['student_number'])])
                 ->select([
                     'students.user_id', 'students.username', 'students.fullname',
                     'students.contact_email', 'students.home_email',
