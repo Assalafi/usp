@@ -460,12 +460,34 @@ class FeesDueController extends Controller
             ->limit(250)
             ->pluck('description');
 
+        $currentPaymentSession = trim((string) SystemSettingsController::getSchoolFeesSession());
+        $paymentSessions = DB::table('session')
+            ->whereNotNull('title')
+            ->where('title', '!=', '')
+            ->orderByDesc('title')
+            ->pluck('title')
+            ->map(fn ($title) => trim((string) $title))
+            ->filter()
+            ->unique()
+            ->values();
+
+        // Keep the current session and the next academic session available even
+        // before the next session has been entered in the session table.
+        $futurePaymentSession = $this->nextAcademicSession($currentPaymentSession);
+        if ($futurePaymentSession !== null && !$paymentSessions->contains($futurePaymentSession)) {
+            $paymentSessions->prepend($futurePaymentSession);
+        }
+        if ($currentPaymentSession !== '' && !$paymentSessions->contains($currentPaymentSession)) {
+            $paymentSessions->prepend($currentPaymentSession);
+        }
+
         return view('main', [
             'page' => 'admin make payment',
             'title' => 'ADMIN PAYMENTS',
             'paymentServices' => $services,
-            'paymentSessions' => DB::table('session')->select('title')->orderByDesc('title')->get(),
-            'paymentSession' => SystemSettingsController::getSchoolFeesSession(),
+            'paymentSessions' => $paymentSessions->map(fn ($title) => (object) ['title' => $title]),
+            'paymentSession' => $currentPaymentSession,
+            'futurePaymentSession' => $futurePaymentSession,
             'payments' => $payments,
             'paymentMetrics' => $paymentMetrics,
             'paymentDescriptions' => $paymentDescriptions,
@@ -481,6 +503,65 @@ class FeesDueController extends Controller
     }
 
     /**
+     * Resolve a student number for the administrator payment form. The linked
+     * user ID is returned because invoices use users.id as their owner key.
+     */
+    public function adminPaymentRecipient(Request $request)
+    {
+        if (!session()->has('log') || session('accType') !== 'Admin') {
+            return response()->json(['message' => 'Only administrators can search payment recipients.'], 403);
+        }
+
+        $reference = trim((string) $request->query('student_number', ''));
+        if ($reference === '') {
+            return response()->json(['message' => 'Enter a student ID number first.'], 422);
+        }
+
+        $student = DB::table('students')
+            ->leftJoin('users', 'users.id', '=', 'students.user_id')
+            ->where(function ($query) use ($reference) {
+                $query->where('students.username', $reference)
+                    ->orWhere('students.user_id', $reference)
+                    ->orWhere('students.id_no', $reference);
+            })
+            ->select([
+                'students.user_id',
+                'students.username',
+                'students.fullname',
+                'students.contact_email',
+                'students.home_email',
+                'students.contact_phone',
+                'students.home_phone',
+                'users.name as account_name',
+                'users.phone as account_phone',
+            ])
+            ->first();
+
+        if (!$student || trim((string) $student->user_id) === '') {
+            return response()->json(['message' => 'No student record was found for that ID number.'], 404);
+        }
+
+        return response()->json([
+            'student' => [
+                'user_id' => (string) $student->user_id,
+                'student_number' => (string) ($student->username ?: $reference),
+                'name' => trim((string) ($student->fullname ?: $student->account_name)),
+                'email' => trim((string) ($student->contact_email ?: $student->home_email)),
+                'phone' => trim((string) ($student->contact_phone ?: $student->home_phone ?: $student->account_phone)),
+            ],
+        ]);
+    }
+
+    private function nextAcademicSession(?string $session): ?string
+    {
+        if (!preg_match('/^(\d{4})\s*\/\s*(\d{4})$/', trim((string) $session), $matches)) {
+            return null;
+        }
+
+        return ((int) $matches[1] + 1) . '/' . ((int) $matches[2] + 1);
+    }
+
+    /**
      * Generate a Remita invoice for an administrator-entered payer using the
      * same preparation, split allocation and invoice transaction as students.
      */
@@ -491,20 +572,71 @@ class FeesDueController extends Controller
         }
 
         $validated = $request->validate([
-            'payer_name' => 'required|string|max:160',
-            'email' => 'required|email:rfc,dns|max:160',
-            'phone' => ['required', 'string', 'max:30', 'regex:/^[0-9+()\s-]{7,30}$/'],
+            'recipient_type' => 'required|in:student,other',
+            'student_number' => 'nullable|string|max:80|required_if:recipient_type,student',
+            'payer_name' => 'nullable|string|max:160',
+            'email' => 'nullable|email:rfc,dns|max:160',
+            'phone' => ['nullable', 'string', 'max:30', 'regex:/^[0-9+()\s-]{7,30}$/'],
             'description' => 'required|string|max:180',
             'service_type' => 'required|string|max:80',
             'amount' => 'nullable|numeric|min:1|max:999999999.99',
             'session' => 'required|string|max:30',
             'primary_account_name' => 'required|string|max:160',
-            'primary_account_number' => ['required', 'string', 'regex:/^\d{10}$/'],
+            'primary_account_number' => ['required', 'string', 'regex:/^\d{10,20}$/'],
             'primary_bank_code' => ['required', 'string', 'regex:/^\d{3,12}$/'],
         ], [
-            'primary_account_number.regex' => 'Enter the exact 10-digit account number that Remita has whitelisted for this merchant profile.',
+            'student_number.required_if' => 'Enter the student ID number for this payment.',
+            'primary_account_number.regex' => 'Enter the 10 to 20 digit account number that Remita has whitelisted for this merchant profile.',
             'primary_bank_code.regex' => 'Enter a numeric bank code or routing code between 3 and 12 digits.',
         ]);
+
+        $recipientType = (string) $validated['recipient_type'];
+        $student = null;
+        if ($recipientType === 'student') {
+            $student = DB::table('students')
+                ->leftJoin('users', 'users.id', '=', 'students.user_id')
+                ->where(function ($query) use ($validated) {
+                    $reference = trim((string) $validated['student_number']);
+                    $query->where('students.username', $reference)
+                        ->orWhere('students.user_id', $reference)
+                        ->orWhere('students.id_no', $reference);
+                })
+                ->select([
+                    'students.user_id', 'students.username', 'students.fullname',
+                    'students.contact_email', 'students.home_email',
+                    'students.contact_phone', 'students.home_phone',
+                    'users.name as account_name', 'users.phone as account_phone',
+                ])
+                ->first();
+
+            if (!$student || trim((string) $student->user_id) === '') {
+                return redirect()->back()->withInput()->withErrors([
+                    'student_number' => 'No student record was found for that ID number.',
+                ]);
+            }
+        }
+
+        $payerName = trim((string) ($validated['payer_name'] ?? ''));
+        $payerEmail = strtolower(trim((string) ($validated['email'] ?? '')));
+        $payerPhone = trim((string) ($validated['phone'] ?? ''));
+        if ($student) {
+            $payerName = $payerName ?: trim((string) ($student->fullname ?: $student->account_name));
+            $payerEmail = $payerEmail ?: strtolower(trim((string) ($student->contact_email ?: $student->home_email)));
+            $payerPhone = $payerPhone ?: trim((string) ($student->contact_phone ?: $student->home_phone ?: $student->account_phone));
+        }
+        if ($payerName === '' || $payerEmail === '' || $payerPhone === '') {
+            $missing = [];
+            if ($payerName === '') {
+                $missing['payer_name'] = 'Enter the payer name.';
+            }
+            if ($payerEmail === '') {
+                $missing['email'] = 'Enter an email address for the payment receipt.';
+            }
+            if ($payerPhone === '') {
+                $missing['phone'] = 'Enter a phone number for the payment receipt.';
+            }
+            return redirect()->back()->withInput()->withErrors($missing);
+        }
 
         $service = collect(SystemSettingsController::getRemitaServiceCatalog())
             ->filter(fn (array $item) => !empty($item['active']) && trim((string) ($item['service_type_id'] ?? '')) !== '')
@@ -524,9 +656,9 @@ class FeesDueController extends Controller
 
         $orderId = (string) random_int(92343459459, 93438458488);
         $payer = [
-            'name' => trim($validated['payer_name']),
-            'email' => strtolower(trim($validated['email'])),
-            'phone' => trim($validated['phone']),
+            'name' => $payerName,
+            'email' => $payerEmail,
+            'phone' => $payerPhone,
         ];
         $description = trim($validated['description']);
 
@@ -558,7 +690,7 @@ class FeesDueController extends Controller
 
         try {
             $invoiceId = RemitaPaymentService::storeInvoice([
-                'username' => session('id'),
+                'username' => $student ? $student->user_id : session('id'),
                 'name' => $payer['name'],
                 'phone' => $payer['phone'],
                 'email' => $payer['email'],
@@ -571,7 +703,7 @@ class FeesDueController extends Controller
                 'status' => 'Pending',
                 'payment_method' => 'Remita',
                 'fees_type' => 'Admin initiated',
-                'amount_type' => 'External payer',
+                'amount_type' => $student ? 'Student' : 'External payer',
                 'created_at' => now(),
                 'updated_at' => now(),
             ], $prepared);

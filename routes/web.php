@@ -1743,6 +1743,9 @@ Route::get('/fees-due/ug-summary', [App\Http\Controllers\FeesDueController::clas
 Route::get('/admin/make-payment', [App\Http\Controllers\FeesDueController::class, 'adminPaymentPage'])
     ->name('admin.make-payment')
     ->middleware('role');
+Route::get('/admin/make-payment/recipient', [App\Http\Controllers\FeesDueController::class, 'adminPaymentRecipient'])
+    ->name('admin.make-payment.recipient')
+    ->middleware('role');
 Route::post('/admin/make-payment', [App\Http\Controllers\FeesDueController::class, 'createAdminPayment'])
     ->name('admin.make-payment.create')
     ->middleware('role');
