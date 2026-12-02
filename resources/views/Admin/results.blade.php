@@ -30,7 +30,7 @@
                         @if (session('accType') == 'Admin')
                             <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#exportResults"><i class="fas fa-file-excel"></i> Export approved</button>
                         @endif
-                        @if (session('accType') === 'Admin' || \App\Support\PortalPermission::allows('/results', 'delete'))
+                        @if (session('accType') === 'Admin' || (session('accType') === 'Staff' && $myUploads->isNotEmpty()))
                             <button type="button" class="btn btn-outline-danger results-delete-action" data-bs-toggle="modal" data-bs-target="#deleteResults"><i class="fas fa-trash"></i> Delete unsubmitted results</button>
                         @endif
                     </div>
@@ -129,7 +129,7 @@
                                                         <i class="far fa-edit"></i>
                                                     </a>
 
-                                                    @if ((session('accType') === 'Admin' || (string) $row->lecturer === (string) session('username')) && (session('accType') === 'Admin' || \App\Support\PortalPermission::allows('/results', 'delete')))
+                                                    @if (session('accType') === 'Admin' || (session('accType') === 'Staff' && (string) $row->lecturer === (string) session('username')))
                                                         <button type="button" class="btn btn-icon btn-danger btn-sm"
                                                             data-bs-toggle="modal"
                                                             data-bs-target="#delete{{ $row->id }}"

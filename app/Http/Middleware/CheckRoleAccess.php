@@ -116,6 +116,15 @@ class CheckRoleAccess
             return $next($request);
         }
 
+        // Result deletion is authorised against the exact MAIN course
+        // allocation, lecturer ownership, and draft/returned approval stage
+        // inside ResultsController. Do not require a separate page-action
+        // grant here; that permission gate used to block allocated lecturers
+        // before those course-specific safeguards could run.
+        if ($accountType === 'staff' && in_array($page, ['delete results', 'delete-results'], true)) {
+            return $next($request);
+        }
+
         // The same MAIN lecturer who can review and comment on this draft
         // course can submit it. The controller rechecks ownership and stage.
         if ($page === 'create approve results' && $request->input('approve') === 'system'
