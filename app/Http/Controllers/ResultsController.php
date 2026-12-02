@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 
 use function Laravel\Prompts\table;
 
@@ -623,7 +624,7 @@ class ResultsController extends Controller
                 $request->input('semester'),
                 $request->input('session')
             );
-            Excel::import($import, $request->file('file'));
+            $this->importResultWorkbookInChunks($import, $request->file('file')->getRealPath());
             $report = $import->report();
 
             return view('main', $this->uploadPageData([
@@ -679,6 +680,63 @@ class ResultsController extends Controller
             'currentSession' => $currentSession,
             'isStaffUploader' => $isStaff,
         ], $extra);
+    }
+
+    /**
+     * Read only the four columns used by the official result template and a
+     * bounded range of rows from one worksheet at a time. The generic Excel
+     * chunk reader filters rows but still loads every used column, which can
+     * exhaust PHP-FPM memory when a workbook has oversized formatting ranges.
+     */
+    private function importResultWorkbookInChunks(ResultImport $import, string $path): void
+    {
+        $reader = IOFactory::createReaderForFile($path);
+        $reader->setReadDataOnly(true);
+        $worksheets = $reader->listWorksheetInfo($path);
+        if (empty($worksheets)) {
+            throw new \RuntimeException('The workbook does not contain a readable worksheet.');
+        }
+
+        $chunkSize = $import->chunkSize();
+        foreach ($worksheets as $worksheetInfo) {
+            $sheetName = (string) ($worksheetInfo['worksheetName'] ?? '');
+            $totalRows = (int) ($worksheetInfo['totalRows'] ?? 0);
+            if ($sheetName === '' || $totalRows < 1) {
+                continue;
+            }
+
+            for ($startRow = 1; $startRow <= $totalRows; $startRow += $chunkSize) {
+                $endRow = min($totalRows, $startRow + $chunkSize - 1);
+                $reader->setReadFilter(new \App\Imports\ResultImportChunkFilter($sheetName, $startRow, $endRow));
+                if (method_exists($reader, 'setLoadSheetsOnly')) {
+                    $reader->setLoadSheetsOnly([$sheetName]);
+                }
+
+                $spreadsheet = $reader->load($path);
+                try {
+                    $sheet = $spreadsheet->getSheetByName($sheetName);
+                    if (!$sheet) {
+                        continue;
+                    }
+
+                    $rows = new \Illuminate\Support\Collection();
+                    for ($rowNumber = $startRow; $rowNumber <= $endRow; $rowNumber++) {
+                        $row = $sheet->rangeToArray('A' . $rowNumber . ':D' . $rowNumber, null, false, false, false);
+                        $rows->push(new \Illuminate\Support\Collection($row[0] ?? [null, null, null, null]));
+                    }
+
+                    $import->setChunkOffset($startRow);
+                    $import->collection($rows);
+                    unset($rows);
+                } finally {
+                    $spreadsheet->disconnectWorksheets();
+                    unset($spreadsheet);
+                    if (function_exists('gc_collect_cycles')) {
+                        gc_collect_cycles();
+                    }
+                }
+            }
+        }
     }
 
     public function uploadss(Request $request)

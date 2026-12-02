@@ -6,9 +6,8 @@ use Illuminate\Database\QueryException;
 use Maatwebsite\Excel\Concerns\ToCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Collection;
-use Maatwebsite\Excel\Concerns\WithChunkReading;
 
-class ResultImport implements ToCollection, WithChunkReading
+class ResultImport implements ToCollection
 {
     protected array $report = [
         'total_rows' => 0,
@@ -57,11 +56,7 @@ class ResultImport implements ToCollection, WithChunkReading
         return $this->report;
     }
 
-    /**
-     * Keep workbook memory bounded. Result sheets can be large enough to
-     * exceed the production PHP worker limit when PhpSpreadsheet loads them
-     * in one pass.
-     */
+    /** Keep only a small number of result rows in memory at a time. */
     public function chunkSize(): int
     {
         return 250;
