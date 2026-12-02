@@ -178,6 +178,74 @@ class ProgramCourseRegistrationController extends Controller
         return view('main',$data);
     }
 
+    /** Return only departments this user is allowed to manage in Program Courses. */
+    public function curriculumDepartments(string $faculty)
+    {
+        if (!session()->has('log')) {
+            return response()->json(['message' => 'Please sign in again to load departments.'], 401);
+        }
+
+        $departments = $this->curriculumDepartmentQuery()
+            ->where('faculty', strtoupper(trim($faculty)))
+            ->select('code', 'title')
+            ->orderBy('title')
+            ->get();
+
+        return response()->json($departments);
+    }
+
+    /** Return programmes only when their department is in the user's scope. */
+    public function curriculumProgrammes(string $department)
+    {
+        if (!session()->has('log')) {
+            return response()->json(['message' => 'Please sign in again to load programmes.'], 401);
+        }
+
+        $department = strtoupper(trim($department));
+        abort_unless($this->curriculumDepartmentQuery()->where('code', $department)->exists(), 403,
+            'You do not have access to programmes in this department.');
+
+        return response()->json(DB::table('program')
+            ->where(['department' => $department, 'status' => '1'])
+            ->select('code', 'title')
+            ->orderBy('title')
+            ->get());
+    }
+
+    /** Build the page-specific academic scope from the current appointment and page grants. */
+    private function curriculumDepartmentQuery()
+    {
+        $query = DB::table('department')->where('status', '1');
+
+        if (session('accType') === 'Admin') {
+            return $query;
+        }
+
+        if ($this->isHod()) {
+            return $query->where('code', strtoupper((string) session('department')));
+        }
+
+        if (strtoupper((string) session('appointment')) === 'DEAN' && session('faculty')) {
+            return $query->where('faculty', strtoupper((string) session('faculty')));
+        }
+
+        $grants = \App\Support\PortalPermission::rowsForLink('/program course registration');
+        $facultyScopes = $grants->pluck('faculty')->map(fn ($value) => strtoupper(trim((string) $value)))->unique()->values();
+        $departmentScopes = $grants->pluck('department')->map(fn ($value) => strtoupper(trim((string) $value)))->unique()->values();
+
+        $hasAllFaculties = $facultyScopes->contains(fn ($value) => $value === '' || $value === 'ALL');
+        if (!$hasAllFaculties && $facultyScopes->isNotEmpty()) {
+            $query->whereIn('faculty', $facultyScopes->all());
+        }
+
+        $hasAllDepartments = $departmentScopes->contains(fn ($value) => $value === '' || $value === 'ALL');
+        if (!$hasAllDepartments && $departmentScopes->isNotEmpty()) {
+            $query->whereIn('code', $departmentScopes->all());
+        }
+
+        return $query;
+    }
+
     public function create(Request $req)
     {
         if(!session()->has('log')){return redirect('/');}
@@ -203,6 +271,10 @@ class ProgramCourseRegistrationController extends Controller
             // Never trust a department or faculty posted by a browser.
             $department = strtoupper((string) session('department'));
             $faculty = strtoupper((string) session('faculty'));
+        }
+
+        if (!$this->curriculumDepartmentQuery()->where('code', $department)->where('faculty', $faculty)->exists()) {
+            return redirect()->back()->withInput()->with('error', 'This department is outside your assigned academic area. Select a department you are authorised to manage.');
         }
         $codes = collect(preg_split('/[\s,;]+/', strtoupper($validated['code']), -1, PREG_SPLIT_NO_EMPTY))
             ->map(fn ($code) => preg_replace('/[^A-Z0-9.\/-]/', '', trim($code)))

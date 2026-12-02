@@ -1771,6 +1771,12 @@ Route::post('/sync page-actions', [App\Http\Controllers\PagesController::class, 
 Route::get('/program-course-registration/preview', [ProgramCourseRegistrationController::class, 'previewPdf'])
     ->name('program-course-registration.preview')
     ->middleware('role');
+Route::get('/program-course-registration/departments/{faculty}', [ProgramCourseRegistrationController::class, 'curriculumDepartments'])
+    ->name('program-course-registration.departments')
+    ->middleware('role');
+Route::get('/program-course-registration/programmes/{department}', [ProgramCourseRegistrationController::class, 'curriculumProgrammes'])
+    ->name('program-course-registration.programmes')
+    ->middleware('role');
 Route::post('/program-course-registration/submit-review', [ProgramCourseRegistrationController::class, 'submitReview'])
     ->name('program-course-registration.submit-review')
     ->middleware('role');

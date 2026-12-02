@@ -96,7 +96,8 @@ class CheckRoleAccess
         // Editing is authorised separately by the controller and the academic
         // settings, so a HOD is never locked out simply because editing is off.
         if (PortalPermission::hasRole('HOD')
-            && in_array($page, ['program course registration', 'program-course-registration/preview', 'program-course-registration/submit-review'], true)) {
+            && (in_array($page, ['program course registration', 'program-course-registration/preview', 'program-course-registration/submit-review'], true)
+                || preg_match('#^program-course-registration/(departments|programmes)/[^/]+$#', $page))) {
             return $next($request);
         }
 
