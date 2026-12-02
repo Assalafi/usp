@@ -6,8 +6,9 @@ use Illuminate\Database\QueryException;
 use Maatwebsite\Excel\Concerns\ToCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Collection;
+use Maatwebsite\Excel\Concerns\WithChunkReading;
 
-class ResultImport implements ToCollection
+class ResultImport implements ToCollection, WithChunkReading
 {
     protected array $report = [
         'total_rows' => 0,
@@ -29,6 +30,8 @@ class ResultImport implements ToCollection
     private $session;
     private $per;
     private $ses;
+    private array $seen = [];
+    private int $chunkOffset = 0;
 
     public function __construct($faculty, $department, $program, $course, $per, $semester, $session)
     {
@@ -54,6 +57,22 @@ class ResultImport implements ToCollection
         return $this->report;
     }
 
+    /**
+     * Keep workbook memory bounded. Result sheets can be large enough to
+     * exceed the production PHP worker limit when PhpSpreadsheet loads them
+     * in one pass.
+     */
+    public function chunkSize(): int
+    {
+        return 250;
+    }
+
+    /** Laravel Excel calls this before each chunk; preserve real sheet row numbers. */
+    public function setChunkOffset(int $startRow): void
+    {
+        $this->chunkOffset = max(0, $startRow - 1);
+    }
+
     public function collection(Collection $rows): void
     {
         set_time_limit(0);
@@ -64,11 +83,10 @@ class ResultImport implements ToCollection
             return;
         }
 
-        $seen = [];
         $firstNonEmptyRow = true;
 
         foreach ($rows as $index => $row) {
-            $excelRow = $index + 1;
+            $excelRow = $this->chunkOffset + $index + 1;
             if ($this->isEmptyRow($row)) {
                 continue;
             }
@@ -89,11 +107,11 @@ class ResultImport implements ToCollection
                 $this->addIssue($excelRow, null, 'skipped', 'No student ID was entered. Enter the student\'s matric number in column B.');
                 continue;
             }
-            if (isset($seen[$id])) {
+            if (isset($this->seen[$id])) {
                 $this->addIssue($excelRow, $id, 'skipped', 'This student ID appears more than once in the file. Keep one row for this student and remove the duplicate.');
                 continue;
             }
-            $seen[$id] = true;
+            $this->seen[$id] = true;
 
             if ($ca === null || $exam === null) {
                 $this->addIssue($excelRow, $id, 'skipped', 'Enter numbers only for the CA and examination scores in columns C and D.');
