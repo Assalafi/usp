@@ -460,9 +460,36 @@ class ResultsController extends Controller
         if (!session()->has('log')) {
             return redirect('/');
         }
-        $id = DB::table($this->table)
-            ->where('id', $req->id)
-            ->delete();
+
+        if ($this->table === 'results') {
+            $validated = $req->validate(['id' => ['required', 'integer', 'min:1']]);
+            $deleted = DB::transaction(function () use ($validated) {
+                $result = DB::table('results')->where('id', $validated['id'])->lockForUpdate()->first();
+                abort_unless($result, 404, 'This result could not be found. Refresh the page and try again.');
+                abort_unless(strtolower((string) $result->approve) === 'system', 409,
+                    'This result has already been submitted for review and can no longer be deleted here.');
+
+                if (session('accType') === 'Staff') {
+                    abort_unless((string) $result->lecturer === (string) session('username'), 403,
+                        'You can delete only results that you uploaded and that were returned to you for correction.');
+                    $hasMainAllocation = DB::table('course_allocation')
+                        ->where(['username' => session('username'), 'course' => $result->code, 'type' => 'MAIN'])
+                        ->exists();
+                    abort_unless($hasMainAllocation, 403,
+                        'You are no longer the main lecturer assigned to this course, so this result cannot be deleted from your account.');
+                } else {
+                    abort_unless(session('accType') === 'Admin', 403, 'You are not allowed to delete course results.');
+                }
+
+                return DB::table('results')->where('id', $result->id)->delete();
+            });
+
+            return redirect()->back()->with('success', $deleted
+                ? 'The unsubmitted result was deleted.'
+                : 'No result was deleted. Refresh the page and try again.');
+        }
+
+        $id = DB::table($this->table)->where('id', $req->id)->delete();
 
         return redirect()
             ->back()
@@ -474,13 +501,52 @@ class ResultsController extends Controller
         if (!session()->has('log')) {
             return redirect('/');
         }
-        $id = DB::table('results')
-            ->where(['lecturer' => session('username'), 'code' => $req->code, 'semester' => $req->semester, 'session' => $req->session, 'approve' => 'system'])
-            ->delete();
+
+        $validated = $req->validate([
+            'code' => ['required', 'string', 'max:50'],
+            'session' => ['required', 'string', 'regex:/^\\d{4}\\/\\d{4}$/'],
+            'semester' => ['required', 'in:FIRST,SECOND,THIRD,RESIT,First,Second,Third,Resit'],
+        ], [
+            'code.required' => 'Choose the course whose unsubmitted results you want to remove.',
+            'session.required' => 'Choose the academic session for these results.',
+            'semester.required' => 'Choose the semester for these results.',
+        ]);
+
+        $deleted = DB::transaction(function () use ($validated) {
+            $query = DB::table('results')
+                ->where('code', $validated['code'])
+                ->where('session', $validated['session'])
+                ->where('semester', strtoupper($validated['semester']))
+                ->whereRaw('LOWER(approve) = ?', ['system']);
+
+            if (session('accType') === 'Staff') {
+                $hasMainAllocation = DB::table('course_allocation')
+                    ->where(['username' => session('username'), 'course' => $validated['code'], 'type' => 'MAIN'])
+                    ->exists();
+                abort_unless($hasMainAllocation, 403,
+                    'You can delete results only for a course assigned to you as the main lecturer.');
+                $query->where('lecturer', session('username'));
+            } else {
+                abort_unless(session('accType') === 'Admin', 403, 'You are not allowed to delete course results.');
+            }
+
+            // Lock only eligible draft/returned rows. Submitted or approved rows
+            // are deliberately excluded and remain untouched.
+            $eligibleIds = (clone $query)->lockForUpdate()->pluck('id');
+            if ($eligibleIds->isEmpty()) {
+                return 0;
+            }
+
+            return DB::table('results')->whereIn('id', $eligibleIds)->delete();
+        });
+
+        if ($deleted === 0) {
+            return redirect()->back()->with('error', 'No unsubmitted or returned results were found for that course, session and semester. Submitted results were not changed.');
+        }
 
         return redirect()
             ->back()
-            ->with('success', 'Record Deleted!!!');
+            ->with('success', number_format($deleted) . ' unsubmitted or returned result(s) deleted. Submitted results were left unchanged.');
     }
 
     /**

@@ -573,7 +573,7 @@ final class PortalPermission
         }
 
         // Deleting an approval batch must never be authorised by Update alone.
-        if ($path === 'delete-result') return 'delete';
+        if (in_array($path, ['delete-result', 'delete-results', 'delete results'], true)) return 'delete';
         // Change of Course has distinct record permissions. Opening a record
         // is a view operation, the edit/reset screens are updates, approval
         // submissions require approval access, and downloads require export.

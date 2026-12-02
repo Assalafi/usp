@@ -30,7 +30,9 @@
                         @if (session('accType') == 'Admin')
                             <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#exportResults"><i class="fas fa-file-excel"></i> Export approved</button>
                         @endif
-                        <button type="button" class="btn btn-outline-danger results-delete-action" data-bs-toggle="modal" data-bs-target="#deleteResults"><i class="fas fa-trash"></i> Delete results</button>
+                        @if (session('accType') === 'Admin' || \App\Support\PortalPermission::allows('/results', 'delete'))
+                            <button type="button" class="btn btn-outline-danger results-delete-action" data-bs-toggle="modal" data-bs-target="#deleteResults"><i class="fas fa-trash"></i> Delete unsubmitted results</button>
+                        @endif
                     </div>
                     <div class="card-block results-filter-block">
                         <div class="results-filter-intro"><div><strong><i class="fas fa-filter"></i> Find results</strong><small>Use one or more filters. Nothing is loaded until you search.</small></div><a href="{{ url('/results') }}" class="results-clear-filter">Clear all</a></div>
@@ -127,11 +129,14 @@
                                                         <i class="far fa-edit"></i>
                                                     </a>
 
-                                                    <button type="button" class="btn btn-icon btn-danger btn-sm"
-                                                        data-bs-toggle="modal"
-                                                        data-bs-target="#delete{{ $row->id }}">
-                                                        <i class="fas fa-trash-alt"></i>
-                                                    </button>
+                                                    @if ((session('accType') === 'Admin' || (string) $row->lecturer === (string) session('username')) && (session('accType') === 'Admin' || \App\Support\PortalPermission::allows('/results', 'delete')))
+                                                        <button type="button" class="btn btn-icon btn-danger btn-sm"
+                                                            data-bs-toggle="modal"
+                                                            data-bs-target="#delete{{ $row->id }}"
+                                                            title="Delete unsubmitted or returned result">
+                                                            <i class="fas fa-trash-alt"></i>
+                                                        </button>
+                                                    @endif
                                                 @endif
                                             </td>
                                         </tr>
@@ -868,10 +873,11 @@
                         aria-hidden="true">&times;</span></button>
             </div>
             <div class="card">
-                <form class="form-group" action="delete-results" method="POST" enctype="multipart/form-data">
+                <form class="form-group" action="{{ url('/delete-results') }}" method="POST" enctype="multipart/form-data">
                     <div class="card-body">
                         <!-- Details View Start -->
                         @csrf
+                        <p class="text-muted">Only unsubmitted results and results returned to the lecturer for correction can be removed. Results already sent for review or approved will remain unchanged.</p>
                         <div class="form-group">
                             <label for="course1">Courses*</label>
                             <select class="form-control" id="code" name="code" lang="1" required>
