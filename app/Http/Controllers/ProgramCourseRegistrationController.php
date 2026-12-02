@@ -137,7 +137,11 @@ class ProgramCourseRegistrationController extends Controller
             ->get();
         $data['selectedFilters'] = $req->only(array_merge(array_keys($filterMap), ['q']));
         $data['isHod'] = $isHod;
-        $data['canManage'] = !$isHod || $this->hodCanManage();
+        // Keep the create control consistent with the independent action
+        // permission enforced by CheckRoleAccess on the POST endpoint.
+        $data['canManage'] = $isHod
+            ? $this->hodCanManage()
+            : \App\Support\PortalPermission::allows('/program course registration', 'create');
         $data['hodDepartment'] = $isHod ? DB::table('department')->where('code', session('department'))->first(['code', 'title', 'faculty']) : null;
         $data['hodPrograms'] = $isHod
             ? DB::table('program')->where('department', session('department'))->select('code', 'title')->orderBy('title')->get()
