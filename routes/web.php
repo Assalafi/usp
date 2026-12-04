@@ -1245,6 +1245,7 @@ Route::post('reserve bed', [HostelController::class, 'reserveBed']);
 Route::get('/available bed space', [HostelController::class, 'bedSpace'])->middleware('role');
 Route::get('/online bed space', [HostelController::class, 'online'])->middleware('role');
 Route::get('/hostel recipients', [HostelController::class, 'recipients'])->middleware('role');
+Route::get('/hostel recipients/export', [HostelController::class, 'exportRecipients'])->middleware('role');
 Route::get('/hostel bulk revoke', [HostelController::class, 'bulkRevokePage'])->middleware('role');
 Route::get('/hostel bulk revoke/options', [HostelController::class, 'bulkRevokeOptions'])->middleware('role');
 Route::post('/hostel bulk revoke/preview', [HostelController::class, 'bulkRevokePreview'])->middleware('role');

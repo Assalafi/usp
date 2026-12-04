@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\View;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Maatwebsite\Excel\Facades\Excel;
+use App\Exports\HostelRecipientsExport;
 use App\Imports\PinImport;
 use App\Models\HostelPin;
 use App\Models\Hostel;
@@ -558,7 +559,123 @@ class HostelController extends Controller
             3 => 'Remedial / SBRS',
         ];
 
-        $query = DB::table('hostel')
+        $query = $this->recipientsQuery($request);
+
+        $statsQuery = clone $query;
+        $data['stats'] = [
+            'total' => (clone $statsQuery)->reorder()->count(),
+            'paid' => (clone $statsQuery)->reorder()->where('hostel.hostel_payment', 1)->count(),
+            'unpaid' => (clone $statsQuery)->reorder()->where('hostel.hostel_payment', '!=', 1)->count(),
+        ];
+        $data['data'] = $query->paginate(50)->withQueryString();
+        $data['hall'] = DB::table('hostel')
+            ->select('hall')
+            ->where('status', 1)
+            ->whereNotNull('occupant')
+            ->where('occupant', '<>', '')
+            ->whereNotNull('hall')
+            ->where('hall', '<>', '')
+            ->groupBy('hall')
+            ->orderBy('hall', 'asc')
+            ->get();
+        $data['bedTypes'] = $bedTypes;
+        $data['filters'] = $request->only(['hall', 'bed_type', 'hostel_payment', 'search', 'date']);
+        $data['page'] = 'recipients modern';
+        return view('main', $data);
+    }
+
+    /**
+     * Export all filtered hostel recipients, not just the current page.
+     * The workbook includes a summary and readable allocation/payment fields.
+     */
+    public function exportRecipients(Request $request)
+    {
+        if (!session()->has('log') || !in_array((string) session('accType'), ['Admin', 'Staff'], true)) {
+            abort(403, 'You do not have permission to export hostel recipients.');
+        }
+
+        $bedTypes = [
+            0 => 'Online allocation',
+            1 => 'Reserved allocation',
+            2 => 'New student',
+            3 => 'Remedial / SBRS',
+        ];
+        $rows = $this->recipientsQuery($request)
+            ->addSelect([
+                DB::raw('COALESCE(hostel.amount, hostel.hostel_amount, 0) as hostel_amount'),
+                'hostel.category',
+                'hostel.payment_method',
+                'hostel.updated_at as allocated_at',
+                'students.user_id',
+                'students.faculty as faculty_code',
+                'students.department as department_code',
+                'students.program as program_code',
+                'students.level as student_level',
+                'students.gender',
+                'students.phone',
+            ])
+            ->leftJoin('faculty as recipient_faculty', 'recipient_faculty.code', '=', 'students.faculty')
+            ->leftJoin('department as recipient_department', 'recipient_department.code', '=', 'students.department')
+            ->leftJoin('program as recipient_program', 'recipient_program.code', '=', 'students.program')
+            ->addSelect([
+                'recipient_faculty.title as faculty_title',
+                'recipient_department.title as department_title',
+                'recipient_program.title as program_title',
+            ])
+            ->selectRaw("(SELECT i.rrr FROM invoices i WHERE i.username = students.user_id AND UPPER(i.description) LIKE '%HOSTEL%' ORDER BY i.updated_at DESC, i.id DESC LIMIT 1) AS latest_rrr")
+            ->selectRaw("(SELECT i.status FROM invoices i WHERE i.username = students.user_id AND UPPER(i.description) LIKE '%HOSTEL%' ORDER BY i.updated_at DESC, i.id DESC LIMIT 1) AS latest_invoice_status")
+            ->get();
+
+        $paid = $rows->filter(fn ($row) => (int) $row->hostel_payment === 1)->count();
+        $unpaid = $rows->count() - $paid;
+        $totalAmount = $rows->sum(fn ($row) => (float) ($row->hostel_amount ?? 0));
+        $filters = collect([
+            'Hall' => $request->input('hall', 'All halls'),
+            'Assignment type' => $request->filled('bed_type') && $request->input('bed_type') !== 'all'
+                ? ($bedTypes[(int) $request->input('bed_type')] ?? 'Other') : 'All types',
+            'Payment' => $request->filled('hostel_payment') && $request->input('hostel_payment') !== 'all'
+                ? ((int) $request->input('hostel_payment') === 1 ? 'Confirmed' : 'Pending') : 'All statuses',
+            'Search' => $request->input('search', '') ?: 'All students',
+            'Allocated after' => $request->input('date', '') ?: 'Any date',
+        ])->map(fn ($value, $key) => $key . ': ' . $value)->implode(' | ');
+
+        $mapped = $rows->values()->map(function ($row, $index) use ($bedTypes) {
+            return [
+                $index + 1,
+                $row->occupant ?: '',
+                $row->student_name ?: 'Student name unavailable',
+                $row->faculty_title ?: $row->faculty_code ?: '',
+                $row->department_title ?: $row->department_code ?: '',
+                $row->program_title ?: $row->program_code ?: '',
+                $row->student_level ?: '',
+                $row->gender ?: '',
+                $row->hall ?: '',
+                $row->block ?: '',
+                $row->room ?: '',
+                $row->bed ?: '',
+                $bedTypes[(int) $row->bed_type] ?? 'Other',
+                $row->category ?: '',
+                (float) ($row->hostel_amount ?? 0),
+                (int) $row->hostel_payment === 1 ? 'Confirmed' : 'Pending',
+                $row->payment_method ?: ($row->latest_invoice_status ? 'Online' : ''),
+                $row->latest_rrr ?: '',
+                $row->allocated_at ?: '',
+            ];
+        })->all();
+
+        $filename = 'hostel-recipients-' . now()->format('Ymd-His') . '.xlsx';
+        return Excel::download(new HostelRecipientsExport($mapped, [
+            'filters' => $filters,
+            'total' => $rows->count(),
+            'paid' => $paid,
+            'unpaid' => $unpaid,
+            'amount' => $totalAmount,
+        ]), $filename);
+    }
+
+    private function recipientsQuery(Request $request)
+    {
+        return DB::table('hostel')
             ->leftJoin('students', 'hostel.occupant', '=', 'students.username')
             ->where('hostel.status', 1)
             ->whereNotNull('hostel.occupant')
@@ -566,7 +683,7 @@ class HostelController extends Controller
             ->select(
                 'hostel.id', 'hostel.hall', 'hostel.block', 'hostel.room', 'hostel.bed',
                 'hostel.status', 'hostel.bed_type', 'hostel.occupant', 'hostel.hostel_payment',
-                'students.fullname as student_name'
+                'students.fullname as student_name', 'students.user_id'
             )
             ->when($request->filled('hall') && $request->input('hall') !== 'all', fn ($q) => $q->where('hostel.hall', $request->input('hall')))
             ->when($request->filled('bed_type') && $request->input('bed_type') !== 'all', fn ($q) => $q->where('hostel.bed_type', (int) $request->input('bed_type')))
@@ -594,28 +711,6 @@ class HostelController extends Controller
             ->orderBy('hostel.block')
             ->orderBy('hostel.room')
             ->orderBy('hostel.bed');
-
-        $statsQuery = clone $query;
-        $data['stats'] = [
-            'total' => (clone $statsQuery)->reorder()->count(),
-            'paid' => (clone $statsQuery)->reorder()->where('hostel.hostel_payment', 1)->count(),
-            'unpaid' => (clone $statsQuery)->reorder()->where('hostel.hostel_payment', '!=', 1)->count(),
-        ];
-        $data['data'] = $query->paginate(50)->withQueryString();
-        $data['hall'] = DB::table('hostel')
-            ->select('hall')
-            ->where('status', 1)
-            ->whereNotNull('occupant')
-            ->where('occupant', '<>', '')
-            ->whereNotNull('hall')
-            ->where('hall', '<>', '')
-            ->groupBy('hall')
-            ->orderBy('hall', 'asc')
-            ->get();
-        $data['bedTypes'] = $bedTypes;
-        $data['filters'] = $request->only(['hall', 'bed_type', 'hostel_payment', 'search', 'date']);
-        $data['page'] = 'recipients modern';
-        return view('main', $data);
     }
 
     public function bedSpace2(Request $request)
