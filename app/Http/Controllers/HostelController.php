@@ -612,7 +612,7 @@ class HostelController extends Controller
                 'students.program as program_code',
                 'students.level as student_level',
                 'students.gender',
-                'students.phone',
+                'students.contact_phone',
             ])
             ->leftJoin('faculty as recipient_faculty', 'recipient_faculty.code', '=', 'students.faculty')
             ->leftJoin('department as recipient_department', 'recipient_department.code', '=', 'students.department')
@@ -649,6 +649,7 @@ class HostelController extends Controller
                 $row->program_title ?: $row->program_code ?: '',
                 $row->student_level ?: '',
                 $row->gender ?: '',
+                $row->contact_phone ?: '',
                 $row->hall ?: '',
                 $row->block ?: '',
                 $row->room ?: '',

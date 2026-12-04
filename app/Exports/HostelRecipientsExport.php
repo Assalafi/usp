@@ -18,7 +18,7 @@ class HostelRecipientsExport implements FromArray, ShouldAutoSize, WithEvents, W
     {
         $headers = [
             'S/N', 'Student ID', 'Student name', 'Faculty / college', 'Department',
-            'Programme', 'Level', 'Gender', 'Hall', 'Block', 'Room', 'Bed',
+            'Programme', 'Level', 'Gender', 'Phone', 'Hall', 'Block', 'Room', 'Bed',
             'Assignment type', 'Hostel category', 'Amount', 'Payment status',
             'Payment method', 'Latest RRR', 'Allocated at',
         ];
@@ -48,7 +48,7 @@ class HostelRecipientsExport implements FromArray, ShouldAutoSize, WithEvents, W
         return [
             AfterSheet::class => function (AfterSheet $event): void {
                 $sheet = $event->sheet->getDelegate();
-                $lastColumn = 'S';
+                $lastColumn = 'T';
                 $sheet->mergeCells('A1:' . $lastColumn . '1');
                 $sheet->mergeCells('B2:' . $lastColumn . '2');
                 $sheet->mergeCells('B3:' . $lastColumn . '3');
@@ -69,10 +69,10 @@ class HostelRecipientsExport implements FromArray, ShouldAutoSize, WithEvents, W
                     'alignment' => ['horizontal' => 'center', 'vertical' => 'center', 'wrapText' => true],
                 ]);
                 $lastRow = 11 + count($this->rows);
-                $sheet->getStyle('O12:O' . max(12, $lastRow))->getNumberFormat()->setFormatCode('#,##0.00');
+                $sheet->getStyle('P12:P' . max(12, $lastRow))->getNumberFormat()->setFormatCode('#,##0.00');
                 $sheet->getStyle('B2:B3')->getFont()->setItalic(true);
                 $sheet->freezePane('A12');
-                $sheet->setAutoFilter('A11:S' . max(11, $lastRow));
+                $sheet->setAutoFilter('A11:T' . max(11, $lastRow));
                 $sheet->getRowDimension(1)->setRowHeight(28);
                 $sheet->getRowDimension(11)->setRowHeight(32);
             },
