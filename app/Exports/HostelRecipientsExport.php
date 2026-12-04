@@ -52,29 +52,29 @@ class HostelRecipientsExport implements FromArray, ShouldAutoSize, WithEvents, W
                 $sheet->mergeCells('A1:' . $lastColumn . '1');
                 $sheet->mergeCells('B2:' . $lastColumn . '2');
                 $sheet->mergeCells('B3:' . $lastColumn . '3');
-                $sheet->mergeCells('A5:' . $lastColumn . '5');
+                $sheet->mergeCells('A4:' . $lastColumn . '4');
                 $sheet->getStyle('A1')->applyFromArray([
                     'font' => ['bold' => true, 'size' => 16, 'color' => ['rgb' => 'FFFFFF']],
                     'fill' => ['fillType' => 'solid', 'startColor' => ['rgb' => '155E8A']],
                     'alignment' => ['horizontal' => 'center'],
                 ]);
-                $sheet->getStyle('A5')->applyFromArray([
+                $sheet->getStyle('A4')->applyFromArray([
                     'font' => ['bold' => true, 'color' => ['rgb' => '155E8A']],
                     'fill' => ['fillType' => 'solid', 'startColor' => ['rgb' => 'E8F4FA']],
                 ]);
-                $sheet->getStyle('A6:A9')->getFont()->setBold(true);
-                $sheet->getStyle('A11:S11')->applyFromArray([
+                $sheet->getStyle('A5:A8')->getFont()->setBold(true);
+                $sheet->getStyle('A9:T9')->applyFromArray([
                     'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
                     'fill' => ['fillType' => 'solid', 'startColor' => ['rgb' => '168ACB']],
                     'alignment' => ['horizontal' => 'center', 'vertical' => 'center', 'wrapText' => true],
                 ]);
-                $lastRow = 11 + count($this->rows);
-                $sheet->getStyle('P12:P' . max(12, $lastRow))->getNumberFormat()->setFormatCode('#,##0.00');
+                $lastRow = 9 + count($this->rows);
+                $sheet->getStyle('P10:P' . max(10, $lastRow))->getNumberFormat()->setFormatCode('#,##0.00');
                 $sheet->getStyle('B2:B3')->getFont()->setItalic(true);
-                $sheet->freezePane('A12');
-                $sheet->setAutoFilter('A11:T' . max(11, $lastRow));
+                $sheet->freezePane('A10');
+                $sheet->setAutoFilter('A9:T' . max(9, $lastRow));
                 $sheet->getRowDimension(1)->setRowHeight(28);
-                $sheet->getRowDimension(11)->setRowHeight(32);
+                $sheet->getRowDimension(9)->setRowHeight(32);
             },
         ];
     }
