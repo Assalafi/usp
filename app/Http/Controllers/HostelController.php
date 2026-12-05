@@ -542,16 +542,9 @@ class HostelController extends Controller
             3 => 'Remedial / SBRS',
         ];
         $rows = $this->bedSpaceQuery($request)
-            ->leftJoin('students', 'students.username', '=', 'hostel.occupant')
-            ->leftJoin('faculty as bed_faculty', 'bed_faculty.code', '=', 'students.faculty')
-            ->leftJoin('department as bed_department', 'bed_department.code', '=', 'students.department')
-            ->leftJoin('program as bed_program', 'bed_program.code', '=', 'students.program')
             ->addSelect([
                 'hostel.amount', 'hostel.hostel_amount', 'hostel.payment_method', 'hostel.session',
-                'hostel.gender', 'students.fullname as student_name',
-                'students.user_id', 'students.level as student_level',
-                'bed_faculty.title as faculty_title', 'bed_department.title as department_title',
-                'bed_program.title as program_title',
+                'hostel.gender',
             ])
             ->get();
 
@@ -584,10 +577,8 @@ class HostelController extends Controller
                 $row->hall ?: '', $row->block ?: '', $row->room ?: '', $row->bed ?: '',
                 $row->category ? ucwords(strtolower($row->category)) : '',
                 $row->room_type ?: '', $bedTypes[(int) $row->bed_type] ?? 'Other',
-                (int) $row->status === 0 ? 'Available' : 'Occupied',
-                $row->occupant ?: '', $row->student_name ?: '', $row->faculty_title ?: '',
-                $row->department_title ?: '', $row->program_title ?: '', $row->student_level ?: '',
-                $row->gender ?: '', (float) ($row->amount ?? $row->hostel_amount ?? 0),
+                (int) $row->status === 0 ? 'Available' : 'Occupied', $row->gender ?: '',
+                (float) ($row->amount ?? $row->hostel_amount ?? 0),
                 $row->payment_method ?: '', $row->session ?: '',
             ];
         })->all();

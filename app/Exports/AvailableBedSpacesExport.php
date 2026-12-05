@@ -35,7 +35,7 @@ class AvailableBedSpacesExport implements FromArray, ShouldAutoSize, WithEvents,
             }
         }
 
-        $rows[] = ['S/N', 'Hall', 'Block', 'Room', 'Bed', 'Category', 'Room type', 'Assignment type', 'Status', 'Student ID', 'Student name', 'Faculty / college', 'Department', 'Programme', 'Level', 'Gender', 'Amount', 'Payment method', 'Hostel session'];
+        $rows[] = ['S/N', 'Hall', 'Block', 'Room', 'Bed', 'Category', 'Room type', 'Assignment type', 'Status', 'Gender', 'Amount', 'Payment method', 'Hostel session'];
 
         return array_merge($rows, $this->rows);
     }
@@ -46,7 +46,7 @@ class AvailableBedSpacesExport implements FromArray, ShouldAutoSize, WithEvents,
     {
         return [AfterSheet::class => function (AfterSheet $event): void {
             $sheet = $event->sheet->getDelegate();
-            $lastColumn = 'S';
+            $lastColumn = 'M';
             $hallSummary = $this->summary['hall_summary'] ?? [];
             $detailHeaderRow = $hallSummary ? 12 + count($hallSummary) : 10;
             $detailFirstRow = $detailHeaderRow + 1;
@@ -83,7 +83,7 @@ class AvailableBedSpacesExport implements FromArray, ShouldAutoSize, WithEvents,
                 'fill' => ['fillType' => 'solid', 'startColor' => ['rgb' => '168ACB']],
                 'alignment' => ['horizontal' => 'center', 'vertical' => 'center', 'wrapText' => true],
             ]);
-            $sheet->getStyle('Q' . $detailFirstRow . ':Q' . max($detailFirstRow, $lastRow))->getNumberFormat()->setFormatCode('#,##0.00');
+            $sheet->getStyle('K' . $detailFirstRow . ':K' . max($detailFirstRow, $lastRow))->getNumberFormat()->setFormatCode('#,##0.00');
             $sheet->getStyle('B2:B3')->getFont()->setItalic(true);
             // WPS cannot scroll when the frozen row is far below the visible
             // area. Keep a stable top-row freeze for long hall summaries.
