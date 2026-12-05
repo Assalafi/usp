@@ -557,6 +557,17 @@ class HostelController extends Controller
 
         $available = $rows->filter(fn ($row) => (int) $row->status === 0)->count();
         $occupied = $rows->count() - $available;
+        // Capacity figures must include both occupied and available spaces,
+        // even when the export view is filtered to one status. This keeps the
+        // hall utilization summary meaningful (for example, 382 available
+        // out of 756 total spaces).
+        $capacityRequest = Request::createFrom($request);
+        $capacityRequest->merge(['status' => 'all']);
+        $capacityRows = $this->bedSpaceQuery($capacityRequest)->get();
+        $capacityTotal = $capacityRows->count();
+        $capacityAvailable = $capacityRows->filter(fn ($row) => (int) $row->status === 0)->count();
+        $capacityOccupied = $capacityTotal - $capacityAvailable;
+        $utilization = $capacityTotal > 0 ? round(($capacityOccupied / $capacityTotal) * 100, 2) : 0;
         $filters = collect([
             'Hall' => $request->input('hall', 'All halls'),
             'Category' => $request->input('category', 'All categories'),
@@ -583,10 +594,21 @@ class HostelController extends Controller
 
         $allHalls = !$request->filled('hall') || $request->input('hall') === 'all';
         $hallSummary = $allHalls
-            ? $rows->groupBy(fn ($row) => trim((string) ($row->hall ?: 'Unspecified')))
+            ? $capacityRows->groupBy(fn ($row) => trim((string) ($row->hall ?: 'Unspecified')))
                 ->map(function ($hallRows, $hall) {
                     $availableInHall = $hallRows->filter(fn ($row) => (int) $row->status === 0)->count();
-                    return [$hall, $hallRows->count(), $availableInHall, $hallRows->count() - $availableInHall];
+                    $totalInHall = $hallRows->count();
+                    $occupiedInHall = $totalInHall - $availableInHall;
+                    $utilizationInHall = $totalInHall > 0 ? round(($occupiedInHall / $totalInHall) * 100, 2) : 0;
+                    $availabilityInHall = $totalInHall > 0 ? round(($availableInHall / $totalInHall) * 100, 2) : 0;
+                    return [
+                        $hall,
+                        $totalInHall,
+                        $availableInHall,
+                        $occupiedInHall,
+                        number_format($utilizationInHall, 2) . '%',
+                        number_format($availabilityInHall, 2) . '%',
+                    ];
                 })
                 ->sortKeys(SORT_NATURAL | SORT_FLAG_CASE)
                 ->values()
@@ -595,6 +617,8 @@ class HostelController extends Controller
 
         return Excel::download(new AvailableBedSpacesExport($mapped, [
             'filters' => $filters, 'total' => $rows->count(), 'available' => $available, 'occupied' => $occupied,
+            'capacity_total' => $capacityTotal, 'capacity_available' => $capacityAvailable,
+            'capacity_occupied' => $capacityOccupied, 'utilization' => number_format($utilization, 2) . '%',
             'hall_summary' => $hallSummary,
         ]), 'available-bed-spaces-' . now()->format('Ymd-His') . '.xlsx');
     }
