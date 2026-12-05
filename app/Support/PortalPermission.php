@@ -96,6 +96,9 @@ final class PortalPermission
         'hostel bulk revoke' => '/hostel recipients',
         'hostel bulk revoke/preview' => '/hostel recipients',
         'hostel bulk revoke/process' => '/hostel recipients',
+        'available bed space/export' => '/available bed space',
+        'available-bed-space/export' => '/available bed space',
+        'available-bed-space' => '/available bed space',
         'admin/applicant' => '/admin-applicant',
         'admin/admit-applicant' => '/admin-applicant',
         'admin/cleared-applicant' => '/admin-applicant',
@@ -536,7 +539,7 @@ final class PortalPermission
             return '/' . trim($match[2]);
         }
 
-        foreach (['abs', 'obs', 'available bed space', 'online bed space', 'hostel recipients', 'hostel bulk revoke', 'manage hostel'] as $prefix) {
+        foreach (['abs', 'obs', 'available bed space', 'available-bed-space', 'online bed space', 'hostel recipients', 'hostel bulk revoke', 'manage hostel'] as $prefix) {
             if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
                 return '/' . $prefix;
             }

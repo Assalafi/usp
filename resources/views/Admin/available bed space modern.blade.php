@@ -4,7 +4,7 @@
     $stats = $stats ?? ['total' => count($data ?? []), 'available' => 0, 'occupied' => 0];
     $rowStart = method_exists($data, 'firstItem') ? ($data->firstItem() ?? 1) : 1;
     $exportQuery = http_build_query(array_filter($filters, fn ($value) => $value !== null && $value !== ''));
-    $exportUrl = url('available bed space/export') . ($exportQuery ? '?' . $exportQuery : '');
+    $exportUrl = route('available-bed-space.export') . ($exportQuery ? '?' . $exportQuery : '');
 @endphp
 
 <style>
