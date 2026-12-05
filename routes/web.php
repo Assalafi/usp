@@ -1244,11 +1244,6 @@ Route::post('reserve bed', [HostelController::class, 'reserveBed']);
 
 Route::get('/available bed space', [HostelController::class, 'bedSpace'])->middleware('role');
 Route::get('/available bed space/export', [HostelController::class, 'exportAvailableBedSpaces'])->middleware('role');
-// Use a URL-safe alias for downloads. Keep the legacy spaced URL above for
-// existing bookmarks and previously generated links.
-Route::get('/available-bed-space/export', [HostelController::class, 'exportAvailableBedSpaces'])
-    ->name('available-bed-space.export')
-    ->middleware('role');
 Route::get('/online bed space', [HostelController::class, 'online'])->middleware('role');
 Route::get('/hostel recipients', [HostelController::class, 'recipients'])->middleware('role');
 Route::get('/hostel recipients/export', [HostelController::class, 'exportRecipients'])->middleware('role');
