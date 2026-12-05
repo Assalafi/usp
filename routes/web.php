@@ -1243,6 +1243,7 @@ Route::post('bed', [HostelController::class, 'bed']);
 Route::post('reserve bed', [HostelController::class, 'reserveBed']);
 
 Route::get('/available bed space', [HostelController::class, 'bedSpace'])->middleware('role');
+Route::get('/available bed space/export', [HostelController::class, 'exportAvailableBedSpaces'])->middleware('role');
 Route::get('/online bed space', [HostelController::class, 'online'])->middleware('role');
 Route::get('/hostel recipients', [HostelController::class, 'recipients'])->middleware('role');
 Route::get('/hostel recipients/export', [HostelController::class, 'exportRecipients'])->middleware('role');

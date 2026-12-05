@@ -3,6 +3,8 @@
     $bedTypes = $bedTypes ?? [0 => 'Online allocation', 1 => 'Reserved allocation', 2 => 'New student', 3 => 'Remedial / SBRS'];
     $stats = $stats ?? ['total' => count($data ?? []), 'available' => 0, 'occupied' => 0];
     $rowStart = method_exists($data, 'firstItem') ? ($data->firstItem() ?? 1) : 1;
+    $exportQuery = http_build_query(array_filter($filters, fn ($value) => $value !== null && $value !== ''));
+    $exportUrl = url('available bed space/export') . ($exportQuery ? '?' . $exportQuery : '');
 @endphp
 
 <style>
@@ -79,7 +81,7 @@
             </section>
         </div>
     @endif
-    <div class="col-12"><section class="ug-hero p-4"><div class="d-flex align-items-center justify-content-between gap-3"><div><h3><i class="fas fa-bed me-2"></i>Available bed spaces</h3><p>Find an open space by hall, category, and assignment type, then assign it to a student.</p></div><div class="ug-hero-icon d-none d-sm-grid"><i class="fas fa-building"></i></div></div></section></div>
+    <div class="col-12"><section class="ug-hero p-4"><div class="d-flex align-items-center justify-content-between gap-3 flex-wrap"><div><h3><i class="fas fa-bed me-2"></i>Available bed spaces</h3><p>Find an open space by hall, category, and assignment type, then assign it to a student.</p></div><div class="d-flex align-items-center gap-2"><a href="{{ $exportUrl }}" class="btn btn-light btn-sm"><i class="fas fa-file-excel me-1"></i>Export report</a><div class="ug-hero-icon d-none d-sm-grid"><i class="fas fa-building"></i></div></div></div></section></div>
     <div class="col-12 col-sm-4"><div class="ug-stat"><span class="ug-stat-icon blue"><i class="fas fa-layer-group"></i></span><strong>{{ number_format($stats['total']) }}</strong><small>Spaces in this view</small></div></div>
     <div class="col-12 col-sm-4"><div class="ug-stat"><span class="ug-stat-icon green"><i class="fas fa-check-circle"></i></span><strong>{{ number_format($stats['available']) }}</strong><small>Available to assign</small></div></div>
     <div class="col-12 col-sm-4"><div class="ug-stat"><span class="ug-stat-icon amber"><i class="fas fa-user-check"></i></span><strong>{{ number_format($stats['occupied']) }}</strong><small>Already occupied</small></div></div>

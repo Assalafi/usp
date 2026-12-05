@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Maatwebsite\Excel\Facades\Excel;
 use App\Exports\HostelRecipientsExport;
+use App\Exports\AvailableBedSpacesExport;
 use App\Imports\PinImport;
 use App\Models\HostelPin;
 use App\Models\Hostel;
@@ -509,27 +510,7 @@ class HostelController extends Controller
             3 => 'Remedial / SBRS',
         ];
 
-        $query = DB::table('hostel')
-            ->select('id', 'hall', 'block', 'room', 'bed', 'status', 'room_type', 'bed_type', 'category', 'occupant')
-            ->when($request->filled('hall') && $request->input('hall') !== 'all', fn ($q) => $q->where('hall', $request->input('hall')))
-            ->when($request->filled('category') && $request->input('category') !== 'all', fn ($q) => $q->where('category', $request->input('category')))
-            ->when($request->filled('bed_type') && $request->input('bed_type') !== 'all', fn ($q) => $q->where('bed_type', (int) $request->input('bed_type')))
-            ->when($request->filled('room_type') && $request->input('room_type') !== 'all', fn ($q) => $q->where('room_type', $request->input('room_type')))
-            ->when($request->filled('status') && $request->input('status') !== 'all', fn ($q) => $q->where('status', (int) $request->input('status')))
-            ->when(!$request->filled('status'), fn ($q) => $q->where('status', 0))
-            ->when($request->filled('search'), function ($q) use ($request) {
-                $search = trim((string) $request->input('search'));
-                $q->where(function ($nested) use ($search) {
-                    $nested->where('hall', 'like', '%' . $search . '%')
-                        ->orWhere('block', 'like', '%' . $search . '%')
-                        ->orWhere('room', 'like', '%' . $search . '%')
-                        ->orWhere('bed', 'like', '%' . $search . '%');
-                });
-            })
-            ->orderBy('hall')
-            ->orderBy('block')
-            ->orderBy('room')
-            ->orderBy('bed');
+        $query = $this->bedSpaceQuery($request);
 
         $statsQuery = clone $query;
         $data['stats'] = [
@@ -545,6 +526,86 @@ class HostelController extends Controller
         $data['filters'] = $request->only(['hall', 'category', 'bed_type', 'room_type', 'status', 'search']);
         $data['page'] = 'available bed space modern';
         return view('main', $data);
+    }
+
+    /** Export every bed space matching the current filters, not only the visible page. */
+    public function exportAvailableBedSpaces(Request $request)
+    {
+        if (!session()->has('log') || !in_array((string) session('accType'), ['Admin', 'Staff'], true)) {
+            abort(403, 'You do not have permission to export available bed spaces.');
+        }
+
+        $bedTypes = [
+            0 => 'Online allocation',
+            1 => 'Reserved allocation',
+            2 => 'New student',
+            3 => 'Remedial / SBRS',
+        ];
+        $rows = $this->bedSpaceQuery($request)
+            ->leftJoin('students', 'students.username', '=', 'hostel.occupant')
+            ->leftJoin('faculty as bed_faculty', 'bed_faculty.code', '=', 'students.faculty')
+            ->leftJoin('department as bed_department', 'bed_department.code', '=', 'students.department')
+            ->leftJoin('program as bed_program', 'bed_program.code', '=', 'students.program')
+            ->addSelect([
+                'hostel.amount', 'hostel.hostel_amount', 'hostel.payment_method', 'hostel.session',
+                'hostel.flag', 'hostel.gender', 'students.fullname as student_name',
+                'students.user_id', 'students.level as student_level',
+                'bed_faculty.title as faculty_title', 'bed_department.title as department_title',
+                'bed_program.title as program_title',
+            ])
+            ->get();
+
+        $available = $rows->filter(fn ($row) => (int) $row->status === 0)->count();
+        $occupied = $rows->count() - $available;
+        $filters = collect([
+            'Hall' => $request->input('hall', 'All halls'),
+            'Category' => $request->input('category', 'All categories'),
+            'Assignment type' => $request->filled('bed_type') && $request->input('bed_type') !== 'all'
+                ? ($bedTypes[(int) $request->input('bed_type')] ?? 'Other') : 'All types',
+            'View' => $request->input('status', '') === '1' ? 'Occupied only'
+                : ($request->input('status', '') === 'all' ? 'Available and occupied' : 'Available only'),
+            'Search' => $request->input('search', '') ?: 'All locations',
+        ])->map(fn ($value, $key) => $key . ': ' . $value)->implode(' | ');
+
+        $mapped = $rows->values()->map(function ($row, $index) use ($bedTypes) {
+            return [
+                $index + 1,
+                $row->hall ?: '', $row->block ?: '', $row->room ?: '', $row->bed ?: '',
+                $row->category ? ucwords(strtolower($row->category)) : '',
+                $row->room_type ?: '', $bedTypes[(int) $row->bed_type] ?? 'Other',
+                (int) $row->status === 0 ? 'Available' : 'Occupied',
+                $row->occupant ?: '', $row->student_name ?: '', $row->faculty_title ?: '',
+                $row->department_title ?: '', $row->program_title ?: '', $row->student_level ?: '',
+                $row->gender ?: '', (float) ($row->amount ?? $row->hostel_amount ?? 0),
+                $row->payment_method ?: '', $row->session ?: '', (int) $row->flag === 1 ? 'Flagged' : 'Normal',
+            ];
+        })->all();
+
+        return Excel::download(new AvailableBedSpacesExport($mapped, [
+            'filters' => $filters, 'total' => $rows->count(), 'available' => $available, 'occupied' => $occupied,
+        ]), 'available-bed-spaces-' . now()->format('Ymd-His') . '.xlsx');
+    }
+
+    private function bedSpaceQuery(Request $request)
+    {
+        return DB::table('hostel')
+            ->select('hostel.id', 'hostel.hall', 'hostel.block', 'hostel.room', 'hostel.bed', 'hostel.status', 'hostel.room_type', 'hostel.bed_type', 'hostel.category', 'hostel.occupant')
+            ->when($request->filled('hall') && $request->input('hall') !== 'all', fn ($q) => $q->where('hostel.hall', $request->input('hall')))
+            ->when($request->filled('category') && $request->input('category') !== 'all', fn ($q) => $q->where('hostel.category', $request->input('category')))
+            ->when($request->filled('bed_type') && $request->input('bed_type') !== 'all', fn ($q) => $q->where('hostel.bed_type', (int) $request->input('bed_type')))
+            ->when($request->filled('room_type') && $request->input('room_type') !== 'all', fn ($q) => $q->where('hostel.room_type', $request->input('room_type')))
+            ->when($request->filled('status') && $request->input('status') !== 'all', fn ($q) => $q->where('hostel.status', (int) $request->input('status')))
+            ->when(!$request->filled('status'), fn ($q) => $q->where('hostel.status', 0))
+            ->when($request->filled('search'), function ($q) use ($request) {
+                $search = trim((string) $request->input('search'));
+                $q->where(function ($nested) use ($search) {
+                    $nested->where('hostel.hall', 'like', '%' . $search . '%')
+                        ->orWhere('hostel.block', 'like', '%' . $search . '%')
+                        ->orWhere('hostel.room', 'like', '%' . $search . '%')
+                        ->orWhere('hostel.bed', 'like', '%' . $search . '%');
+                });
+            })
+            ->orderBy('hostel.hall')->orderBy('hostel.block')->orderBy('hostel.room')->orderBy('hostel.bed');
     }
 
     public function recipients(Request $request)
