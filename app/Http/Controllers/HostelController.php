@@ -548,7 +548,7 @@ class HostelController extends Controller
             ->leftJoin('program as bed_program', 'bed_program.code', '=', 'students.program')
             ->addSelect([
                 'hostel.amount', 'hostel.hostel_amount', 'hostel.payment_method', 'hostel.session',
-                'hostel.flag', 'hostel.gender', 'students.fullname as student_name',
+                'hostel.gender', 'students.fullname as student_name',
                 'students.user_id', 'students.level as student_level',
                 'bed_faculty.title as faculty_title', 'bed_department.title as department_title',
                 'bed_program.title as program_title',
@@ -577,12 +577,25 @@ class HostelController extends Controller
                 $row->occupant ?: '', $row->student_name ?: '', $row->faculty_title ?: '',
                 $row->department_title ?: '', $row->program_title ?: '', $row->student_level ?: '',
                 $row->gender ?: '', (float) ($row->amount ?? $row->hostel_amount ?? 0),
-                $row->payment_method ?: '', $row->session ?: '', (int) $row->flag === 1 ? 'Flagged' : 'Normal',
+                $row->payment_method ?: '', $row->session ?: '',
             ];
         })->all();
 
+        $allHalls = !$request->filled('hall') || $request->input('hall') === 'all';
+        $hallSummary = $allHalls
+            ? $rows->groupBy(fn ($row) => trim((string) ($row->hall ?: 'Unspecified')))
+                ->map(function ($hallRows, $hall) {
+                    $availableInHall = $hallRows->filter(fn ($row) => (int) $row->status === 0)->count();
+                    return [$hall, $hallRows->count(), $availableInHall, $hallRows->count() - $availableInHall];
+                })
+                ->sortKeys(SORT_NATURAL | SORT_FLAG_CASE)
+                ->values()
+                ->all()
+            : [];
+
         return Excel::download(new AvailableBedSpacesExport($mapped, [
             'filters' => $filters, 'total' => $rows->count(), 'available' => $available, 'occupied' => $occupied,
+            'hall_summary' => $hallSummary,
         ]), 'available-bed-spaces-' . now()->format('Ymd-His') . '.xlsx');
     }
 
