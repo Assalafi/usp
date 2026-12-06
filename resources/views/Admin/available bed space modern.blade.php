@@ -1,6 +1,6 @@
 @php
     $filters = $filters ?? [];
-    $bedTypes = $bedTypes ?? [0 => 'Online allocation', 1 => 'Reserved allocation', 2 => 'New student', 3 => 'Remedial / SBRS'];
+    $bedTypes = $bedTypes ?? [0 => 'Online allocation', 1 => 'Reserved allocation', 2 => 'New student', 3 => 'Remedial / SBRS', 4 => 'Postgraduate'];
     $stats = $stats ?? ['total' => count($data ?? []), 'available' => 0, 'occupied' => 0];
     $rowStart = method_exists($data, 'firstItem') ? ($data->firstItem() ?? 1) : 1;
     $exportQuery = http_build_query(array_filter($filters, fn ($value) => $value !== null && $value !== ''));

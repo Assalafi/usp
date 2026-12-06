@@ -65,7 +65,8 @@ foreach ($users as $row) {
     $isSbrs = $external !== null;
     $name = $name !== '' ? $name : trim((string) $row->occupant);
     $programme = $programme !== '' ? $programme : ($isSbrs ? 'School of Basic and Remedial Studies' : 'Programme unavailable');
-    $category = $isSbrs ? 'SBRS / Remedial' : 'Undergraduate';
+    $externalSchool = strtoupper(trim((string) ($permitSchool ?? ($isSbrs ? 'SBRS' : 'UG'))));
+    $category = $external ? ($externalSchool === 'PG' ? 'Postgraduate' : 'SBRS / Remedial') : 'Undergraduate';
     $genderKey = strtoupper(trim($gender));
     $genderLabel = in_array($genderKey, ['M', 'MALE', '1'], true)
         ? 'Male'

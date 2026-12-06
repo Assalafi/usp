@@ -13,6 +13,19 @@ class HostelApiController extends Controller
      * Remedial bed type constant (bed_type = 3 marks Remedial Student beds).
      */
     private const REMEDIAL_BED_TYPE = 3;
+    private const PG_BED_TYPE = 4;
+
+    /**
+     * The UG hostel database is shared by SBRS and PG.  The caller declares
+     * its school in every request; the signed API middleware protects this
+     * value from being changed in transit.
+     */
+    private function bedType(Request $request): int
+    {
+        return strtolower(trim((string) $request->input('school', 'sbrs'))) === 'pg'
+            ? self::PG_BED_TYPE
+            : self::REMEDIAL_BED_TYPE;
+    }
 
     /**
      * An SBRS student may be assigned a bed by Hostel Management from the
@@ -22,13 +35,15 @@ class HostelApiController extends Controller
      * operations. Self-service availability and reservation remain limited to
      * bed_type = 3 below.
      */
-    private function sbrsOccupantQuery($query, string $registrationNumber)
+    private function externalOccupantQuery($query, string $registrationNumber, int $bedType)
     {
-        return $query->where(function ($q) use ($registrationNumber) {
-            $q->where('bed_type', self::REMEDIAL_BED_TYPE)
-                ->orWhere(function ($sbrs) use ($registrationNumber) {
-                    $sbrs->where('occupant', $registrationNumber)
-                        ->whereRaw("UPPER(occupant) LIKE 'SBRS/%'");
+        $prefix = $bedType === self::PG_BED_TYPE ? 'PGA/%' : 'SBRS/%';
+
+        return $query->where(function ($q) use ($registrationNumber, $bedType, $prefix) {
+            $q->where('bed_type', $bedType)
+                ->orWhere(function ($external) use ($registrationNumber, $prefix) {
+                    $external->where('occupant', $registrationNumber)
+                        ->whereRaw('UPPER(occupant) LIKE ?', [$prefix]);
                 });
         });
     }
@@ -38,11 +53,12 @@ class HostelApiController extends Controller
      */
     public function overview(Request $request)
     {
+        $bedType = $this->bedType($request);
         $gender = strtoupper(trim((string) $request->input('gender', '')));
 
         $halls = DB::table('hostel')
             ->select('hall')
-            ->where('bed_type', self::REMEDIAL_BED_TYPE)
+            ->where('bed_type', $bedType)
             ->where('status', 0)
             ->where('flag', 0)
             ->when($gender !== '', fn ($q) => $q->where('gender', $gender))
@@ -52,14 +68,14 @@ class HostelApiController extends Controller
             ->map(fn ($row) => $row->hall);
 
         $availableBeds = DB::table('hostel')
-            ->where('bed_type', self::REMEDIAL_BED_TYPE)
+            ->where('bed_type', $bedType)
             ->where('status', 0)
             ->where('flag', 0)
             ->when($gender !== '', fn ($q) => $q->where('gender', $gender))
             ->count();
 
         $reservedBeds = DB::table('hostel')
-            ->where('bed_type', self::REMEDIAL_BED_TYPE)
+            ->where('bed_type', $bedType)
             ->where('status', 1)
             ->where('flag', 0)
             ->when($gender !== '', fn ($q) => $q->where('gender', $gender))
@@ -81,6 +97,7 @@ class HostelApiController extends Controller
      */
     public function blocks(Request $request)
     {
+        $bedType = $this->bedType($request);
         $validator = Validator::make($request->all(), [
             'hall' => 'required|string',
             'gender' => 'nullable|string',
@@ -94,7 +111,7 @@ class HostelApiController extends Controller
         $blocks = DB::table('hostel')
             ->select('block')
             ->where('hall', $request->hall)
-            ->where('bed_type', self::REMEDIAL_BED_TYPE)
+            ->where('bed_type', $bedType)
             ->where('status', 0)
             ->where('flag', 0)
             ->when($gender !== '', fn ($q) => $q->where('gender', $gender))
@@ -111,6 +128,7 @@ class HostelApiController extends Controller
      */
     public function rooms(Request $request)
     {
+        $bedType = $this->bedType($request);
         $validator = Validator::make($request->all(), [
             'hall' => 'required|string',
             'block' => 'required|string',
@@ -126,7 +144,7 @@ class HostelApiController extends Controller
             ->select('room')
             ->where('hall', $request->hall)
             ->where('block', $request->block)
-            ->where('bed_type', self::REMEDIAL_BED_TYPE)
+            ->where('bed_type', $bedType)
             ->where('status', 0)
             ->where('flag', 0)
             ->when($gender !== '', fn ($q) => $q->where('gender', $gender))
@@ -143,6 +161,7 @@ class HostelApiController extends Controller
      */
     public function beds(Request $request)
     {
+        $bedType = $this->bedType($request);
         $validator = Validator::make($request->all(), [
             'hall' => 'required|string',
             'block' => 'required|string',
@@ -160,7 +179,7 @@ class HostelApiController extends Controller
             ->where('hall', $request->hall)
             ->where('block', $request->block)
             ->where('room', $request->room)
-            ->where('bed_type', self::REMEDIAL_BED_TYPE)
+            ->where('bed_type', $bedType)
             ->where('status', 0)
             ->where('flag', 0)
             ->when($gender !== '', fn ($q) => $q->where('gender', $gender))
@@ -268,6 +287,7 @@ class HostelApiController extends Controller
      */
     public function reserve(Request $request)
     {
+        $bedType = $this->bedType($request);
         $validator = Validator::make($request->all(), [
             'registration_number' => 'required|string|max:50',
             'hall' => 'required|string',
@@ -289,7 +309,7 @@ class HostelApiController extends Controller
         }
 
         try {
-            return DB::transaction(function () use ($request, $registrationNumber, $gender) {
+            return DB::transaction(function () use ($request, $registrationNumber, $gender, $bedType) {
                 // A PIN must be assigned before a remedial/SBRS reservation
                 // can be created. This check is server-side and cannot be
                 // bypassed by calling the API directly.
@@ -305,11 +325,14 @@ class HostelApiController extends Controller
                 // Lock both the student's existing allocation and the target
                 // bed. This prevents two concurrent requests from assigning
                 // the same bed or giving one student multiple allocations.
-                $existing = DB::table('hostel')
+                $existingQuery = DB::table('hostel')
                     ->where('occupant', $registrationNumber)
-                    ->where('bed_type', self::REMEDIAL_BED_TYPE)
-                    ->lockForUpdate()
-                    ->first();
+                    ->lockForUpdate();
+                // External students may have been assigned by an administrator
+                // before the bed was reclassified as SBRS/PG. Match the
+                // registration prefix as well, so self-service cannot create a
+                // second allocation for that student.
+                $existing = $this->externalOccupantQuery($existingQuery, $registrationNumber, $bedType)->first();
 
                 if ($existing) {
                     return response()->json([
@@ -323,7 +346,7 @@ class HostelApiController extends Controller
                     ->where('block', $request->block)
                     ->where('room', $request->room)
                     ->where('bed', $request->bed)
-                    ->where('bed_type', self::REMEDIAL_BED_TYPE)
+                    ->where('bed_type', $bedType)
                     ->where('status', 0)
                     ->where('flag', 0)
                     ->lockForUpdate()
@@ -377,6 +400,7 @@ class HostelApiController extends Controller
      */
     public function status(Request $request)
     {
+        $bedType = $this->bedType($request);
         $validator = Validator::make($request->all(), [
             'registration_number' => 'required|string|max:50',
         ]);
@@ -388,7 +412,7 @@ class HostelApiController extends Controller
         $reservationQuery = DB::table('hostel')
             ->select('id', 'hall', 'block', 'room', 'bed', 'occupant', 'amount', 'hostel_amount', 'category', 'hostel_payment', 'payment_method', 'status')
             ->where('occupant', $registrationNumber);
-        $reservation = $this->sbrsOccupantQuery($reservationQuery, $registrationNumber)->first();
+        $reservation = $this->externalOccupantQuery($reservationQuery, $registrationNumber, $bedType)->first();
 
         if (!$reservation) {
             return response()->json([
@@ -421,6 +445,7 @@ class HostelApiController extends Controller
      */
     public function release(Request $request)
     {
+        $bedType = $this->bedType($request);
         $validator = Validator::make($request->all(), [
             'registration_number' => 'required|string|max:50',
         ]);
@@ -429,12 +454,12 @@ class HostelApiController extends Controller
         }
 
         try {
-            return DB::transaction(function () use ($request) {
+            return DB::transaction(function () use ($request, $bedType) {
                 $registrationNumber = trim((string) $request->registration_number);
                 $reservationQuery = DB::table('hostel')
                     ->where('occupant', $registrationNumber)
                     ->lockForUpdate();
-                $reservation = $this->sbrsOccupantQuery($reservationQuery, $registrationNumber)->first();
+                $reservation = $this->externalOccupantQuery($reservationQuery, $registrationNumber, $bedType)->first();
 
                 if (!$reservation) {
                     return response()->json(['success' => false, 'message' => 'No reservation found to release.'], 404);
@@ -468,6 +493,7 @@ class HostelApiController extends Controller
      */
     public function confirmPayment(Request $request)
     {
+        $bedType = $this->bedType($request);
         $validator = Validator::make($request->all(), [
             'registration_number' => 'required|string|max:50',
             'rrr' => 'required|string|max:64',
@@ -478,12 +504,12 @@ class HostelApiController extends Controller
         }
 
         try {
-            return DB::transaction(function () use ($request) {
+            return DB::transaction(function () use ($request, $bedType) {
                 $registrationNumber = trim((string) $request->registration_number);
                 $reservationQuery = DB::table('hostel')
                     ->where('occupant', $registrationNumber)
                     ->lockForUpdate();
-                $reservation = $this->sbrsOccupantQuery($reservationQuery, $registrationNumber)->first();
+                $reservation = $this->externalOccupantQuery($reservationQuery, $registrationNumber, $bedType)->first();
 
                 if (!$reservation) {
                     return response()->json(['success' => false, 'message' => 'No reservation found for this student.'], 404);

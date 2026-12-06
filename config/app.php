@@ -45,6 +45,8 @@ return [
     // students table.
     'sbrs_profile_api_url' => env('SBRS_PROFILE_API_URL', 'https://sbrs.umstad.online/internal/hostel/student'),
     'sbrs_profile_api_key' => env('SBRS_PROFILE_API_KEY', env('HOSTEL_API_KEY')),
+    'pg_profile_api_url' => env('PG_PROFILE_API_URL', 'https://pg.umstad.online/internal/hostel/student'),
+    'pg_profile_api_key' => env('PG_PROFILE_API_KEY', env('HOSTEL_API_KEY')),
 
     /*
     |--------------------------------------------------------------------------

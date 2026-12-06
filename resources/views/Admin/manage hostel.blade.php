@@ -139,7 +139,8 @@
                                 <option value="0">Online</option>
                                 <option value="1">Reserve</option>
                                 <option value="2">New Student</option>
-                                <option value="3">Remedial Student</option>
+                                <option value="3">Remedial / SBRS</option>
+                                <option value="4">Postgraduate</option>
                                 <option value="Online">Online Payment</option>
                                 <option value="Bank">Bank Payment</option>
                             </select>
@@ -303,6 +304,20 @@
                                 <option value="conventional"><?php echo get_phrase('Conventional'); ?></option>
                                 <option value="nonconventional"><?php echo get_phrase('Non Conventional'); ?></option>
                             </select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="col-md-12" for="assignment_type">Student group</label>
+                        <div class="col-sm-12">
+                            <select name="assignment_type" id="assignment_type" class="form-control select2" style="width:100%">
+                                <option value="">Use reserve settings</option>
+                                <option value="0">Undergraduate / Online allocation</option>
+                                <option value="1">Reserved allocation</option>
+                                <option value="2">New student</option>
+                                <option value="3">Remedial / SBRS</option>
+                                <option value="4">Postgraduate</option>
+                            </select>
+                            <small class="text-muted">Choose Postgraduate when creating beds for PG students.</small>
                         </div>
                     </div>
                     <div class="form-group">

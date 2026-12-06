@@ -508,6 +508,7 @@ class HostelController extends Controller
             1 => 'Reserved allocation',
             2 => 'New student',
             3 => 'Remedial / SBRS',
+            4 => 'Postgraduate',
         ];
 
         $query = $this->bedSpaceQuery($request);
@@ -540,6 +541,7 @@ class HostelController extends Controller
             1 => 'Reserved allocation',
             2 => 'New student',
             3 => 'Remedial / SBRS',
+            4 => 'Postgraduate',
         ];
         $rows = $this->bedSpaceQuery($request)
             ->addSelect([
@@ -646,6 +648,7 @@ class HostelController extends Controller
             1 => 'Reserved allocation',
             2 => 'New student',
             3 => 'Remedial / SBRS',
+            4 => 'Postgraduate',
         ];
 
         $query = $this->recipientsQuery($request);
@@ -688,6 +691,7 @@ class HostelController extends Controller
             1 => 'Reserved allocation',
             2 => 'New student',
             3 => 'Remedial / SBRS',
+            4 => 'Postgraduate',
         ];
         $rows = $this->recipientsQuery($request)
             ->addSelect([
@@ -1007,6 +1011,7 @@ class HostelController extends Controller
             1 => 'Reserved allocation',
             2 => 'New student',
             3 => 'Remedial / SBRS',
+            4 => 'Postgraduate',
         ];
 
         $query = DB::table('hostel')
@@ -1245,6 +1250,10 @@ class HostelController extends Controller
         $b_r_1 = strtoupper($request->b_r_1);
         $b_r_2 = strtoupper($request->b_r_2);
         $category = strtoupper($request->category);
+        $requestedBedType = $request->input('assignment_type');
+        $forcedBedType = in_array((string) $requestedBedType, ['0', '1', '2', '3', '4'], true)
+            ? (int) $requestedBedType
+            : null;
         $date = date('h:i:s d/m/y');
         $num_f = 0;
         $num_r_no = $request->room_start;
@@ -1281,6 +1290,12 @@ class HostelController extends Controller
                             $r_type = '0';
                             $b_type = '0';
                         }
+                    }
+                    // A selected student group takes precedence over the
+                    // legacy room/bed reserve calculation. Leaving this blank
+                    // preserves the existing creation behaviour.
+                    if ($forcedBedType !== null) {
+                        $b_type = (string) $forcedBedType;
                     }
                     $check = DB::table('hostel')->where(['hall' => $hall, 'block' => $block, 'room' => $num_r, 'bed' => $num_b])->first();
                     if ($check) {
@@ -1357,7 +1372,7 @@ class HostelController extends Controller
         // payment_method
         if($bedType == 'Online' || $bedType == 'Bank'){
             $columnToUpdate = 'payment_method';
-        }elseif($bedType == '0' || $bedType == '1' || $bedType == '2' || $bedType == '3'){
+        }elseif(in_array((string) $bedType, ['0', '1', '2', '3', '4'], true)){
             $columnToUpdate = 'bed_type';
         }else{
             return redirect()->back()->with('error', 'Something Went Wrong, with bed type');
@@ -1832,13 +1847,17 @@ class HostelController extends Controller
         }
 
         $permitStudent = null;
-        $isSbrsOccupant = (int) $hostel->bed_type === 3
-            || str_starts_with(strtoupper(trim((string) $hostel->occupant)), 'SBRS/');
+        $occupant = strtoupper(trim((string) $hostel->occupant));
+        $isPgOccupant = (int) $hostel->bed_type === 4 || str_starts_with($occupant, 'PGA/');
+        $isSbrsOccupant = (int) $hostel->bed_type === 3 || str_starts_with($occupant, 'SBRS/');
 
-        if ($isSbrsOccupant) {
-            $permitStudent = $this->lookupSbrsPermitProfile((string) $hostel->occupant);
+        if ($isPgOccupant || $isSbrsOccupant) {
+            $permitStudent = $isPgOccupant
+                ? $this->lookupExternalPermitProfile('pg', (string) $hostel->occupant)
+                : $this->lookupExternalPermitProfile('sbrs', (string) $hostel->occupant);
             if (!$permitStudent) {
-                return redirect()->back()->with('error', 'The SBRS student record could not be found. Confirm that the registration number is correct and try again.');
+                $school = $isPgOccupant ? 'PG' : 'SBRS';
+                return redirect()->back()->with('error', "The {$school} student record could not be found. Confirm that the registration number is correct and try again.");
             }
         } elseif (!Student::where('username', $hostel->occupant)->exists()) {
             return redirect()->back()->with('error', 'The occupant record could not be found.');
@@ -1847,6 +1866,7 @@ class HostelController extends Controller
         return view('pdf/permit-photo', [
             'id' => $hostel->id,
             'permitStudent' => $permitStudent,
+            'permitSchool' => $isPgOccupant ? 'PG' : ($isSbrsOccupant ? 'SBRS' : 'UG'),
         ]);
     }
 
@@ -1855,28 +1875,28 @@ class HostelController extends Controller
      * students intentionally do not exist in the UG students table, so the
      * old UG-only lookup incorrectly rejected their paid allocations.
      */
-    private function lookupSbrsPermitProfile(string $registrationNumber): ?array
+    private function lookupExternalPermitProfile(string $school, string $registrationNumber): ?array
     {
-        $baseUrl = rtrim((string) config('app.sbrs_profile_api_url', env(
-            'SBRS_PROFILE_API_URL',
-            'https://sbrs.umstad.online/internal/hostel/student'
-        )), '/');
-        $apiKey = (string) config('app.sbrs_profile_api_key', env(
-            'SBRS_PROFILE_API_KEY',
-            env('HOSTEL_API_KEY')
-        ));
+        $isPg = strtolower($school) === 'pg';
+        $baseUrl = rtrim((string) ($isPg
+            ? config('app.pg_profile_api_url', env('PG_PROFILE_API_URL', 'https://pg.umstad.online/internal/hostel/student'))
+            : config('app.sbrs_profile_api_url', env('SBRS_PROFILE_API_URL', 'https://sbrs.umstad.online/internal/hostel/student'))), '/');
+        $apiKey = (string) ($isPg
+            ? config('app.pg_profile_api_key', env('PG_PROFILE_API_KEY', env('HOSTEL_API_KEY')))
+            : config('app.sbrs_profile_api_key', env('SBRS_PROFILE_API_KEY', env('HOSTEL_API_KEY'))));
 
         if ($baseUrl === '' || $apiKey === '') {
             return null;
         }
 
         try {
+            $query = $isPg
+                ? ['registration_number' => trim($registrationNumber)]
+                : ['registration' => trim($registrationNumber)];
             $response = Http::withHeaders([
                 'X-API-Key' => $apiKey,
                 'Accept' => 'application/json',
-            ])->timeout(10)->get($baseUrl, [
-                'registration' => trim($registrationNumber),
-            ]);
+            ])->timeout(10)->get($baseUrl, $query);
 
             if (!$response->successful()) {
                 return null;
