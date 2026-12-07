@@ -186,9 +186,10 @@ class StaffIdCardCentreController extends Controller
     {
         $this->authorizeAction('media');
         if ($request->boolean('preview')) {
+            $processExisting = $request->boolean('process_existing');
             $validator = Validator::make($request->all(), [
                 'staff_id' => ['required', 'integer'],
-                'picture' => ['required', 'file', 'image', 'mimes:jpeg,jpg,png', 'max:5120'],
+                'picture' => [$processExisting ? 'nullable' : 'required', 'file', 'image', 'mimes:jpeg,jpg,png', 'max:5120'],
             ]);
             if ($validator->fails()) return response()->json(['message' => $validator->errors()->first()], 422);
             $staffId = (int) $request->input('staff_id');
@@ -196,10 +197,14 @@ class StaffIdCardCentreController extends Controller
             if (!$staff) return response()->json(['message' => 'Staff record was not found.'], 404);
             try {
                 $disk = Storage::disk('public');
-                $path = $photoProcessor->process($request->file('picture'), 'picture/previews');
+                $path = $processExisting
+                    ? $photoProcessor->processStored($staff->picture, 'picture/previews')
+                    : $photoProcessor->process($request->file('picture'), 'picture/previews');
                 $preview = 'data:image/jpeg;base64,' . base64_encode($disk->get($path));
                 $disk->delete($path);
-                return response()->json(['preview' => $preview, 'message' => 'Photo prepared successfully.']);
+                return response()->json(['preview' => $preview, 'message' => $processExisting
+                    ? 'The current photo was prepared. Save the update to replace the stored photo.'
+                    : 'Photo prepared successfully.']);
             } catch (\Throwable $e) {
                 Log::error('Staff ID-card photo preview failed', ['staff_id' => $staffId, 'error' => $e->getMessage()]);
                 return response()->json(['message' => 'The photo could not be prepared. Please choose a clear, front-facing photo and try again.'], 422);
@@ -209,16 +214,19 @@ class StaffIdCardCentreController extends Controller
             'staff_id' => ['required', 'integer'],
             'picture' => ['nullable', 'file', 'image', 'mimes:jpeg,jpg,png', 'max:5120'],
             'signiture' => ['nullable', 'file', 'image', 'mimes:png,jpeg,jpg', 'max:2048'],
+            'process_existing' => ['nullable', 'boolean'],
         ]);
         if ($validator->fails()) return response()->json(['message' => $validator->errors()->first()], 422);
-        if (!$request->hasFile('picture') && !$request->hasFile('signiture')) return response()->json(['message' => 'Choose a photo, a signature, or both before saving.'], 422);
+        if (!$request->hasFile('picture') && !$request->hasFile('signiture') && !$request->boolean('process_existing')) return response()->json(['message' => 'Choose a photo, a signature, or both before saving.'], 422);
         $staff = DB::table('staff')->where('id', (int) $request->input('staff_id'))->first();
         if (!$staff) return response()->json(['message' => 'Staff record was not found.'], 404);
         try {
             DB::transaction(function () use ($request, $staff, $photoProcessor): void {
                 $updates = ['updated_at' => now()];
-                if ($request->hasFile('picture')) {
-                    $processedPath = $photoProcessor->process($request->file('picture'), 'picture/processed');
+                if ($request->hasFile('picture') || $request->boolean('process_existing')) {
+                    $processedPath = $request->hasFile('picture')
+                        ? $photoProcessor->process($request->file('picture'), 'picture/processed')
+                        : $photoProcessor->processStored($staff->picture, 'picture/processed');
                     $updates['picture'] = preg_replace('/^picture\\//', '', $processedPath);
                 }
                 if ($request->hasFile('signiture')) {

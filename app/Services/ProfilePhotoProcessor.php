@@ -47,10 +47,17 @@ class ProfilePhotoProcessor
     public function processStored(?string $relativePath, string $directory = 'picture/previews'): string
     {
         $disk = Storage::disk('public');
-        if (!$relativePath || !$disk->exists('picture/' . ltrim($relativePath, '/')) && !$disk->exists($relativePath)) {
+        $normalized = trim(str_replace('\\', '/', (string) $relativePath));
+        $normalized = preg_replace('#^https?://[^/]+/(?:storage/)?picture/#i', '', $normalized);
+        $normalized = preg_replace('#^(?:storage/)?picture/#i', '', ltrim($normalized, '/'));
+        $candidates = array_values(array_unique(array_filter([
+            'picture/' . $normalized,
+            $normalized,
+        ])));
+        $storedPath = collect($candidates)->first(fn ($candidate) => $disk->exists($candidate));
+        if (!$storedPath) {
             throw ValidationException::withMessages(['picture' => 'The current profile photo could not be found. Upload a new photo instead.']);
         }
-        $storedPath = $disk->exists($relativePath) ? $relativePath : 'picture/' . ltrim($relativePath, '/');
         $file = new UploadedFile($disk->path($storedPath), basename($storedPath), $disk->mimeType($storedPath) ?: 'image/jpeg', null, true);
         return $this->process($file, $directory);
     }

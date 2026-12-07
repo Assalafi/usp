@@ -185,6 +185,76 @@
     if (new URL(location.href).searchParams.get('card_type') !== 'staff') startStudents();
 })();
 </script>
+
+<script>
+// Existing-photo preparation: allow authorised staff to run the same image
+// preparation on the photo already stored on a student record. The save is
+// intercepted only for this flow; normal uploads continue through the main
+// editor above.
+(() => {
+    const app = document.getElementById('studentIdCardApp');
+    if (!app || app.dataset.canMedia !== '1') return;
+    const $ = id => document.getElementById(id);
+    const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || app.dataset.csrfToken || '';
+    const form = $('idcMediaForm');
+    const photoCard = document.querySelector('[data-upload-card="picture"]');
+    if (!form || !photoCard || document.getElementById('idcProcessCurrentPhoto')) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.id = 'idcProcessCurrentPhoto';
+    button.className = 'idc-btn soft idc-process-existing';
+    button.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Process current photo';
+    photoCard.querySelector('#idcPictureDrop')?.after(button);
+    let processingExisting = false;
+    $('idcPictureInput')?.addEventListener('change', () => { processingExisting = false; });
+    const status = message => {
+        const el = $('idcPictureStatus');
+        if (el) { el.className = 'idc-photo-processing working'; el.innerHTML = '<span class="idc-loader">' + message + '</span>'; }
+    };
+    const show = (message, kind = 'success') => {
+        const el = $('idcPictureStatus');
+        if (el) { el.className = 'idc-photo-processing ' + kind; el.textContent = message; }
+    };
+    button.addEventListener('click', async () => {
+        const studentId = $('idcMediaStudent')?.value;
+        if (!studentId) { show('Open a student record first.', 'error'); return; }
+        const profileImage = $('idcPreviewInfo')?.querySelector('img');
+        if (!profileImage || !profileImage.src || /default\.(jpg|png)/i.test(profileImage.src)) {
+            show('There is no saved photo on this record. Choose a new photo instead.', 'error');
+            return;
+        }
+        button.disabled = true; status('Preparing the current photo…');
+        const payload = new FormData(); payload.append('student_id', studentId); payload.append('preview', '1'); payload.append('process_existing', '1');
+        try {
+            const response = await fetch(app.dataset.mediaUrl, {method:'POST', headers:{Accept:'application/json','X-CSRF-TOKEN':csrf()}, body:payload});
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.message || 'The current photo could not be prepared.');
+            if (data.preview) $('idcPicturePreview').innerHTML = '<img class="idc-media-preview-image" src="' + data.preview + '" alt="Processed current photo preview">';
+            $('idcPictureName').textContent = 'Current photo prepared';
+            processingExisting = true;
+            show('Current photo prepared. Click Save card documents to apply it.', 'success');
+        } catch (error) { processingExisting = false; show(error.message, 'error'); }
+        finally { button.disabled = false; }
+    });
+    form.addEventListener('submit', async event => {
+        if (!processingExisting) return;
+        event.preventDefault(); event.stopImmediatePropagation();
+        const save = $('idcMediaSave');
+        if (form.signiture?.pendingImage) await form.signiture.pendingImage;
+        save.disabled = true; save.innerHTML = '<span class="idc-loader">Saving…</span>'; status('Saving the prepared photo…');
+        const payload = new FormData(form); payload.set('process_existing', '1');
+        try {
+            const response = await fetch(app.dataset.mediaUrl, {method:'POST', headers:{Accept:'application/json','X-CSRF-TOKEN':csrf()}, body:payload});
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.message || 'The prepared photo could not be saved.');
+            processingExisting = false; form.reset(); $('idcPicturePreview').innerHTML = '<i class="fas fa-cloud-arrow-up"></i>'; $('idcPictureName').textContent = 'No file selected';
+            show(data.message || 'The prepared photo was saved successfully.', 'success');
+            document.querySelector('#studentIdCardApp .idc-tab[data-status].active')?.click();
+        } catch (error) { show(error.message, 'error'); }
+        finally { save.disabled = false; save.innerHTML = '<i class="fas fa-cloud-arrow-up"></i> Save card documents'; }
+    }, true);
+})();
+</script>
 <style>
     .idc-summary{grid-template-columns:repeat(6,minmax(0,1fr))}
     @media(max-width:1100px){.idc-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}

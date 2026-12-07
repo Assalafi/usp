@@ -289,9 +289,10 @@ class StudentIdCardController extends Controller
         // The media route also serves the live photo preview so the ID-card page
         // uses exactly the same preparation as profile editing without saving a draft.
         if ($request->boolean('preview')) {
+            $processExisting = $request->boolean('process_existing');
             $previewValidator = Validator::make($request->all(), [
                 'student_id' => ['required', 'integer'],
-                'picture' => ['required', 'file', 'image', 'mimes:jpeg,jpg,png', 'max:5120'],
+                'picture' => [$processExisting ? 'nullable' : 'required', 'file', 'image', 'mimes:jpeg,jpg,png', 'max:5120'],
             ]);
             if ($previewValidator->fails()) {
                 return response()->json(['message' => $previewValidator->errors()->first()], 422);
@@ -302,10 +303,14 @@ class StudentIdCardController extends Controller
             }
             try {
                 $disk = Storage::disk('public');
-                $path = $photoProcessor->process($request->file('picture'), 'picture/previews');
+                $path = $processExisting
+                    ? $photoProcessor->processStored($student->picture, 'picture/previews')
+                    : $photoProcessor->process($request->file('picture'), 'picture/previews');
                 $preview = 'data:image/jpeg;base64,' . base64_encode($disk->get($path));
                 $disk->delete($path);
-                return response()->json(['preview' => $preview, 'message' => 'Photo prepared successfully.']);
+                return response()->json(['preview' => $preview, 'message' => $processExisting
+                    ? 'The current photo was prepared. Save the update to replace the stored photo.'
+                    : 'Photo prepared successfully.']);
             } catch (ValidationException $e) {
                 return response()->json(['message' => $e->validator->errors()->first() ?: 'The photo could not be prepared.'], 422);
             } catch (\Throwable $e) {
@@ -318,11 +323,12 @@ class StudentIdCardController extends Controller
             'student_id' => ['required', 'integer'],
             'picture' => ['nullable', 'file', 'image', 'mimes:jpeg,jpg,png', 'max:5120'],
             'signiture' => ['nullable', 'file', 'image', 'mimes:png,jpeg,jpg', 'max:2048'],
+            'process_existing' => ['nullable', 'boolean'],
         ]);
         if ($validator->fails()) {
             return response()->json(['message' => $validator->errors()->first()], 422);
         }
-        if (!$request->hasFile('picture') && !$request->hasFile('signiture')) {
+        if (!$request->hasFile('picture') && !$request->hasFile('signiture') && !$request->boolean('process_existing')) {
             return response()->json(['message' => 'Choose a photo, a signature, or both before saving.'], 422);
         }
 
@@ -332,11 +338,13 @@ class StudentIdCardController extends Controller
         }
 
         try {
-            DB::transaction(function () use ($request, $student): void {
+            DB::transaction(function () use ($request, $student, $photoProcessor): void {
                 $updates = [];
-                if ($request->hasFile('picture')) {
+                if ($request->hasFile('picture') || $request->boolean('process_existing')) {
                     // Use the same face/background preparation as student profile editing.
-                    $processedPath = app(ProfilePhotoProcessor::class)->process($request->file('picture'), 'picture/processed');
+                    $processedPath = $request->hasFile('picture')
+                        ? $photoProcessor->process($request->file('picture'), 'picture/processed')
+                        : $photoProcessor->processStored($student->picture, 'picture/processed');
                     $updates['picture'] = preg_replace('/^picture\\//', '', $processedPath);
                     $updates['profile_photo_updated_at'] = now();
                 }

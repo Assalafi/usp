@@ -266,7 +266,50 @@
         $('sicMediaToggle')?.addEventListener('click',()=>{$('sicMediaPanel').hidden=!$('sicMediaPanel').hidden;if(!$('sicMediaPanel').hidden)$('sicMediaPanel').scrollIntoView({block:'nearest'});});
         $('sicMediaForm')?.addEventListener('submit',async e=>{e.preventDefault();if(!state.current||state.mediaSaving)return;state.mediaSaving=true;const button=$('sicMediaSave');button.disabled=true;button.innerHTML='<span class="sic-spinner small"></span> Saving…';mediaStatus('Saving the staff documents…','working');const fd=new FormData(e.currentTarget);if(state.mediaSignatureFile&&!fd.get('signiture')?.name)fd.set('signiture',state.mediaSignatureFile);try{const response=await fetch(root.dataset.mediaUrl,{method:'POST',credentials:'same-origin',headers:{Accept:'application/json','X-CSRF-TOKEN':root.dataset.csrf},body:fd});const payload=await readResponse(response);mediaStatus(payload.message||'Staff card documents updated successfully.','success');$('sicMediaPanel').hidden=true;await load();const fresh=state.rows.find(item=>String(item.id)===String(state.current.id))||state.current;await showDetails(fresh);}catch(error){mediaStatus(error.message,'error');}finally{state.mediaSaving=false;button.disabled=false;button.innerHTML='<i class="fas fa-save"></i> Save card documents';}});
     }
+    function setupExistingStaffPhoto() {
+        const form = $('sicMediaForm'), card = $('sicStaffPhotoPreview')?.closest('.sic-media-card');
+        if (!form || !card || $('sicStaffPictureProcessCurrent')) return;
+        const button = document.createElement('button');
+        button.type = 'button'; button.id = 'sicStaffPictureProcessCurrent';
+        button.className = 'sic-button soft';
+        button.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Process current photo';
+        $('sicStaffPictureCamera')?.after(button);
+        let processingExisting = false;
+        const setStatus = (message, type = 'working') => mediaStatus(message, type);
+        button.addEventListener('click', async () => {
+            if (!state.current?.picture_url) { setStatus('There is no saved photo on this record. Choose a new photo instead.', 'error'); return; }
+            button.disabled = true; setStatus('Preparing the current photo…', 'working');
+            const body = new FormData(); body.append('staff_id', state.current.id); body.append('preview', '1'); body.append('process_existing', '1');
+            try {
+                const response = await fetch(root.dataset.mediaUrl, {method:'POST', credentials:'same-origin', headers:{Accept:'application/json','X-CSRF-TOKEN':root.dataset.csrf}, body});
+                const payload = await readResponse(response);
+                if (!response.ok) throw new Error(payload.message || 'The current photo could not be prepared.');
+                if (payload.preview) setPreview($('sicStaffPhotoPreview'), payload.preview);
+                $('sicStaffPictureNote').textContent = 'Current photo prepared. Save the update to apply it.';
+                processingExisting = true; setStatus('Current photo prepared. Save the update to apply it.', 'success');
+            } catch (error) { processingExisting = false; setStatus(error.message, 'error'); }
+            finally { button.disabled = false; }
+        });
+        form.addEventListener('submit', async event => {
+            if (!processingExisting) return;
+            event.preventDefault(); event.stopImmediatePropagation();
+            const save = $('sicMediaSave');
+            if (state.mediaSignatureFile && !form.signiture.files.length) form.signiture.files = (() => { const transfer = new DataTransfer(); transfer.items.add(state.mediaSignatureFile); return transfer.files; })();
+            save.disabled = true; save.innerHTML = '<span class="sic-spinner small"></span> Saving…'; setStatus('Saving the prepared photo…', 'working');
+            const body = new FormData(form); body.set('process_existing', '1');
+            try {
+                const response = await fetch(root.dataset.mediaUrl, {method:'POST', credentials:'same-origin', headers:{Accept:'application/json','X-CSRF-TOKEN':root.dataset.csrf}, body});
+                const payload = await readResponse(response);
+                if (!response.ok) throw new Error(payload.message || 'The prepared photo could not be saved.');
+                processingExisting = false; form.reset(); state.mediaSignatureFile = null;
+                setStatus(payload.message || 'The prepared photo was saved successfully.', 'success');
+                await load(); const fresh = state.rows.find(item => String(item.id) === String(state.current.id)) || state.current; await showDetails(fresh);
+            } catch (error) { setStatus(error.message, 'error'); }
+            finally { save.disabled = false; save.innerHTML = '<i class="fas fa-save"></i> Save card documents'; }
+        }, true);
+    }
     setupMediaEditor();
+    setupExistingStaffPhoto();
     document.querySelectorAll('.sic-dialog-layer [data-sic-close]').forEach(button=>button.addEventListener('click',closeDialog));
     document.querySelectorAll('.sic-dialog-layer').forEach(layer=>layer.addEventListener('click',event=>{if(event.target===layer)closeDialog();}));
     document.addEventListener('keydown', event => {
