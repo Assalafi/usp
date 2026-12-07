@@ -300,8 +300,9 @@
     $('idcModalMedia').addEventListener('click', () => {
         const panel = $('idcMediaPanel');
         if (!panel) return;
-        if (panel.hidden) { $('idcMediaToggle')?.click(); }
-        else panel.scrollIntoView({behavior:'smooth', block:'nearest'});
+        panel.hidden = false;
+        panel.scrollIntoView({behavior:'smooth', block:'nearest'});
+        window.setTimeout(() => $('idcMediaSave')?.focus({preventScroll:true}), 250);
     });
     $('idcModalGenerate').addEventListener('click', () => {
         const row = currentRow(); if (!row?.can_generate) return;
@@ -829,6 +830,17 @@
         line-height: 1.45;
     }
     #idcOverlay .idc-details-modal [data-close-idc] { display: none !important; }
+    /* The save action is part of the update-documents form and must remain
+       visible after the panel is opened. A legacy rule hid it when the modal
+       used a separate toggle, which made the form impossible to submit. */
+    #idcOverlay #idcMediaSave {
+        display: inline-flex !important;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        min-height: 40px;
+        width: auto;
+    }
     @media (max-width: 680px) {
         #idcOverlay .idc-details-modal {
             width: calc(100vw - 16px);
@@ -851,6 +863,7 @@
             flex: 1 1 calc(50% - 8px);
             min-height: 42px;
         }
+        #idcOverlay #idcMediaSave { width: 100%; }
     }
 </style>
 <script>
