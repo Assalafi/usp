@@ -1050,8 +1050,15 @@ class HostelController extends Controller
         $statsQuery = clone $query;
         $data['stats'] = [
             'total' => (clone $statsQuery)->reorder()->count(),
-            'available' => (clone $statsQuery)->reorder()->where('status', 0)->count(),
-            'occupied' => (clone $statsQuery)->reorder()->where('status', 1)->count(),
+            // Flagged beds are treated as available in the summary, even when
+            // their stored occupancy status is still occupied.
+            'available' => (clone $statsQuery)->reorder()->where(function ($q) {
+                $q->where('status', 0)->orWhere('flag', 1);
+            })->count(),
+            'occupied' => (clone $statsQuery)->reorder()->where('status', 1)
+                ->where(function ($q) {
+                    $q->whereNull('flag')->orWhere('flag', '<>', 1);
+                })->count(),
         ];
         $data['data'] = $query->paginate(50)->withQueryString();
         $hallQuery = DB::table('hostel')->select('hall')->whereNotNull('hall')->where('hall', '<>', '');
