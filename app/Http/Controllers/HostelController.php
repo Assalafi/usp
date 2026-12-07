@@ -1031,7 +1031,17 @@ class HostelController extends Controller
                     });
                 }
             })
-            ->when($request->filled('status') && $request->input('status') !== 'all', fn ($q) => $q->where('status', (int) $request->input('status')))
+            ->when($request->filled('status') && $request->input('status') !== 'all', function ($q) use ($request) {
+                if ((int) $request->input('status') === 0) {
+                    $q->where(function ($available) {
+                        $available->where('status', 0)->orWhere('flag', 1);
+                    });
+                } else {
+                    $q->where('status', 1)->where(function ($occupied) {
+                        $occupied->whereNull('flag')->orWhere('flag', '<>', 1);
+                    });
+                }
+            })
             ->when($request->filled('search'), function ($q) use ($request) {
                 $search = trim((string) $request->input('search'));
                 $q->where(function ($nested) use ($search) {
