@@ -1070,6 +1070,7 @@ class HostelController extends Controller
     protected function obsHalls(): array
     {
         return [
+            'AISHA',
             'NEW FEMALE',
             'AISHA MUHAMMADU BUHARI',
             'NEW MALE A',
