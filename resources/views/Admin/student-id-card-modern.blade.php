@@ -268,10 +268,10 @@
     if (!modal || !footer || footer.querySelector('.idc-modal-actions')) return;
     const actions = document.createElement('div');
     actions.className = 'idc-modal-actions';
-    actions.innerHTML = '<button type="button" class="idc-btn" id="idcModalBack"><i class="fas fa-arrow-left"></i> Back to list</button>'
-        + '<button type="button" class="idc-btn soft" id="idcModalMedia"><i class="fas fa-pen-to-square"></i> Update documents</button>'
-        + '<button type="button" class="idc-btn soft" id="idcModalCollect"><i class="fas fa-hand-holding-heart"></i> Mark collected</button>'
-        + '<button type="button" class="idc-btn primary" id="idcModalGenerate"><i class="fas fa-print"></i> Generate ID card</button>';
+    actions.innerHTML = '<button type="button" class="sic-button" id="idcModalBack"><i class="fas fa-arrow-left"></i> Back to list</button>'
+        + '<button type="button" class="sic-button soft" id="idcModalMedia"><i class="fas fa-pen-to-square"></i> Update documents</button>'
+        + '<button type="button" class="sic-button soft" id="idcModalCollect"><i class="fas fa-hand-holding-heart"></i> Mark collected</button>'
+        + '<button type="button" class="sic-button primary" id="idcModalGenerate"><i class="fas fa-print"></i> Generate ID card</button>';
     footer.insertBefore(actions, footer.firstChild);
     const close = () => { $('idcOverlay')?.classList.remove('open'); };
     const currentRow = () => {
