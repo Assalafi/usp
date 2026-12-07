@@ -472,6 +472,9 @@ class StudentIdCardController extends Controller
                 if (!$student) {
                     throw new \RuntimeException('Student record was not found.');
                 }
+                if (trim((string) $student->id_no) === '' || trim((string) $student->id_no) === '0') {
+                    throw new \RuntimeException('Generation is blocked until the student has a valid ID number.');
+                }
 
                 $media = $this->studentMedia($student);
                 if (!$media['ready']) {
@@ -794,6 +797,8 @@ class StudentIdCardController extends Controller
             ->leftJoin('faculty as f', 'f.code', '=', 's.faculty')
             ->leftJoin('department as d', 'd.code', '=', 's.department')
             ->leftJoin('program as p', 'p.code', '=', 's.program')
+            ->whereNotNull('s.id_no')
+            ->whereRaw("TRIM(COALESCE(s.id_no, '')) NOT IN ('', '0')")
             ->where('i.description', 'ID CARDS')
             ->where('i.status', 'Paid')
             ->when($selectedSession, fn ($q) => $q->where('i.session', $selectedSession))
@@ -813,6 +818,8 @@ class StudentIdCardController extends Controller
                 ->leftJoin('department as d', 'd.code', '=', 's.department')
                 ->leftJoin('program as p', 'p.code', '=', 's.program')
                 ->where('s.status', 1)
+                ->whereNotNull('s.id_no')
+                ->whereRaw("TRIM(COALESCE(s.id_no, '')) NOT IN ('', '0')")
                 ->where('s.school_fee', 1)
                 ->where('s.session_of_entry', $entrySession)
                 ->selectRaw("s.id as student_id, s.username as username, s.fullname as fullname, s.faculty as faculty, s.department as department, s.program as program, s.level as level, s.contact_phone as contact_phone, s.home_phone as home_phone, s.picture as picture, s.signiture as signiture, s.passport_sign as passport_sign, f.title as faculty_title, d.title as department_title, p.title as program_title, s.session_of_entry as session, 'school_fee' as source, NULL as payment_id, NULL as paid_at");
