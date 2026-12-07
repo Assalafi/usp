@@ -741,6 +741,11 @@
         background: transparent;
         box-shadow: none;
     }
+    /* The staff class is used only for the shared dialog styling. The student
+       overlay must still obey its explicit open state, otherwise the staff
+       layer's display:flex rule would show an empty dialog on page load. */
+    #idcOverlay.sic-dialog-layer:not(.open) { display: none !important; }
+    #idcOverlay.sic-dialog-layer.open { display: flex !important; }
     #idcOverlay .idc-details-modal > .sic-dialog {
         display: flex !important;
         flex-direction: column;
@@ -860,7 +865,6 @@
             const shell = outer && outer.querySelector('.idc-modal-side');
             if (!overlay || !outer || !shell) return;
 
-            overlay.classList.add('sic-dialog-layer');
             shell.classList.add('sic-dialog');
 
             const header = shell.querySelector('.idc-modal-head');
