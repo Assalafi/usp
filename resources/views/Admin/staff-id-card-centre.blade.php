@@ -47,4 +47,7 @@
     <div class="sic-dialog-body"><div class="sic-pdf-progress" id="sicPdfProgress" role="status"><span class="sic-spinner"></span><span id="sicPdfMessage">Preparing the card…</span></div><div class="sic-error" id="sicPdfError" role="alert" hidden></div><iframe title="Generated staff ID card" id="sicFrame" hidden></iframe></div>
     <footer><div class="sic-pdf-navigation"><button type="button" class="sic-button" id="sicPdfPrev" aria-label="Previous card">&lsaquo;</button><span id="sicPdfCount"></span><button type="button" class="sic-button" id="sicPdfNext" aria-label="Next card">&rsaquo;</button></div><div><a class="sic-button" target="_blank" rel="noopener" id="sicPdfOpen" hidden>Open PDF</a><a class="sic-button" id="sicPdfDownload" hidden>Download</a><button type="button" class="sic-button primary" data-sic-close>Continue to list</button></div></footer></section>
 </div>
+<style>
+    .sic-media-card.is-dragging { border-color:#0879b4; background:#eef8ff; box-shadow:0 0 0 3px #d9effc; }
+</style>
 <script src="{{ asset('js/staff-id-card-centre.js') }}?v={{ filemtime(public_path('js/staff-id-card-centre.js')) }}" defer></script>

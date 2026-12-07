@@ -308,7 +308,107 @@
             finally { save.disabled = false; save.innerHTML = '<i class="fas fa-save"></i> Save card documents'; }
         }, true);
     }
+    function setupStaffCameraCapture() {
+        const input = $('sicStaffPicture');
+        const originalButton = $('sicStaffPictureCamera');
+        if (!input || !originalButton || $('sicStaffCameraOverlay')) return;
+
+        // Replace the old file-input-only handler so staff get the same live
+        // camera experience as students on both desktop and mobile.
+        const cameraButton = originalButton.cloneNode(true);
+        cameraButton.innerHTML = '<i class="fas fa-camera"></i> Take photo with camera';
+        originalButton.replaceWith(cameraButton);
+        $('sicStaffPictureChoose').innerHTML = '<i class="fas fa-upload"></i> Choose a photo';
+
+        const overlay = document.createElement('div');
+        overlay.id = 'sicStaffCameraOverlay';
+        overlay.className = 'idc-camera-overlay';
+        overlay.innerHTML = '<div class="idc-camera-dialog" role="dialog" aria-modal="true" aria-label="Take a staff photo"><header class="idc-camera-head"><div><strong>Take a photo</strong><small>Position the staff member in the frame, then capture.</small></div><button type="button" class="idc-close" data-sic-camera-close aria-label="Close camera"><i class="fas fa-times"></i></button></header><div class="idc-camera-stage"><video class="idc-camera-video" autoplay playsinline muted></video></div><footer class="idc-camera-actions"><button type="button" class="idc-btn" data-sic-camera-close>Cancel</button><button type="button" class="idc-btn soft" data-sic-camera-switch><i class="fas fa-camera-rotate"></i> Switch camera</button><button type="button" class="idc-btn primary" data-sic-camera-capture><i class="fas fa-camera"></i> Capture photo</button></footer></div>';
+        document.body.appendChild(overlay);
+
+        const video = overlay.querySelector('.idc-camera-video');
+        const capture = overlay.querySelector('[data-sic-camera-capture]');
+        const switchCamera = overlay.querySelector('[data-sic-camera-switch]');
+        let stream = null;
+        let facingMode = 'user';
+        const close = () => {
+            stream?.getTracks().forEach(track => track.stop());
+            stream = null;
+            if (video) video.srcObject = null;
+            overlay.classList.remove('open');
+        };
+        const start = async () => {
+            stream?.getTracks().forEach(track => track.stop());
+            stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: facingMode}}, audio: false});
+            video.srcObject = stream;
+            overlay.classList.add('open');
+        };
+        const useFile = file => {
+            if (!file) return;
+            const transfer = new DataTransfer();
+            transfer.items.add(file);
+            input.files = transfer.files;
+            input.dispatchEvent(new Event('change', {bubbles: true}));
+        };
+
+        overlay.querySelectorAll('[data-sic-camera-close]').forEach(button => button.addEventListener('click', close));
+        cameraButton.addEventListener('click', async () => {
+            if (!navigator.mediaDevices?.getUserMedia) {
+                input.setAttribute('capture', 'user');
+                input.click();
+                return;
+            }
+            try { await start(); }
+            catch (_) {
+                mediaStatus('Camera access is not available. You can choose a photo from the device instead.', 'error');
+                input.setAttribute('capture', 'user');
+                input.click();
+            }
+        });
+        switchCamera?.addEventListener('click', async () => {
+            facingMode = facingMode === 'user' ? 'environment' : 'user';
+            try { await start(); }
+            catch (_) {
+                facingMode = facingMode === 'user' ? 'environment' : 'user';
+                mediaStatus('That camera is not available. Try switching back or choose a photo from the device.', 'error');
+            }
+        });
+        capture?.addEventListener('click', () => {
+            if (!video?.videoWidth || !video?.videoHeight) {
+                mediaStatus('The camera is still starting. Please try again in a moment.', 'error');
+                return;
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+            canvas.toBlob(blob => {
+                if (!blob) {
+                    mediaStatus('The photo could not be captured. Please try again.', 'error');
+                    return;
+                }
+                useFile(new File([blob], 'camera-photo.jpg', {type: 'image/jpeg'}));
+                close();
+            }, 'image/jpeg', .92);
+        });
+
+        // Match the student drop-to-upload convenience for desktop users.
+        const photoCard = $('sicStaffPhotoPreview')?.closest('.sic-media-card');
+        if (photoCard) {
+            ['dragenter', 'dragover'].forEach(type => photoCard.addEventListener(type, event => {
+                event.preventDefault();
+                photoCard.classList.add('is-dragging');
+            }));
+            ['dragleave', 'drop'].forEach(type => photoCard.addEventListener(type, event => {
+                event.preventDefault();
+                photoCard.classList.remove('is-dragging');
+            }));
+            photoCard.addEventListener('drop', event => useFile(event.dataTransfer?.files?.[0]));
+        }
+    }
+
     setupMediaEditor();
+    setupStaffCameraCapture();
     setupExistingStaffPhoto();
     document.querySelectorAll('.sic-dialog-layer [data-sic-close]').forEach(button=>button.addEventListener('click',closeDialog));
     document.querySelectorAll('.sic-dialog-layer').forEach(layer=>layer.addEventListener('click',event=>{if(event.target===layer)closeDialog();}));
