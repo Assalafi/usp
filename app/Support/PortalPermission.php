@@ -35,6 +35,7 @@ final class PortalPermission
         'flag' => 'Flag',
         'unflag' => 'Unflag',
         'idcard' => 'ID card',
+        'collect' => 'Mark ID card as collected',
         'media' => 'Update student photo and signature',
         'issue' => 'Record an ID-card issue',
         'resolve_issue' => 'Resolve an ID-card issue',
@@ -552,6 +553,10 @@ final class PortalPermission
         // independent issue/reset actions. Read-only AJAX and details calls
         // need only page access; issuing or opening a card requires `idcard`.
         if (str_starts_with($path, 'student-id-card/')) {
+            if (str_starts_with($path, 'student-id-card/staff/card/')) return 'idcard';
+            if (str_contains($path, '/collect')) {
+                return 'collect';
+            }
             if (str_contains($path, '/generate')) {
                 return 'idcard';
             }

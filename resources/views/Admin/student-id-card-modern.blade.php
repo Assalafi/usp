@@ -60,16 +60,25 @@
 
 @php
     $canIssueIdCards = \App\Support\PortalPermission::allows('/student id card', 'idcard');
+    $canCollectIdCards = \App\Support\PortalPermission::allows('/student id card', 'collect');
     $canResetIdCards = \App\Support\PortalPermission::allows('/student id card', 'update');
 @endphp
-<div class="idc-page" id="studentIdCardApp" data-csrf-token="{{ csrf_token() }}" data-can-issue="{{ $canIssueIdCards ? '1' : '0' }}" data-can-reset="{{ $canResetIdCards ? '1' : '0' }}" data-can-media="{{ \App\Support\PortalPermission::allows('/student id card', 'media') ? '1' : '0' }}" data-can-mark-issue="{{ \App\Support\PortalPermission::allows('/student id card', 'issue') ? '1' : '0' }}" data-can-resolve-issue="{{ \App\Support\PortalPermission::allows('/student id card', 'resolve_issue') ? '1' : '0' }}" data-data-url="{{ route('student-id-card.data') }}" data-options-url="{{ route('student-id-card.options') }}" data-preview-url="{{ url('/student-id-card/preview') }}" data-media-url="{{ route('student-id-card.media') }}" data-media-preview-url="{{ route('student-id-card.media') }}" data-issue-url="{{ route('student-id-card.issue') }}" data-issues-url="{{ route('student-id-card.issues') }}" data-resolve-issue-url="{{ route('student-id-card.issue.resolve') }}" data-generate-url="{{ route('student-id-card.generate') }}" data-bulk-url="{{ route('student-id-card.generate-bulk') }}" data-reset-url="{{ route('student-id-card.reset') }}">
+<link rel="stylesheet" href="{{ asset('css/id-card-centre.css') }}?v={{ filemtime(public_path('css/id-card-centre.css')) }}">
+<header class="icc-heading">
+    <div><span class="icc-eyebrow">UNIVERSITY OF MAIDUGURI</span><h1>ID card centre</h1><p>Review records, prepare identity cards and keep track of cards generated.</p></div>
+    <div class="icc-heading-icon" aria-hidden="true"><i class="fas fa-id-card"></i></div>
+</header>
+<nav class="icc-switch" role="tablist" aria-label="Choose ID card type">
+    <button class="active" type="button" role="tab" aria-selected="true" aria-controls="studentIdCardApp" id="idcShowStudents"><i class="fas fa-user-graduate"></i> Students</button>
+    <button type="button" role="tab" aria-selected="false" aria-controls="staffCardCentre" id="idcShowStaff"><i class="fas fa-user-tie"></i> Staff</button>
+</nav>
+<div class="idc-page" id="studentIdCardApp" data-csrf-token="{{ csrf_token() }}" data-can-issue="{{ $canIssueIdCards ? '1' : '0' }}" data-can-collect="{{ $canCollectIdCards ? '1' : '0' }}" data-can-reset="{{ $canResetIdCards ? '1' : '0' }}" data-can-media="{{ \App\Support\PortalPermission::allows('/student id card', 'media') ? '1' : '0' }}" data-can-mark-issue="{{ \App\Support\PortalPermission::allows('/student id card', 'issue') ? '1' : '0' }}" data-can-resolve-issue="{{ \App\Support\PortalPermission::allows('/student id card', 'resolve_issue') ? '1' : '0' }}" data-data-url="{{ route('student-id-card.data') }}" data-options-url="{{ route('student-id-card.options') }}" data-preview-url="{{ url('/student-id-card/preview') }}" data-media-url="{{ route('student-id-card.media') }}" data-media-preview-url="{{ route('student-id-card.media') }}" data-issue-url="{{ route('student-id-card.issue') }}" data-issues-url="{{ route('student-id-card.issues') }}" data-resolve-issue-url="{{ route('student-id-card.issue.resolve') }}" data-generate-url="{{ route('student-id-card.generate') }}" data-bulk-url="{{ route('student-id-card.generate-bulk') }}" data-collect-url="{{ route('student-id-card.collect') }}" data-collect-bulk-url="{{ route('student-id-card.collect-bulk') }}" data-reset-url="{{ route('student-id-card.reset') }}">
     <div class="idc-shell">
         <section class="idc-hero">
             <div class="idc-hero-main">
                 <div>
-                    <span class="idc-eyebrow"><i class="fas fa-id-card mr-1"></i> Student services</span>
-                    <h1>Student ID card centre</h1>
-                    <p>Find confirmed ID-card payments, review the official card before issue, and keep a clear record of cards already generated.</p>
+                    <h2>Student cards</h2>
+                    <p>Paid ID cards and new students covered by current-session school fees.</p>
                 </div>
                 <span class="idc-live"><i></i><span id="idcLiveText">Ready</span></span>
             </div>
@@ -100,6 +109,7 @@
             <button class="idc-tab" type="button" data-status="all"><i class="fas fa-layer-group"></i><span>All eligible</span><b class="badge" id="idcAllTab">—</b></button>
             <button class="idc-tab" type="button" data-status="generated"><i class="fas fa-check-circle"></i><span>Generation history</span><b class="badge" id="idcGeneratedTab">—</b></button>
             <button class="idc-tab" type="button" data-status="issues"><i class="fas fa-triangle-exclamation"></i><span>Needs attention</span><b class="badge" id="idcIssuesTab">—</b></button>
+            <button class="idc-tab" type="button" data-status="collected"><i class="fas fa-hand-holding-heart"></i><span>Collected</span><b class="badge" id="idcCollectedTab">-</b></button>
         </nav>
 
         <section class="idc-card idc-table-card">
@@ -109,6 +119,8 @@
         </section>
     </div>
 </div>
+
+@include('Admin.staff-id-card-centre')
 
 <div class="idc-overlay" id="idcOverlay" role="dialog" aria-modal="true" aria-labelledby="idcModalTitle">
     <div class="idc-modal idc-details-modal"><section class="idc-modal-side"><header class="idc-modal-head"><div><span class="idc-modal-kicker">Student record</span><h3 id="idcModalTitle">Student details</h3></div><button type="button" class="idc-close" id="idcClose" aria-label="Close student details"><i class="fas fa-times"></i></button></header><div class="idc-preview-info" id="idcPreviewInfo"></div><div class="idc-editor-panel idc-upload-panel" id="idcMediaPanel" hidden><div class="idc-detail-section-title"><i class="fas fa-pen-to-square"></i><span>Update card documents</span><span class="idc-panel-badge">Required for printing</span></div><p class="idc-editor-help">Add a clear passport photo and handwritten signature. You can replace either document without changing the other.</p><form id="idcMediaForm" enctype="multipart/form-data"><input type="hidden" name="student_id" id="idcMediaStudent"><div class="idc-upload-grid"><div class="idc-upload-card" data-upload-card="picture"><div class="idc-upload-card-head"><span class="idc-upload-icon"><i class="fas fa-camera"></i></span><span><strong>Profile photo</strong><small>Processed like profile editing</small></span></div><button type="button" class="idc-dropzone" id="idcPictureDrop"><span class="idc-upload-preview" id="idcPicturePreview"><i class="fas fa-cloud-arrow-up"></i></span><span class="idc-drop-title">Choose a photo</span><span class="idc-drop-hint">It will be cleaned and prepared automatically</span><span class="idc-file-name" id="idcPictureName">No file selected</span></button><div class="idc-photo-processing" id="idcPictureStatus" role="status"></div><input type="file" name="picture" id="idcPictureInput" accept="image/jpeg,image/png" hidden></div><div class="idc-upload-card" data-upload-card="signature"><div class="idc-upload-card-head"><span class="idc-upload-icon signature"><i class="fas fa-signature"></i></span><span><strong>Student signature</strong><small>Sign inside the box with a finger or mouse</small></span></div><div class="idc-signature-canvas-wrap"><canvas id="idcSignatureCanvas" class="idc-signature-canvas" width="800" height="300" aria-label="Signature drawing area"></canvas><div class="idc-signature-toolbar"><button type="button" class="idc-btn" id="idcSignatureClear"><i class="fas fa-eraser"></i> Clear</button></div></div><label class="idc-upload-note" style="margin:9px 0 0;cursor:pointer" for="idcSignatureInput"><i class="fas fa-file-arrow-up"></i><span>Or upload a signature image</span></label><input type="file" name="signiture" id="idcSignatureInput" accept="image/jpeg,image/png" hidden><span class="idc-file-name" id="idcSignatureName">Draw a signature or choose an image</span></div></div><div class="idc-upload-note"><i class="fas fa-circle-info"></i><span>Use images under 5 MB. The existing document remains unchanged when its replacement is left empty.</span></div><button class="idc-btn primary idc-upload-save" type="submit" id="idcMediaSave"><i class="fas fa-cloud-arrow-up"></i> Save card documents</button></form></div><div class="idc-editor-panel" id="idcIssuePanel" hidden><div class="idc-detail-section-title"><i class="fas fa-triangle-exclamation"></i><span>Record an ID-card issue</span></div><p class="idc-editor-help">Describe the correction needed. Generation stays blocked until the issue is resolved.</p><form id="idcIssueForm"><input type="hidden" name="student_id" id="idcIssueStudent"><input type="hidden" name="session" id="idcIssueSession"><textarea name="description" id="idcIssueDescription" rows="3" maxlength="2000" placeholder="Example: Replace the photo; it is not clear enough for printing." required></textarea><button class="idc-btn danger" type="submit" id="idcIssueSave"><i class="fas fa-flag"></i> Mark as issue</button></form><button type="button" class="idc-btn soft" id="idcIssueResolve" hidden><i class="fas fa-check"></i> Resolve current issue</button></div><footer class="idc-modal-footer"><button type="button" class="idc-btn primary" data-close-idc><i class="fas fa-check mr-1"></i> Done</button></footer></section></div>
@@ -127,16 +139,16 @@
     const app = document.getElementById('studentIdCardApp');
     if (!app) return;
     const $ = id => document.getElementById(id);
-    const state = {status:'awaiting', page:1, perPage:25, loading:false, rows:[], lastPage:1};
+    const state = {status:'awaiting', page:1, perPage:25, loading:false, rows:[], lastPage:1, request:0, controller:null};
     const esc = value => String(value ?? '').replace(/[&<>'"]/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[char]));
     const params = () => { const p = new URLSearchParams({status:state.status,page:state.page,per_page:state.perPage}); ['search','session','faculty','department','program','level'].forEach(k => { const el = $(k === 'search' ? 'idcSearch' : 'idc'+k.charAt(0).toUpperCase()+k.slice(1)); if (el && el.value && el.value !== 'all') p.set(k,el.value); }); return p; };
     const toast = (message, error=false) => { const el=$('idcToast'); el.textContent=message; el.className='idc-toast show'+(error?' error':''); clearTimeout(toast.timer); toast.timer=setTimeout(()=>el.className='idc-toast',4200); };
     const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.content || app.dataset.csrfToken || '';
-    const setLoading = value => { state.loading=value; $('idcLiveText').textContent=value?'Updating records…':'Updated just now'; $('idcApply').disabled=value; $('idcClear').disabled=value; $('idcPerPage').disabled=value; $('idcBulkGenerate').disabled=value; $('idcSelectAll').disabled=value; $('idcTableBusy').hidden=!value; $('idcTable').setAttribute('aria-busy',value?'true':'false'); if(value)$('idcRange').textContent='Loading the selected records…'; document.querySelector('.idc-tabs')?.classList.toggle('is-loading',value); document.querySelectorAll('.idc-tab').forEach(tab=>{tab.disabled=value;tab.classList.toggle('is-loading',value&&tab.classList.contains('active'));}); document.querySelectorAll('#idcPages button').forEach(button=>button.disabled=value); };
-    const updateSummary = summary => { $('idcTotal').textContent=summary.total ?? 0; $('idcGenerated').textContent=summary.generated ?? 0; $('idcAwaiting').textContent=summary.awaiting ?? 0; $('idcPaid').textContent=summary.paid ?? 0; $('idcCovered').textContent=summary.school_fee_covered ?? 0; $('idcAwaitingTab').textContent=summary.awaiting ?? 0; $('idcAllTab').textContent=summary.total ?? 0; $('idcGeneratedTab').textContent=summary.generated ?? 0; $('idcIssuesTab').textContent=summary.issues ?? 0; };
-    const renderRows = rows => { state.rows=rows||[]; const body=$('idcRows'); if(!state.rows.length){body.innerHTML='<tr><td colspan="7"><div class="idc-empty"><i class="fas fa-id-card"></i><strong>No matching records</strong><span>Try a different session, filter, or search term.</span></div></td></tr>'; $('idcBulkGenerate').disabled=true; return;} body.innerHTML=state.rows.map((r,i)=>`<tr><td><input type="checkbox" class="idc-row-check" data-student="${r.student_id}" data-session="${esc(r.session)}" ${r.generated?'disabled':''} aria-label="Select ${esc(r.fullname)}"></td><td><div class="idc-name">${esc(r.fullname)}</div><div class="idc-sub">${esc(r.username)} · ${esc(r.phone)}</div></td><td><div>${esc(r.program)}</div><div class="idc-sub">${esc(r.department)} · ${esc(r.faculty)} · Level ${esc(r.level)}</div></td><td>${esc(r.session)}</td><td><span class="idc-status ${r.source_key==='school_fee'?'covered':'generated'}"><i class="fas ${r.source_key==='school_fee'?'fa-graduation-cap':'fa-receipt'}"></i>${esc(r.source)}</span><div class="idc-sub">${r.paid_at?'Paid '+esc(r.paid_at):'Entry-session coverage'}</div></td><td><span class="idc-status ${r.generated?'generated':'awaiting'}"><i class="fas ${r.generated?'fa-check':'fa-hourglass-half'}"></i>${r.generated?'Generated':'Awaiting'}</span>${r.generated_at?`<div class="idc-sub">${esc(r.generated_at)}</div>`:''}</td><td><div class="idc-action-group"><button type="button" class="idc-btn soft idc-preview" data-id="${r.student_id}"><i class="fas fa-eye"></i> View details</button>${!r.generated?`<button type="button" class="idc-btn primary idc-generate" data-id="${r.student_id}" data-session="${esc(r.session)}"><i class="fas fa-print"></i> Generate</button>`:`<a class="idc-btn" href="${esc(r.card_url)}" target="_blank" rel="noopener"><i class="fas fa-file-pdf"></i> Open card</a>`}</div></td></tr>`).join(''); if(app.dataset.canIssue!=='1')body.querySelectorAll('.idc-generate,.idc-action-group a').forEach(x=>x.remove()); $('idcBulkGenerate').style.display=app.dataset.canIssue==='1'?'':'none'; $('idcBulkGenerate').disabled=app.dataset.canIssue!=='1'||!state.rows.some(r=>!r.generated); $('idcSelectAll').checked=false; };
+    const setLoading = value => { state.loading=value; $('idcLiveText').textContent=value?'Updating records…':'Updated just now'; $('idcApply').disabled=value; $('idcClear').disabled=value; $('idcPerPage').disabled=value; $('idcBulkGenerate').disabled=value; $('idcSelectAll').disabled=value; $('idcTableBusy').hidden=!value; $('idcTable').setAttribute('aria-busy',value?'true':'false'); if(value)$('idcRange').textContent='Loading the selected records…'; app.querySelector('.idc-tabs')?.classList.toggle('is-loading',value); app.querySelectorAll('.idc-tab[data-status]').forEach(tab=>tab.classList.toggle('is-loading',value&&tab.classList.contains('active'))); document.querySelectorAll('#idcPages button').forEach(button=>button.disabled=value); };
+    const updateSummary = summary => { $('idcTotal').textContent=summary.total ?? 0; $('idcGenerated').textContent=summary.generated ?? 0; $('idcAwaiting').textContent=summary.awaiting ?? 0; $('idcPaid').textContent=summary.paid ?? 0; $('idcCovered').textContent=summary.school_fee_covered ?? 0; $('idcAwaitingTab').textContent=summary.awaiting ?? 0; $('idcAllTab').textContent=summary.total ?? 0; $('idcGeneratedTab').textContent=summary.ready_for_collection ?? summary.generated ?? 0; $('idcIssuesTab').textContent=summary.issues ?? 0; if($('idcCollectedTab'))$('idcCollectedTab').textContent=summary.collected ?? 0; if($('idcCollected'))$('idcCollected').textContent=summary.collected ?? 0; };
+    const renderRows = rows => { state.rows=rows||[]; app.idCardRows=state.rows; const body=$('idcRows'); if(!state.rows.length){body.innerHTML='<tr><td colspan="7"><div class="idc-empty"><i class="fas fa-id-card"></i><strong>No matching records</strong><span>Try a different session, filter, or search term.</span></div></td></tr>'; $('idcBulkGenerate').disabled=true; return;} body.innerHTML=state.rows.map((r,i)=>`<tr><td><input type="checkbox" class="idc-row-check" data-student="${r.student_id}" data-session="${esc(r.session)}" ${r.generated?'disabled':''} aria-label="Select ${esc(r.fullname)}"></td><td><div class="idc-name">${esc(r.fullname)}</div><div class="idc-sub">${esc(r.username)} · ${esc(r.phone)}</div></td><td><div>${esc(r.program)}</div><div class="idc-sub">${esc(r.department)} · ${esc(r.faculty)} · Level ${esc(r.level)}</div></td><td>${esc(r.session)}</td><td><span class="idc-status ${r.source_key==='school_fee'?'covered':'generated'}"><i class="fas ${r.source_key==='school_fee'?'fa-graduation-cap':'fa-receipt'}"></i>${esc(r.source)}</span><div class="idc-sub">${r.paid_at?'Paid '+esc(r.paid_at):'Entry-session coverage'}</div></td><td><span class="idc-status ${r.generated?'generated':'awaiting'}"><i class="fas ${r.generated?'fa-check':'fa-hourglass-half'}"></i>${r.generated?'Generated':'Awaiting'}</span>${r.generated_at?`<div class="idc-sub">${esc(r.generated_at)}</div>`:''}</td><td><div class="idc-action-group"><button type="button" class="idc-btn soft idc-preview" data-id="${r.student_id}"><i class="fas fa-eye"></i> View details</button>${!r.generated?`<button type="button" class="idc-btn primary idc-generate" data-id="${r.student_id}" data-session="${esc(r.session)}"><i class="fas fa-print"></i> Generate</button>`:`<a class="idc-btn" href="${esc(r.card_url)}" target="_blank" rel="noopener"><i class="fas fa-file-pdf"></i> Open card</a>`}</div></td></tr>`).join(''); if(app.dataset.canIssue!=='1')body.querySelectorAll('.idc-generate,.idc-action-group a').forEach(x=>x.remove()); $('idcBulkGenerate').style.display=app.dataset.canIssue==='1'?'':'none'; $('idcBulkGenerate').disabled=app.dataset.canIssue!=='1'||!state.rows.some(r=>!r.generated); $('idcSelectAll').checked=false; };
     const renderPages = pagination => { state.lastPage=pagination.last_page||1; const pages=$('idcPages'); pages.innerHTML=''; const prev=document.createElement('button'); prev.innerHTML='<i class="fas fa-chevron-left"></i>'; prev.disabled=state.page<=1; prev.onclick=()=>{state.page--;load();}; pages.appendChild(prev); const start=Math.max(1,state.page-2),end=Math.min(state.lastPage,start+4); for(let n=start;n<=end;n++){const b=document.createElement('button');b.textContent=n;b.className=n===state.page?'active':'';b.onclick=()=>{state.page=n;load();};pages.appendChild(b);} const next=document.createElement('button');next.innerHTML='<i class="fas fa-chevron-right"></i>';next.disabled=state.page>=state.lastPage;next.onclick=()=>{state.page++;load();};pages.appendChild(next); const from=pagination.total?((state.page-1)*state.perPage)+1:0; const to=Math.min(pagination.total,state.page*state.perPage); $('idcRange').textContent=`Showing ${from}–${to} of ${pagination.total||0} record(s)`; };
-    const load = async () => { if(state.loading)return; setLoading(true); try { const res=await fetch(app.dataset.dataUrl+'?'+params().toString(),{headers:{Accept:'application/json', 'X-Requested-With':'XMLHttpRequest'}}); const json=await res.json(); if(!res.ok)throw new Error(json.message||'Unable to load records.'); updateSummary(json.summary||{}); renderRows(json.rows||[]); renderPages(json.pagination||{}); $('idcTableTitle').textContent=state.status==='awaiting'?'Awaiting generation':state.status==='generated'?'Generation history':'All eligible records'; $('idcTableSubtitle').textContent=state.status==='awaiting'?'Students ready for review and issue.':state.status==='generated'?'Cards already marked as generated.':'Every eligible paid or covered record matching the filters.'; } catch(e){toast(e.message,true);} finally{setLoading(false);} };
+    const load = async () => { state.controller?.abort(); const controller=new AbortController(); state.controller=controller; const request=++state.request; const timeout=setTimeout(()=>controller.abort(),30000); setLoading(true); try { const res=await fetch(app.dataset.dataUrl+'?'+params().toString(),{signal:controller.signal,credentials:'same-origin',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}}); const json=await res.json(); if(request!==state.request)return; if(!res.ok)throw new Error(json.message||'Unable to load records.'); if(state.status==='collected'){const count=json.summary?.collected??json.pagination?.total??0;$('idcCollectedTab').textContent=count;if($('idcCollected'))$('idcCollected').textContent=count;}else{updateSummary(json.summary||{});} renderRows(json.rows||[]); renderPages(json.pagination||{}); $('idcTableTitle').textContent=state.status==='awaiting'?'Awaiting generation':state.status==='generated'?'Ready for collection':state.status==='collected'?'Collected cards':state.status==='issues'?'Needs attention':'All eligible records'; $('idcTableSubtitle').textContent=state.status==='awaiting'?'Students ready for review and issue.':state.status==='generated'?'Cards printed and waiting to be handed to students.':state.status==='collected'?'Cards already handed to students. Keep this list as your collection record.':state.status==='issues'?'Resolve the listed record issue before preparing a card.':'Every eligible paid or covered record matching the filters.'; } catch(e){if(request!==state.request)return;const message=e.name==='AbortError'?'This list is taking longer than expected. Please try again.':e.message;$('idcRange').textContent=message;toast(message,true);} finally{clearTimeout(timeout);if(request===state.request){state.controller=null;setLoading(false);}} };
     const populateOptions = async () => { try { const p=new URLSearchParams({faculty:$('idcFaculty').value,department:$('idcDepartment').value}); const res=await fetch(app.dataset.optionsUrl+'?'+p.toString(),{headers:{Accept:'application/json'}}); const json=await res.json(); $('idcDepartment').innerHTML='<option value="all">All departments</option>'+(json.departments||[]).map(x=>`<option value="${esc(x.code)}">${esc(x.title)}</option>`).join(''); $('idcProgram').innerHTML='<option value="all">All programmes</option>'+(json.programs||[]).map(x=>`<option value="${esc(x.code)}">${esc(x.title)}</option>`).join(''); } catch(e){toast('Academic filters could not be refreshed.',true);} };
     const openPreview = async id => { $('idcOverlay').classList.add('open'); $('idcModalTitle').textContent='Student details'; $('idcPreviewInfo').innerHTML='<div class="idc-empty"><i class="fas fa-spinner fa-spin"></i><strong>Loading student details…</strong><span>Please wait while the record is prepared.</span></div>'; try { const res=await fetch(app.dataset.previewUrl+'/'+id,{headers:{Accept:'application/json'}}); const json=await res.json(); if(!res.ok)throw new Error(json.message||'Student details unavailable.'); const s=json.student; const rows=[['Phone',s.phone],['Faculty / college',s.faculty],['Department',s.department],['Programme',s.program],['Level',s.level],['State of origin',s.state],['Nationality',s.nationality],['Emergency contact',s.emergency_contact],['Emergency phone',s.emergency_phone]]; $('idcModalTitle').textContent='Student details'; $('idcPreviewInfo').innerHTML=`<div class="idc-profile-hero"><div class="idc-profile-identity"><img class="idc-profile-avatar" src="${esc(s.picture_url)}" data-default="${esc(s.default_picture_url)}" alt="${esc(s.name)}"><div><span class="idc-modal-kicker">Official student record</span><h4>${esc(s.name)}</h4><p>${esc(s.username)}</p><span class="idc-profile-status"><i class="fas fa-circle-check"></i> Ready for ID-card issue</span></div></div><div class="idc-signature-box"><span>Signature</span>${s.signature_url?`<img class="idc-signature-image" src="${esc(s.signature_url)}" data-signature alt="Student signature">`:'<strong class="idc-signature-missing">Not provided</strong>'}</div></div><section class="idc-detail-section"><div class="idc-detail-section-title"><i class="fas fa-graduation-cap"></i><span>Academic and contact details</span></div><div class="idc-detail-grid">${rows.map(x=>`<div class="idc-info-row"><span>${esc(x[0])}</span><strong>${esc(x[1])}</strong></div>`).join('')}</div></section>`; const avatar=$('idcPreviewInfo').querySelector('.idc-profile-avatar'); avatar?.addEventListener('error',()=>{avatar.src=avatar.dataset.default;avatar.removeAttribute('data-default');}); const signature=$('idcPreviewInfo').querySelector('[data-signature]'); signature?.addEventListener('error',()=>{signature.outerHTML='<strong class="idc-signature-missing">Not available</strong>';}); } catch(e){$('idcPreviewInfo').innerHTML='<div class="idc-empty"><i class="fas fa-triangle-exclamation"></i><strong>'+esc(e.message)+'</strong><span>Close this panel and try again.</span></div>';toast(e.message,true);} };
     const closePreview=()=>{$('idcOverlay').classList.remove('open');};
@@ -147,7 +159,7 @@
     const generateOne = async (student,session,button) => { const original=button.innerHTML; button.disabled=true;button.innerHTML='<span class="idc-loader">Saving…</span>'; try { const res=await fetch(app.dataset.generateUrl,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':csrfToken()},body:JSON.stringify({student_id:student,session})}); const json=await res.json();if(!res.ok)throw new Error(json.message||'The card could not be marked as generated.');openGeneratedCard(json.result);toast(json.message||'The card was generated and moved to Generation history.');await load(); }catch(e){toast(e.message,true);button.disabled=false;button.innerHTML=original;} };
     const resetOne = async (student,session,button) => { const original=button.innerHTML; button.disabled=true;button.innerHTML='<span class="idc-loader">Updating…</span>'; try { const res=await fetch(app.dataset.resetUrl,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':csrfToken()},body:JSON.stringify({student_id:student,session})}); const json=await res.json();if(!res.ok)throw new Error(json.message||'The card could not be returned to awaiting.');toast(json.message||'Card returned to awaiting.');await load(); }catch(e){toast(e.message,true);button.disabled=false;button.innerHTML=original;} };
     $('idcRows').addEventListener('click',e=>{const preview=e.target.closest('.idc-preview');if(preview)openPreview(preview.dataset.id);const gen=e.target.closest('.idc-generate');if(gen)generateOne(gen.dataset.id,gen.dataset.session,gen);const reset=e.target.closest('.idc-reset');if(reset)resetOne(reset.dataset.id,reset.dataset.session,reset);}); $('idcGeneratedFrame').addEventListener('load',()=>{$('idcGeneratedLoading').hidden=true;});
-    $('idcApply').onclick=()=>{state.page=1;load();}; $('idcClear').onclick=()=>{['idcSearch','idcDepartment','idcProgram','idcLevel'].forEach(id=>$(id).value=id==='idcSearch'?'':'all');$('idcSession').value='{{ $idCardCurrentSession }}';$('idcFaculty').value='all';populateOptions();state.page=1;load();}; $('idcFaculty').onchange=()=>{populateOptions();}; $('idcDepartment').onchange=()=>{populateOptions();}; $('idcPerPage').onchange=e=>{state.perPage=Number(e.target.value)||25;state.page=1;load();}; $('idcSelectAll').onchange=e=>document.querySelectorAll('.idc-row-check:not(:disabled)').forEach(x=>x.checked=e.target.checked); document.querySelectorAll('.idc-tab').forEach(tab=>tab.onclick=()=>{document.querySelectorAll('.idc-tab').forEach(x=>x.classList.remove('active'));tab.classList.add('active');state.status=tab.dataset.status;state.page=1;load();}); $('idcClose').onclick=closePreview; $('idcOverlay').onclick=e=>{if(e.target.id==='idcOverlay')closePreview();}; $('idcGeneratedClose').onclick=closeGeneratedCard; $('idcGeneratedContinue').onclick=closeGeneratedCard; $('idcGeneratedPrev').onclick=()=>{if(generatedState.index>0){generatedState.index--;renderGeneratedCard();}}; $('idcGeneratedNext').onclick=()=>{if(generatedState.index<generatedState.results.length-1){generatedState.index++;renderGeneratedCard();}}; $('idcGeneratedOverlay').onclick=e=>{if(e.target.id==='idcGeneratedOverlay')closeGeneratedCard();}; $('idcBulkGenerate').onclick=async()=>{const items=[...document.querySelectorAll('.idc-row-check:checked')].map(x=>({student_id:x.dataset.student,session:x.dataset.session}));if(!items.length){toast('Select at least one awaiting card.',true);return;}const btn=$('idcBulkGenerate');btn.disabled=true;btn.innerHTML='<span class="idc-loader">Processing…</span>';try{const res=await fetch(app.dataset.bulkUrl,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':csrfToken()},body:JSON.stringify({items})});const json=await res.json();if(!res.ok)throw new Error(json.message||'Bulk generation failed.');if(json.results?.length)openGeneratedCard(json.results,`${json.done||json.results.length} card(s) generated. Use the arrows to review every generated card.`);toast(json.message||'Selected cards were generated and moved to Generation history.');await load();}catch(e){toast(e.message,true);}finally{btn.innerHTML='<i class="fas fa-print mr-1"></i> Mark selected generated';btn.disabled=false;}};
+    $('idcApply').onclick=()=>{state.page=1;load();}; $('idcClear').onclick=()=>{['idcSearch','idcDepartment','idcProgram','idcLevel'].forEach(id=>$(id).value=id==='idcSearch'?'':'all');$('idcSession').value='{{ $idCardCurrentSession }}';$('idcFaculty').value='all';populateOptions();state.page=1;load();}; $('idcFaculty').onchange=()=>{populateOptions();}; $('idcDepartment').onchange=()=>{populateOptions();}; $('idcPerPage').onchange=e=>{state.perPage=Number(e.target.value)||25;state.page=1;load();}; $('idcSelectAll').onchange=e=>document.querySelectorAll('.idc-row-check:not(:disabled)').forEach(x=>x.checked=e.target.checked); app.querySelectorAll('.idc-tab[data-status]').forEach(tab=>tab.onclick=()=>{app.querySelectorAll('.idc-tab[data-status]').forEach(x=>x.classList.remove('active'));tab.classList.add('active');state.status=tab.dataset.status;state.page=1;load();}); $('idcClose').onclick=closePreview; $('idcOverlay').onclick=e=>{if(e.target.id==='idcOverlay')closePreview();}; $('idcGeneratedClose').onclick=closeGeneratedCard; $('idcGeneratedContinue').onclick=closeGeneratedCard; $('idcGeneratedPrev').onclick=()=>{if(generatedState.index>0){generatedState.index--;renderGeneratedCard();}}; $('idcGeneratedNext').onclick=()=>{if(generatedState.index<generatedState.results.length-1){generatedState.index++;renderGeneratedCard();}}; $('idcGeneratedOverlay').onclick=e=>{if(e.target.id==='idcGeneratedOverlay')closeGeneratedCard();}; $('idcBulkGenerate').onclick=async()=>{const items=[...document.querySelectorAll('.idc-row-check:checked')].map(x=>({student_id:x.dataset.student,session:x.dataset.session}));if(!items.length){toast('Select at least one awaiting card.',true);return;}const btn=$('idcBulkGenerate');btn.disabled=true;btn.innerHTML='<span class="idc-loader">Processing…</span>';try{const res=await fetch(app.dataset.bulkUrl,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':csrfToken()},body:JSON.stringify({items})});const json=await res.json();if(!res.ok)throw new Error(json.message||'Bulk generation failed.');if(json.results?.length)openGeneratedCard(json.results,`${json.done||json.results.length} card(s) generated. Use the arrows to review every generated card.`);toast(json.message||'Selected cards were generated and moved to Generation history.');await load();}catch(e){toast(e.message,true);}finally{btn.innerHTML='<i class="fas fa-print mr-1"></i> Mark selected generated';btn.disabled=false;}};
     // Keep academic selections when the dependent lists refresh. This avoids
     // silently resetting a chosen department or programme before Apply.
     $('idcFaculty').onchange=()=>{$('idcDepartment').value='all';$('idcProgram').value='all';populateOptions();};
@@ -159,7 +171,107 @@
     // delegates the click to the existing reset handler above.
     const addGeneratedResetActions=()=>{if(app.dataset.canReset!=='1')return;state.rows.forEach((row,index)=>{if(!row.generated)return;const tableRow=$('idcRows').children[index];const group=tableRow?.querySelector('.idc-action-group');if(!group||group.querySelector('.idc-reset'))return;const button=document.createElement('button');button.type='button';button.className='idc-btn danger idc-reset';button.dataset.id=row.student_id;button.dataset.session=row.session;button.innerHTML='<i class="fas fa-rotate-left"></i> Return to awaiting';group.appendChild(button);});};
     new MutationObserver(addGeneratedResetActions).observe($('idcRows'),{childList:true});
-    populateOptions(); load();
+    // Start the student queue only when it is visible. Staff work must not
+    // wait behind an unused payment-backed student search.
+    let studentStarted = false;
+    const startStudents = () => {
+        if (studentStarted) return;
+        studentStarted = true;
+        populateOptions(); load();
+    };
+    document.addEventListener('id-card-type-changed', event => {
+        if (event.detail === 'students') startStudents();
+    });
+    if (new URL(location.href).searchParams.get('card_type') !== 'staff') startStudents();
+})();
+</script>
+<style>
+    .idc-summary{grid-template-columns:repeat(6,minmax(0,1fr))}
+    @media(max-width:1100px){.idc-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
+    @media(max-width:680px){.idc-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    .idc-kpi.teal{border-top-color:#0f8178}
+    .idc-status.collected{background:#e4f8f5;color:#0f8178}
+</style>
+
+<script>
+(() => {
+    'use strict';
+    const app = document.getElementById('studentIdCardApp');
+    if (!app || app.dataset.collectionReady) return;
+    app.dataset.collectionReady = 'true';
+    const $ = id => document.getElementById(id);
+    const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || app.dataset.csrfToken || '';
+    const rows = () => app.idCardRows || [];
+    const toast = (message, error = false) => {
+        const el = $('idcToast'); if (!el) return;
+        el.textContent = message; el.className = 'idc-toast show' + (error ? ' error' : '');
+        clearTimeout(el._collectionTimer); el._collectionTimer = setTimeout(() => el.className = 'idc-toast', 4200);
+    };
+    const summaryCard = document.createElement('article');
+    summaryCard.className = 'idc-card idc-kpi teal'; summaryCard.innerHTML = '<span>Collected</span><strong id="idcCollected">—</strong><small>Cards handed to students</small>';
+    document.querySelector('.idc-summary')?.appendChild(summaryCard);
+    const bulk = document.createElement('button');
+    bulk.type = 'button'; bulk.id = 'idcBulkCollect'; bulk.className = 'idc-btn soft'; bulk.innerHTML = '<i class="fas fa-hand-holding-heart mr-1"></i> Mark selected collected'; bulk.hidden = app.dataset.canCollect !== '1'; bulk.disabled = true;
+    $('idcBulkGenerate')?.after(bulk);
+    const updateSelection = () => {
+        const selected = [...app.querySelectorAll('.idc-row-check:checked')];
+        bulk.disabled = !selected.some(input => rows().find(row => String(row.student_id) === String(input.dataset.student))?.generated && !rows().find(row => String(row.student_id) === String(input.dataset.student))?.collected);
+    };
+    const augmentRows = () => {
+        const current = rows();
+        app.querySelectorAll('#idcRows tr').forEach((tr, index) => {
+            const row = current[index]; if (!row) return;
+            const action = tr.querySelector('.idc-action-group');
+            const status = tr.children[5];
+            const check = tr.querySelector('.idc-row-check');
+            if (row.collected) {
+                const badge = status?.querySelector('.idc-status'); if (badge) { badge.classList.add('collected'); if (badge.textContent.trim() !== 'Collected') badge.innerHTML = '<i class="fas fa-hand-holding-heart"></i> Collected'; }
+                check?.setAttribute('disabled', 'disabled');
+                if (status && !status.querySelector('[data-idc-collected-note]')) { const note = document.createElement('div'); note.className = 'idc-sub'; note.dataset.idcCollectedNote = '1'; note.textContent = row.collected_at ? 'Collected ' + row.collected_at : 'Collected'; status.appendChild(note); }
+            } else if (row.generated && app.dataset.canCollect === '1' && action && !action.querySelector('.idc-collect')) {
+                check?.removeAttribute('disabled');
+                const button = document.createElement('button'); button.type = 'button'; button.className = 'idc-btn soft idc-collect'; button.dataset.student = row.student_id; button.dataset.session = row.session; button.innerHTML = '<i class="fas fa-hand-holding-heart"></i> Mark collected'; action.appendChild(button);
+            }
+        });
+        updateSelection();
+    };
+    const originalFetch = window.fetch;
+    window.fetch = async (...args) => {
+        const response = await originalFetch(...args);
+        const url = String(args[0]?.url || args[0] || '');
+        if (url.includes('/student-id-card/data')) response.clone().json().then(payload => { app.idCardRows = payload.rows || []; const collected = $('idcCollected'); if (collected && payload.summary?.collected !== undefined) collected.textContent = payload.summary.collected; const collectedTab = $('idcCollectedTab'); if (collectedTab && payload.summary?.collected !== undefined) collectedTab.textContent = payload.summary.collected; const requestedStatus = new URL(url, location.href).searchParams.get('status'); const readyTab = $('idcGeneratedTab'); if (requestedStatus !== 'collected' && readyTab) readyTab.textContent = payload.summary?.ready_for_collection ?? payload.summary?.generated ?? 0; augmentRows(); }).catch(() => {});
+        return response;
+    };
+    const collect = async (student, session, button) => {
+        const original = button.innerHTML; button.disabled = true; button.innerHTML = '<span class="idc-loader">Saving…</span>';
+        try {
+            const response = await originalFetch(app.dataset.collectUrl, {method:'POST', headers:{'Content-Type':'application/json', Accept:'application/json', 'X-CSRF-TOKEN':csrf()}, body:JSON.stringify({student_id:student, session})});
+            const payload = await response.json(); if (!response.ok) throw Error(payload.message || 'The collection could not be recorded.');
+            toast(payload.message || 'The student card was marked as collected.'); $('idcApply')?.click();
+        } catch (error) { toast(error.message, true); button.disabled = false; button.innerHTML = original; }
+    };
+    const collectBulk = async () => {
+        const items = [...app.querySelectorAll('.idc-row-check:checked')].map(input => { const row = rows().find(item => String(item.student_id) === String(input.dataset.student)); return row && row.generated && !row.collected ? {student_id:row.student_id, session:row.session} : null; }).filter(Boolean);
+        if (!items.length) { toast('Select at least one generated card that is ready for collection.', true); return; }
+        bulk.disabled = true; bulk.innerHTML = '<span class="idc-loader">Saving…</span>';
+        try {
+            const response = await originalFetch(app.dataset.collectBulkUrl, {method:'POST', headers:{'Content-Type':'application/json', Accept:'application/json', 'X-CSRF-TOKEN':csrf()}, body:JSON.stringify({items})});
+            const payload = await response.json(); if (!response.ok) throw Error(payload.message || 'The collection could not be recorded.');
+            toast(payload.message || 'Selected cards were marked as collected.'); $('idcApply')?.click();
+        } catch (error) { toast(error.message, true); }
+        finally { bulk.innerHTML = '<i class="fas fa-hand-holding-heart mr-1"></i> Mark selected collected'; updateSelection(); }
+    };
+    app.addEventListener('click', event => {
+        const button = event.target.closest('.idc-collect');
+        if (button) { event.preventDefault(); collect(button.dataset.student, button.dataset.session, button); }
+        if (event.target.closest('.idc-tab[data-status="collected"]')) {
+            setTimeout(() => { $('idcTableTitle').textContent = 'Collected cards'; $('idcTableSubtitle').textContent = 'Cards already handed to students. Keep this list as your collection record.'; }, 60);
+        }
+    });
+    app.addEventListener('change', event => { if (event.target.matches('.idc-row-check, #idcSelectAll')) updateSelection(); });
+    bulk.addEventListener('click', collectBulk);
+    new MutationObserver(augmentRows).observe($('idcRows'), {childList:true, subtree:true});
+    setTimeout(augmentRows, 500);
 })();
 </script>
 
@@ -300,7 +412,7 @@
         }
         return cache.get(id);
     };
-    const refreshList = () => document.querySelector('.idc-tab.active')?.click();
+    const refreshList = () => app.querySelector('.idc-tab[data-status].active')?.click();
     const showPanels = student => {
         currentStudent = student.id;
         currentSession = $('idcSession')?.value || '';
@@ -366,34 +478,35 @@
             catch (error) { notice(error.message, true); }
         }, 180);
     });
-    const syncRows = async () => {
+    const syncRows = () => {
         const rows = [...document.querySelectorAll('#idcRows tr')];
         for (const row of rows) {
             const check = row.querySelector('.idc-row-check');
             const generate = row.querySelector('.idc-generate');
             if (!check || !generate) continue;
             try {
-                const student = await loadDetails(check.dataset.student);
-                if (!student.media_ready || student.issue) {
+                const student = app.idCardRows?.find(item => String(item.student_id) === check.dataset.student);
+                if (!student) continue;
+                if (!student.media_ready || student.has_issue) {
                     check.disabled = true;
                     if (generate.dataset.idcLocked !== '1') {
                         generate.disabled = true;
                         generate.classList.add('disabled-action');
-                        generate.title = student.issue ? 'Resolve the open ID-card issue first.' : 'Add both a profile photo and signature first.';
-                        generate.innerHTML = '<i class="fas fa-lock"></i> ' + (student.issue ? 'Issue recorded' : 'Documents missing');
+                        generate.title = student.has_issue ? 'Resolve the open ID-card issue first.' : 'Add both a profile photo and signature first.';
+                        generate.innerHTML = '<i class="fas fa-lock"></i> ' + (student.has_issue ? 'Issue recorded' : 'Documents missing');
                         generate.dataset.idcLocked = '1';
                     }
                 }
-                if (student.issue) {
+                if (student.has_issue) {
                     const statusCell = row.querySelector('td:nth-child(6)');
                     if (statusCell && !statusCell.querySelector('.idc-issue-description')) {
                         const note = document.createElement('div');
                         note.className = 'idc-sub idc-issue-description';
-                        note.textContent = student.issue.description || 'Correction required';
+                        note.textContent = student.issue_description || 'Correction required';
                         statusCell.appendChild(note);
                     }
                 }
-            } catch (_) { /* The normal table remains usable if one preview request fails. */ }
+            } catch (_) { /* Generation also validates the stored record. */ }
         }
     };
     new MutationObserver(() => setTimeout(syncRows, 40)).observe($('idcRows'), {childList: true, subtree: true});
@@ -464,7 +577,7 @@
         } catch (error) { notice(error.message, true); }
         finally { button.disabled = false; button.innerHTML = '<i class="fas fa-check"></i> Resolve current issue'; }
     });
-    document.querySelectorAll('.idc-tab').forEach(tab => tab.addEventListener('click', () => {
+    app.querySelectorAll('.idc-tab[data-status]').forEach(tab => tab.addEventListener('click', () => {
         if (tab.dataset.status === 'issues') {
             setTimeout(() => {
                 $('idcTableTitle').textContent = 'ID cards needing attention';

@@ -596,6 +596,12 @@ Route::get('/profile', function () {
 });
 Route::get('id card/{id}', [StudentIdCardController::class, 'download'])->middleware('role');
 Route::get('/student-id-card/data', [StudentIdCardController::class, 'data'])->name('student-id-card.data')->middleware('role');
+Route::get('/student-id-card/staff/data', [\App\Http\Controllers\StaffIdCardCentreController::class, 'data'])->name('staff-id-card.data')->middleware('role');
+Route::get('/student-id-card/staff/options', [\App\Http\Controllers\StaffIdCardCentreController::class, 'options'])->name('staff-id-card.options')->middleware('role');
+Route::post('/student-id-card/staff/generate/{id}', [\App\Http\Controllers\StaffIdCardCentreController::class, 'card'])->name('staff-id-card.generate')->middleware('role');
+Route::post('/student-id-card/staff/collect/{id}', [\App\Http\Controllers\StaffIdCardCentreController::class, 'collect'])->name('staff-id-card.collect')->middleware('role');
+Route::post('/student-id-card/staff/collect-bulk', [\App\Http\Controllers\StaffIdCardCentreController::class, 'collectBulk'])->name('staff-id-card.collect-bulk')->middleware('role');
+Route::get('/student-id-card/staff/card/{id}', [\App\Http\Controllers\StaffIdCardCentreController::class, 'card'])->name('staff-id-card.card')->middleware('role');
 Route::get('/student-id-card/options', [StudentIdCardController::class, 'options'])->name('student-id-card.options')->middleware('role');
 Route::get('/student-id-card/preview/{id}', [StudentIdCardController::class, 'preview'])->name('student-id-card.preview')->middleware('role');
 Route::post('/student-id-card/media', [StudentIdCardController::class, 'updateMedia'])->name('student-id-card.media')->middleware('role');
@@ -604,6 +610,8 @@ Route::post('/student-id-card/issues/resolve', [StudentIdCardController::class, 
 Route::get('/student-id-card/issues', [StudentIdCardController::class, 'issues'])->name('student-id-card.issues')->middleware('role');
 Route::post('/student-id-card/generate', [StudentIdCardController::class, 'generate'])->name('student-id-card.generate')->middleware('role');
 Route::post('/student-id-card/generate-bulk', [StudentIdCardController::class, 'generateBulk'])->name('student-id-card.generate-bulk')->middleware('role');
+Route::post('/student-id-card/collect', [StudentIdCardController::class, 'collect'])->name('student-id-card.collect')->middleware('role');
+Route::post('/student-id-card/collect-bulk', [StudentIdCardController::class, 'collectBulk'])->name('student-id-card.collect-bulk')->middleware('role');
 Route::post('/student-id-card/reset', [StudentIdCardController::class, 'reset'])->name('student-id-card.reset')->middleware('role');
 Route::get('exam-card', function () {
     if (!session()->has('log')) {

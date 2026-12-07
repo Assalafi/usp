@@ -716,7 +716,7 @@ class StaffController extends Controller
      * Generate the same portrait CR80 two-sided identity card used for
      * undergraduate students, with staff-specific employment fields.
      */
-    public function downloadIdCard($id)
+    public function downloadIdCard($id, bool $fromCardCentre = false)
     {
         if (!session()->has('log')) {
             return redirect('/');
@@ -724,7 +724,7 @@ class StaffController extends Controller
 
         // The staff-facing profile must never be able to generate a card,
         // including through the legacy /staff id card/{id} URL.
-        if (session('accType') !== 'Admin') {
+        if (session('accType') !== 'Admin' && !($fromCardCentre && session('accType') === 'Staff' && (string) session('username') !== (string) DB::table('staff')->where('id', $id)->value('username') && \App\Support\PortalPermission::allows('/student id card', 'idcard'))) {
             abort(403, 'Staff ID cards are available to administrators only.');
         }
 

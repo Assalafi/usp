@@ -70,29 +70,52 @@ class StudentIdCardController extends Controller
             // Keep the summary independent of the active table tab. The tab
             // controls which rows are listed; the cards must always describe
             // every eligible record for the selected academic filters.
-            $baseRecords = $this->eligibleRecordsQuery($request, false);
-            $records = clone $baseRecords;
             $status = (string) $request->input('status', 'awaiting');
+            $baseRecords = $status === 'collected' ? null : $this->eligibleRecordsQuery($request, false);
+            // Collection history is an audit trail. Read it directly from the
+            // generation ledger so it remains fast and visible even if a
+            // student's payment eligibility changes after the card was issued.
+            $records = $status === 'collected' ? $this->collectedRecordsQuery($request) : clone $baseRecords;
             if ($status === 'awaiting') {
                 $records->whereNull('g.generated_at');
             } elseif ($status === 'generated') {
-                $records->whereNotNull('g.generated_at');
+                $records->whereNotNull('g.generated_at')->whereNull('g.collected_at');
+            } elseif ($status === 'collected') {
+                $records->whereNotNull('g.collected_at');
             } elseif ($status === 'issues') {
                 $records->whereNotNull('oi.issue_id');
             }
             $queueVersion = (int) Cache::get('student-id-card:queue-version', 1);
             $filterKey = collect($request->query())->except(['page', 'per_page', 'status'])->merge(['queue_version' => $queueVersion])->sortKeys()->toJson();
-            $summaryRow = Cache::remember('student-id-card:summary:' . md5($filterKey), now()->addSeconds(60), function () use ($baseRecords) {
-                return (clone $baseRecords)
-                    ->select([])
-                    ->selectRaw("COUNT(*) as total, SUM(CASE WHEN eligible.source = 'id_card' THEN 1 ELSE 0 END) as paid_count, SUM(CASE WHEN eligible.source = 'school_fee' THEN 1 ELSE 0 END) as covered_count, SUM(CASE WHEN g.generated_at IS NOT NULL THEN 1 ELSE 0 END) as generated_count")
-                    ->first();
-            });
-            $issueCount = (clone $baseRecords)->whereNotNull('oi.issue_id')->count();
-            $total = (int) ($summaryRow->total ?? 0);
-            $generated = (int) ($summaryRow->generated_count ?? 0);
-            $paid = (int) ($summaryRow->paid_count ?? 0);
-            $covered = (int) ($summaryRow->covered_count ?? 0);
+            if ($status === 'collected') {
+                // This tab is a handout log. Its request should not depend on
+                // recalculating payment eligibility or the full queue summary.
+                $collected = Cache::remember('student-id-card:collected-count:' . md5($filterKey), now()->addSeconds(60), function () use ($records) {
+                    return (clone $records)->count();
+                });
+                $total = $generated = $paid = $covered = $issueCount = 0;
+                $filteredTotal = $collected;
+            } else {
+                $summaryRow = Cache::remember('student-id-card:summary:' . md5($filterKey), now()->addSeconds(60), function () use ($baseRecords) {
+                    return (clone $baseRecords)
+                        ->select([])
+                        ->selectRaw("COUNT(*) as total, SUM(CASE WHEN eligible.source = 'id_card' THEN 1 ELSE 0 END) as paid_count, SUM(CASE WHEN eligible.source = 'school_fee' THEN 1 ELSE 0 END) as covered_count, SUM(CASE WHEN g.generated_at IS NOT NULL THEN 1 ELSE 0 END) as generated_count")
+                        ->first();
+                });
+                $issueCount = Cache::remember('student-id-card:issues:' . md5($filterKey), now()->addSeconds(60), function () use ($baseRecords) {
+                    return (clone $baseRecords)->whereNotNull('oi.issue_id')->count();
+                });
+                $total = (int) ($summaryRow->total ?? 0);
+                $generated = (int) ($summaryRow->generated_count ?? 0);
+                $collected = Cache::remember('student-id-card:collected-count:' . md5($filterKey), now()->addSeconds(60), function () use ($request) {
+                    return $this->collectedRecordsQuery($request)->count();
+                });
+                $paid = (int) ($summaryRow->paid_count ?? 0);
+                $covered = (int) ($summaryRow->covered_count ?? 0);
+                $filteredTotal = $status === 'generated' ? max(0, $generated - $collected)
+                    : ($status === 'awaiting' ? max(0, $total - $generated)
+                    : ($status === 'issues' ? $issueCount : $total));
+            }
 
             $perPage = max(10, min(100, (int) $request->input('per_page', 25)));
             $page = max(1, (int) $request->input('page', 1));
@@ -122,6 +145,9 @@ class StudentIdCardController extends Controller
                     'payment_id' => $row->payment_id ? (int) $row->payment_id : null,
                     'generated_at' => $row->generation_generated_at ? (string) $row->generation_generated_at : null,
                     'generated' => (bool) $row->generation_generated_at,
+                    'collected_at' => $row->generation_collected_at ? (string) $row->generation_collected_at : null,
+                    'collected' => (bool) $row->generation_collected_at,
+                    'collected_by' => $row->generation_collected_by ? (string) $row->generation_collected_by : null,
                     'has_issue' => (bool) $row->issue_id,
                     'issue_description' => $row->issue_description ? (string) $row->issue_description : null,
                     'media_ready' => $this->studentMediaReady($row),
@@ -133,10 +159,12 @@ class StudentIdCardController extends Controller
 
             return response()->json([
                 'rows' => $payload,
-                'summary' => [
+                'summary' => $status === 'collected' ? ['collected' => $collected] : [
                     'total' => $total,
                     'generated' => $generated,
                     'awaiting' => max(0, $total - $generated),
+                    'collected' => $collected,
+                    'ready_for_collection' => max(0, $generated - $collected),
                     'paid' => $paid,
                     'school_fee_covered' => $covered,
                     'issues' => $issueCount,
@@ -144,8 +172,8 @@ class StudentIdCardController extends Controller
                 'pagination' => [
                     'page' => $page,
                     'per_page' => $perPage,
-                    'total' => $total,
-                    'last_page' => max(1, (int) ceil($total / $perPage)),
+                    'total' => $filteredTotal,
+                    'last_page' => max(1, (int) ceil($filteredTotal / $perPage)),
                 ],
             ]);
         } catch (\Throwable $e) {
@@ -470,6 +498,9 @@ class StudentIdCardController extends Controller
                     'invoice_id' => $payment?->id,
                     'generated_by' => session('id'),
                     'generated_at' => now(),
+                    // A newly printed/reprinted card must be collected again.
+                    'collected_by' => null,
+                    'collected_at' => null,
                     'updated_at' => now(),
                 ];
                 if ($existing) {
@@ -539,6 +570,82 @@ class StudentIdCardController extends Controller
             'failed' => $failed,
             'results' => $results,
         ]);
+    }
+
+    /** Mark one generated student card as collected by the student. */
+    public function collect(Request $request)
+    {
+        if (!session()->has('log')) {
+            return response()->json(['message' => 'Please sign in again.'], 401);
+        }
+        abort_unless($this->allowsAction('collect'), 403, 'You do not have permission to record card collection.');
+
+        $validator = Validator::make($request->all(), [
+            'student_id' => ['required', 'integer'],
+            'session' => ['required', 'string', 'max:30'],
+        ]);
+        if ($validator->fails()) {
+            return response()->json(['message' => $validator->errors()->first()], 422);
+        }
+
+        $updated = DB::transaction(function () use ($request): int {
+            $query = DB::table('student_id_card_generations')
+                ->where('student_id', (int) $request->student_id)
+                ->where('session', (string) $request->session)
+                ->whereNotNull('generated_at')
+                ->whereNull('collected_at');
+            $row = $query->lockForUpdate()->first(['id']);
+            if (!$row) {
+                return 0;
+            }
+            return DB::table('student_id_card_generations')->where('id', $row->id)->update([
+                'collected_at' => now(),
+                'collected_by' => (string) (session('username') ?: session('id')),
+                'updated_at' => now(),
+            ]);
+        });
+
+        if (!$updated) {
+            return response()->json(['message' => 'This card is either not generated yet or has already been marked as collected.'], 422);
+        }
+        $this->bumpQueueVersion();
+        return response()->json(['message' => 'The student card was marked as collected.']);
+    }
+
+    /** Mark several generated student cards as collected in one request. */
+    public function collectBulk(Request $request)
+    {
+        if (!session()->has('log')) {
+            return response()->json(['message' => 'Please sign in again.'], 401);
+        }
+        abort_unless($this->allowsAction('collect'), 403, 'You do not have permission to record card collection.');
+
+        $items = collect($request->input('items', []))
+            ->filter(fn ($item) => is_array($item) && !empty($item['student_id']) && !empty($item['session']))
+            ->take(200)->values();
+        if ($items->isEmpty()) {
+            return response()->json(['message' => 'Select at least one generated card.'], 422);
+        }
+
+        $done = 0;
+        foreach ($items as $item) {
+            $done += (int) DB::transaction(function () use ($item): int {
+                $row = DB::table('student_id_card_generations')
+                    ->where('student_id', (int) $item['student_id'])
+                    ->where('session', (string) $item['session'])
+                    ->whereNotNull('generated_at')
+                    ->whereNull('collected_at')
+                    ->lockForUpdate()->first(['id']);
+                if (!$row) return 0;
+                return DB::table('student_id_card_generations')->where('id', $row->id)->update([
+                    'collected_at' => now(),
+                    'collected_by' => (string) (session('username') ?: session('id')),
+                    'updated_at' => now(),
+                ]);
+            });
+        }
+        $this->bumpQueueVersion();
+        return response()->json(['message' => $done . ' student card(s) marked as collected.', 'done' => $done]);
     }
 
     public function reset(Request $request)
@@ -616,6 +723,44 @@ class StudentIdCardController extends Controller
             }
         }
         return $missing;
+    }
+
+    private function collectedRecordsQuery(Request $request)
+    {
+        $currentSession = (string) (DB::table('session')->where('status', '1')->value('title') ?: '');
+        $records = DB::table('student_id_card_generations as g')
+            ->join('students as s', 's.id', '=', 'g.student_id')
+            ->leftJoin('faculty as f', 'f.code', '=', 's.faculty')
+            ->leftJoin('department as d', 'd.code', '=', 's.department')
+            ->leftJoin('program as p', 'p.code', '=', 's.program')
+            ->whereNotNull('g.generated_at')
+            ->whereNotNull('g.collected_at')
+            ->selectRaw("s.id as student_id, g.session as session, s.username as username, s.fullname as fullname,
+                s.faculty as faculty, s.department as department, s.program as program, s.level as level,
+                s.contact_phone as contact_phone, s.home_phone as home_phone, s.picture as picture,
+                s.signiture as signiture, s.passport_sign as passport_sign, f.title as faculty_title,
+                d.title as department_title, p.title as program_title,
+                CASE WHEN s.school_fee = 1
+                    AND CONVERT(s.session_of_entry USING utf8mb4) COLLATE utf8mb4_general_ci = CONVERT(g.session USING utf8mb4) COLLATE utf8mb4_general_ci
+                    AND g.session = ? THEN 'school_fee' ELSE 'id_card' END as source,
+                NULL as payment_id, NULL as paid_at, g.generated_at as generation_generated_at,
+                g.collected_at as generation_collected_at, g.collected_by as generation_collected_by,
+                NULL as issue_id, NULL as issue_description", [$currentSession]);
+
+        $session = (string) $request->input('session', '');
+        if ($session !== '' && $session !== 'all') $records->where('g.session', $session);
+        foreach (['faculty', 'department', 'program', 'level'] as $field) {
+            $value = $request->input($field);
+            if ($value !== null && $value !== '' && $value !== 'all') $records->where('s.' . $field, $value);
+        }
+        $search = trim((string) $request->input('search', ''));
+        if ($search !== '') {
+            $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $search) . '%';
+            $records->where(function ($query) use ($like) {
+                $query->where('s.fullname', 'like', $like)->orWhere('s.username', 'like', $like);
+            });
+        }
+        return $records;
     }
 
     private function eligibleRecordsQuery(Request $request, bool $applyStatus = true)
@@ -711,7 +856,7 @@ class StudentIdCardController extends Controller
                 'oi',
                 'oi.student_id', '=', 'eligible.student_id'
             )
-            ->select('eligible.*', 'g.generated_at as generation_generated_at', 'oi.issue_id as issue_id')
+            ->select('eligible.*', 'g.generated_at as generation_generated_at', 'g.collected_at as generation_collected_at', 'g.collected_by as generation_collected_by', 'oi.issue_id as issue_id')
             ->addSelect(DB::raw("(SELECT issue_latest.description FROM student_id_card_issues AS issue_latest WHERE issue_latest.student_id = eligible.student_id AND issue_latest.status = 'open' ORDER BY issue_latest.id DESC LIMIT 1) AS issue_description"));
 
         if ($selectedSession) {

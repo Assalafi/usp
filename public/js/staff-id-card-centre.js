@@ -1,0 +1,387 @@
+/* Staff card centre. Deliberately independent of the student queue controls. */
+(() => {
+    'use strict';
+    const root = document.getElementById('staffCardCentre');
+    if (!root || root.dataset.initialized) return;
+    root.dataset.initialized = 'true';
+    document.body.classList.add('id-card-centre-page');
+    const $ = id => document.getElementById(id);
+    const form = $('sicFilters');
+    const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
+    const number = value => Number(value || 0).toLocaleString();
+    const display = value => escape(value || 'Not recorded');
+    const state = {page:1, status:'all', perPage:25, rows:[], filters:{}, selected:new Set(), loaded:false, optionsLoaded:false, request:0, controller:null, generating:false, cards:[], cardIndex:0, current:null};
+    let returnFocus, previousOverflow;
+    const headings = {all:'All staff', awaiting:'Awaiting generation', generated:'Ready for collection', collected:'Collected cards', issues:'Needs attention'};
+
+    function switchType(type) {
+        const staff = type === 'staff';
+        $('studentIdCardApp').style.display = staff ? 'none' : '';
+        root.hidden = !staff;
+        ['Students', 'Staff'].forEach(name => {
+            const active = name.toLowerCase() === type;
+            const button = $('idcShow' + name);
+            button.classList.toggle('active', active);
+            button.setAttribute('aria-selected', String(active));
+            button.tabIndex = active ? 0 : -1;
+        });
+        const url = new URL(location.href);
+        url.searchParams.set('card_type', type);
+        history.replaceState(null, '', url);
+        document.dispatchEvent(new CustomEvent('id-card-type-changed', {detail:type}));
+        if (staff) {
+            if (!state.loaded) load();
+            if (!state.optionsLoaded) loadOptions();
+        }
+    }
+    $('idcShowStudents').addEventListener('click', () => switchType('students'));
+    $('idcShowStaff').addEventListener('click', () => switchType('staff'));
+    document.querySelector('.icc-switch').addEventListener('keydown', event => {
+        if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+        event.preventDefault();
+        const next = root.hidden ? 'staff' : 'students';
+        switchType(next);
+        $(next === 'staff' ? 'idcShowStaff' : 'idcShowStudents').focus();
+    });
+
+    async function readResponse(response) {
+        if (response.redirected || response.status === 401) throw Error('Your sign-in has expired. Please sign in again to continue.');
+        const json = (response.headers.get('Content-Type') || '').includes('application/json');
+        const data = json ? await response.json() : null;
+        if (!response.ok) {
+            if (response.status === 403) throw Error(data?.message || 'You do not have access to this action. Please contact the administrator.');
+            if (response.status === 419) throw Error('Your page has expired. Refresh this page and try again.');
+            throw Error(data?.message || 'The request could not be completed. Please try again.');
+        }
+        if (!data) throw Error('The staff list could not be opened. Refresh this page and sign in again if asked.');
+        return data;
+    }
+
+    async function loadOptions() {
+        try {
+            const response = await fetch(root.dataset.optionsUrl, {credentials:'same-origin', headers:{Accept:'application/json'}});
+            const data = await readResponse(response);
+            const fill = (id, rows, value, title) => {
+                const select = $(id), selected = select.value;
+                select.replaceChildren(select.options[0]);
+                rows.forEach(row => select.add(new Option(title(row), value(row))));
+                select.value = selected;
+            };
+            fill('sicCategory', data.categories, row => row, row => row);
+            fill('sicDepartment', data.departments, row => row.code, row => row.title);
+            fill('sicUnit', data.units, row => row.id, row => row.name);
+            state.optionsLoaded = true;
+            $('sicOptionsError').hidden = true;
+        } catch (error) {
+            $('sicOptionsError').textContent = 'Filter choices could not be loaded. You can still search by name or staff number. Use Refresh to try again.';
+            $('sicOptionsError').hidden = false;
+        }
+    }
+
+    function busy(value) {
+        $('sicLoading').hidden = !value;
+        $('sicTableRegion').setAttribute('aria-busy', String(value));
+        $('sicApply').disabled = value;
+        $('sicApply').innerHTML = value ? '<span class="sic-spinner small"></span> Finding staff…' : '<i class="fas fa-search"></i> Find staff';
+        $('sicRefresh').disabled = value;
+        $('sicPerPage').disabled = value;
+        $('sicPages').querySelectorAll('button').forEach(button => button.disabled = value || button.dataset.unavailable === 'true');
+    }
+    async function load() {
+        state.controller?.abort();
+        const controller = new AbortController();
+        state.controller = controller;
+        const sequence = ++state.request;
+        const timeout = setTimeout(() => controller.abort(), 30000);
+        busy(true);
+        $('sicListError').hidden = true;
+        try {
+            const query = new URLSearchParams({...state.filters, status:state.status, page:state.page, per_page:state.perPage});
+            const response = await fetch(root.dataset.dataUrl + '?' + query, {signal:controller.signal, credentials:'same-origin', headers:{Accept:'application/json', 'X-Requested-With':'XMLHttpRequest'}});
+            const data = await readResponse(response);
+            if (sequence !== state.request) return;
+            state.rows = data.rows;
+            state.page = data.pagination.page;
+            state.selected.clear();
+            state.loaded = true;
+            root.querySelectorAll('[data-sic-count]').forEach(el => el.textContent = number(data.summary[el.dataset.sicCount]));
+            renderRows();
+            renderPages(data.pagination);
+            $('sicListTitle').textContent = headings[state.status];
+            $('sicListDescription').textContent = state.status === 'issues' ? 'Update the missing details on the staff record before generating a card.' : state.status === 'generated' ? 'Cards printed and waiting to be handed to staff.' : state.status === 'collected' ? 'Cards already handed to staff. Keep this list as your collection record.' : 'Review a staff member’s details before preparing their card.';
+            $('sicFilterNote').textContent = number(data.summary.total) + ' matching staff';
+        } catch (error) {
+            if (sequence !== state.request) return;
+            const message = error.name === 'AbortError' ? 'Loading is taking longer than expected. Please try again.' : error.message;
+            $('sicListError').innerHTML = escape(message) + ' <button type="button" class="sic-button" data-sic-retry>Try again</button>';
+            $('sicListError').hidden = false;
+            $('sicRange').textContent = state.loaded ? 'Showing the previous records. The latest request did not finish.' : 'Staff records have not loaded.';
+        } finally {
+            clearTimeout(timeout);
+            if (sequence === state.request) busy(false);
+        }
+    }
+    const avatar = row => row.picture_url ? `<img src="${escape(row.picture_url)}" alt="" loading="lazy" data-sic-photo><i class="fas fa-user" hidden></i>` : '<i class="fas fa-user"></i>';
+    function renderRows() {
+        $('sicRows').innerHTML = state.rows.length ? state.rows.map(row => `<tr>
+            <td class="sic-select">${root.dataset.canIssue === '1' && row.can_generate ? `<input type="checkbox" data-sic-select="${row.id}" aria-label="Select ${escape(row.name)}">` : ''}</td>
+            <td><div class="sic-person"><div class="sic-avatar">${avatar(row)}</div><div><strong>${display(row.name)}</strong><span>${display(row.username)}</span><small>${display(row.designation)}</small></div></div></td>
+            <td data-label="Department / unit"><div class="sic-cell"><strong>${display(row.department_title)}</strong><small>${display(row.staff_category)}</small></div></td>
+            <td data-label="Card record"><div class="sic-cell"><span class="sic-badge ${row.generated_at ? 'green' : 'amber'}">${row.generated_at ? 'Generated' : 'Awaiting generation'}</span>${row.missing.length ? `<small class="sic-missing">Missing: ${escape(row.missing.join(', '))}</small>` : ''}${row.generated_at ? `<small>${escape(row.generated_at)}</small>` : ''}</div></td>
+            <td class="sic-action"><button type="button" class="sic-button" data-sic-view="${row.id}">View details <i class="fas fa-arrow-right"></i></button></td></tr>`).join('') : '<tr><td colspan="5"><div class="sic-empty"><i class="far fa-id-card"></i><h3>No staff match this view</h3><p>Try another name, category or department, or clear the filters.</p><button type="button" class="sic-button" data-sic-clear>Clear filters</button></div></td></tr>';
+        updateSelection();
+    }
+    document.addEventListener('error', event => {
+        if (!event.target.matches?.('[data-sic-photo]')) return;
+        event.target.hidden = true;
+        if (event.target.nextElementSibling) event.target.nextElementSibling.hidden = false;
+    }, true);
+    function renderPages(p) {
+        const first = p.total ? (p.page - 1) * p.per_page + 1 : 0;
+        $('sicRange').textContent = `Showing ${number(first)}–${number(Math.min(p.total, p.page * p.per_page))} of ${number(p.total)} staff`;
+        const buttons = [{page:p.page-1, label:'Previous', disabled:p.page<=1}];
+        const start = Math.max(1, Math.min(p.page-2, p.last_page-4));
+        for (let i=start; i<=Math.min(p.last_page,start+4); i++) buttons.push({page:i, label:i});
+        buttons.push({page:p.page+1, label:'Next', disabled:p.page>=p.last_page});
+        $('sicPages').innerHTML = buttons.map(b => `<button type="button" class="${b.page === p.page ? 'active' : ''}" data-sic-page="${b.page}" data-unavailable="${!!b.disabled}" ${b.disabled ? 'disabled' : ''} ${b.page===p.page?'aria-current="page"':''}>${b.label}</button>`).join('');
+    }
+    function updateSelection() {
+        if (!$('sicSelection')) return;
+        $('sicSelection').hidden = !state.selected.size;
+        $('sicSelectedCount').textContent = state.selected.size + ' staff selected';
+        const eligible = state.rows.filter(row => row.can_generate);
+        $('sicSelectAll').checked = eligible.length > 0 && state.selected.size === eligible.length;
+        $('sicSelectAll').indeterminate = state.selected.size > 0 && state.selected.size < eligible.length;
+        $('sicSelectAll').disabled = !eligible.length;
+    }
+    function selectTab(status) {
+        state.status = status;
+        state.page = 1;
+        root.querySelectorAll('[data-sic-tab]').forEach(tab => {
+            tab.classList.toggle('active', tab.dataset.sicTab === status);
+            tab.setAttribute('aria-pressed', String(tab.dataset.sicTab === status));
+        });
+        load();
+    }
+    form.addEventListener('submit', event => {event.preventDefault(); state.filters=Object.fromEntries([...new FormData(form)].filter(([,value])=>value)); state.page=1; load();});
+    form.addEventListener('reset', () => {state.filters={}; state.page=1; setTimeout(load,0);});
+    $('sicPerPage').addEventListener('change', event => {state.perPage=Number(event.target.value);state.page=1;load();});
+    $('sicRefresh').addEventListener('click', () => {load();if(!state.optionsLoaded)loadOptions();});
+    $('sicMoreFilters').addEventListener('click', event => {
+        const open = form.classList.toggle('show-all-filters');
+        event.currentTarget.setAttribute('aria-expanded', String(open));
+    });
+    root.addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (!button) return;
+        if (button.dataset.sicTab) selectTab(button.dataset.sicTab);
+        if (button.dataset.sicPage) {state.page=Number(button.dataset.sicPage);load();}
+        if (button.dataset.sicView) showDetails(state.rows.find(row=>String(row.id)===button.dataset.sicView));
+        if (button.hasAttribute('data-sic-retry')) load();
+        if (button.hasAttribute('data-sic-clear')) {form.reset();selectTab('all');}
+    });
+    root.addEventListener('change', event => {
+        if (event.target.dataset.sicSelect) {
+            const id=Number(event.target.dataset.sicSelect);
+            event.target.checked ? state.selected.add(id) : state.selected.delete(id);
+            updateSelection();
+        }
+    });
+    $('sicSelectAll')?.addEventListener('change', event => {
+        state.selected = new Set(event.target.checked ? state.rows.filter(row=>row.can_generate).map(row=>row.id) : []);
+        root.querySelectorAll('[data-sic-select]').forEach(el=>el.checked=state.selected.has(Number(el.dataset.sicSelect)));
+        updateSelection();
+    });
+    $('sicDeselect')?.addEventListener('click', () => {state.selected.clear();renderRows();});
+
+    function openDialog(id) {
+        if (!$('sicDetails').hidden || !$('sicPdf').hidden) {
+            $('sicDetails').hidden=true; $('sicPdf').hidden=true;
+        } else {returnFocus=document.activeElement;previousOverflow=document.body.style.overflow;}
+        document.body.style.overflow='hidden';
+        $(id).hidden=false;
+        $(id).querySelector('button').focus();
+    }
+    function closeDialog() {
+        if (state.generating) return;
+        $('sicDetails').hidden=true; $('sicPdf').hidden=true;
+        document.body.style.overflow=previousOverflow || '';
+        returnFocus?.focus();
+    }
+    function showDetails(row) {
+        if (!row) return;
+        state.current=row;
+        const fields=[['Staff number',row.username],['Designation',row.designation],['Department',row.department_title],['Category',row.staff_category],['State of origin',row.state],['Nationality',row.nationality],['Phone number',row.phone],['Emergency contact',row.kin_name],['Emergency phone',row.kin_phone]];
+        $('sicDetailBody').innerHTML=`<div class="sic-profile"><div class="sic-profile-photo">${avatar(row)}</div><div><h3>${display(row.name)}</h3><p>${display(row.username)}</p><span class="sic-badge ${row.generated_at?'green':'amber'}">${row.generated_at?'Card generated':'Awaiting generation'}</span></div></div>${row.missing.length?`<div class="sic-error">Please update the staff record: ${escape(row.missing.join(', '))}.</div>`:''}<h4>Details for the identity card</h4><dl class="sic-details-grid">${fields.map(([label,value])=>`<div><dt>${label}</dt><dd>${display(value)}</dd></div>`).join('')}</dl>${row.generated_at?`<div class="sic-history-note"><i class="far fa-clock"></i> First generated ${escape(row.generated_at)}${row.generated_by?' by '+escape(row.generated_by):''}</div>`:''}`;
+        $('sicGenerate').hidden=root.dataset.canIssue!=='1';
+        $('sicGenerate').disabled=!row.can_generate;
+        $('sicGenerate').innerHTML='<i class="fas fa-print"></i> '+(row.generated_at?'Generate again':'Generate ID card');
+        $('sicGenerateHelp').textContent=row.can_generate?'Check the photo and details before generating.':row.missing.length?'Complete the missing details on the staff record first.':root.dataset.canIssue==='1'?'Ask another authorised officer to prepare your own card.':'You can review this record. Card generation is not available to your account.';
+        openDialog('sicDetails');
+    }
+    document.querySelectorAll('.sic-dialog-layer [data-sic-close]').forEach(button=>button.addEventListener('click',closeDialog));
+    document.querySelectorAll('.sic-dialog-layer').forEach(layer=>layer.addEventListener('click',event=>{if(event.target===layer)closeDialog();}));
+    document.addEventListener('keydown', event => {
+        const dialog = !$('sicPdf').hidden ? $('sicPdf') : !$('sicDetails').hidden ? $('sicDetails') : null;
+        if (!dialog) return;
+        if (event.key==='Escape') closeDialog();
+        if (event.key==='Tab') {
+            const focusable=[...dialog.querySelectorAll('button:not(:disabled), a[href], iframe')].filter(el=>!el.hidden && !el.closest('[hidden]'));
+            const first=focusable[0], last=focusable[focusable.length-1];
+            if (event.shiftKey && document.activeElement===first) {event.preventDefault();last?.focus();}
+            if (!event.shiftKey && document.activeElement===last) {event.preventDefault();first?.focus();}
+        }
+    });
+    function showCard() {
+        const card=state.cards[state.cardIndex];
+        if (!card) return;
+        $('sicFrame').src=card.url; $('sicFrame').hidden=false;
+        $('sicPdfTitle').textContent=card.name;
+        $('sicPdfCount').textContent=`Card ${state.cardIndex+1} of ${state.cards.length}`;
+        $('sicPdfPrev').disabled=state.cardIndex===0;
+        $('sicPdfNext').disabled=state.cardIndex===state.cards.length-1;
+        ['sicPdfOpen','sicPdfDownload'].forEach(id=>{$(id).href=card.url;$(id).hidden=false;});
+        $('sicPdfDownload').download=card.filename;
+    }
+    async function generate(rows) {
+        if (state.generating || !rows.length) return;
+        state.generating=true;
+        state.cards.forEach(card=>URL.revokeObjectURL(card.url));state.cards=[];state.cardIndex=0;
+        $('sicFrame').hidden=true;$('sicFrame').src='about:blank';
+        ['sicPdfOpen','sicPdfDownload','sicPdfError'].forEach(id=>$(id).hidden=true);
+        $('sicPdfPrev').disabled=true;$('sicPdfNext').disabled=true;
+        $('sicPdfCount').textContent='';$('sicPdfTitle').textContent='Preparing ID cards';$('sicPdfKicker').textContent='PLEASE WAIT';
+        $('sicPdfProgress').hidden=false;
+        openDialog('sicPdf');
+        $('sicPdf').querySelectorAll('[data-sic-close]').forEach(el=>el.disabled=true);
+        const errors=[];
+        for (const [index,row] of rows.entries()) {
+            $('sicPdfMessage').textContent=`Preparing ${index+1} of ${rows.length}: ${row.name}`;
+            const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),90000);
+            try {
+                const response=await fetch(root.dataset.generateUrl+'/'+row.id,{method:'POST',credentials:'same-origin',signal:controller.signal,headers:{Accept:'application/json', 'X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]')?.content || root.dataset.csrf}});
+                if (!response.ok || response.redirected || !(response.headers.get('Content-Type')||'').includes('application/pdf')) {await readResponse(response);throw Error('No card was returned. Please try again.');}
+                const blob=await response.blob();
+                state.cards.push({name:row.name,url:URL.createObjectURL(blob),filename:'staff-id-card-'+String(row.username).replace(/[^a-z0-9_-]/gi,'_')+'.pdf'});
+            } catch(error) {
+                errors.push(row.name+': '+(error.name==='AbortError'?'The card is taking too long. Please try this card again.':error.message));
+                if (rows.length>1 && /sign.in|expired|access/.test(error.message)) {errors.push('The remaining cards were not processed.');break;}
+            } finally {clearTimeout(timer);}
+        }
+        state.generating=false;
+        $('sicPdf').querySelectorAll('[data-sic-close]').forEach(el=>el.disabled=false);
+        $('sicPdfProgress').hidden=true;
+        $('sicPdfKicker').textContent=state.cards.length?'GENERATION COMPLETE':'CARD NOT GENERATED';
+        if (errors.length) {$('sicPdfError').textContent=errors.join('\n');$('sicPdfError').hidden=false;}
+        if (state.cards.length) showCard(); else $('sicPdfTitle').textContent='Please review the details';
+        load();
+    }
+    $('sicGenerate').addEventListener('click',()=>{if(state.current?.can_generate)generate([state.current]);});
+    $('sicBulk')?.addEventListener('click',()=>generate(state.rows.filter(row=>state.selected.has(row.id) && row.can_generate)));
+    $('sicPdfPrev').addEventListener('click',()=>{if(state.cardIndex>0){state.cardIndex--;showCard();}});
+    $('sicPdfNext').addEventListener('click',()=>{if(state.cardIndex<state.cards.length-1){state.cardIndex++;showCard();}});
+    // Keep fixed dialogs outside portal wrappers which establish transform contexts.
+    document.body.append($('sicDetails'),$('sicPdf'));
+    if (new URL(location.href).searchParams.get('card_type')==='staff') switchType('staff');
+})();
+
+/* Collection controls are kept in a small enhancement layer so the core
+ * generation workflow remains easy to audit. */
+(() => {
+    'use strict';
+    const root = document.getElementById('staffCardCentre');
+    if (!root || root.dataset.collectionReady) return;
+    root.dataset.collectionReady = 'true';
+    const $ = id => document.getElementById(id);
+    const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
+    const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || root.dataset.csrf || '';
+    const rows = () => root._staffRows || [];
+    const toast = (message, error = false) => {
+        let el = $('sicCollectionToast');
+        if (!el) { el = document.createElement('div'); el.id = 'sicCollectionToast'; el.className = 'sic-toast'; document.body.appendChild(el); }
+        el.textContent = message; el.className = 'sic-toast show' + (error ? ' error' : '');
+        clearTimeout(el._timer); el._timer = setTimeout(() => el.className = 'sic-toast', 4200);
+    };
+    const updateSelectionButtons = () => {
+        const selected = [...root.querySelectorAll('[data-sic-select]:checked')];
+        const collectable = selected.some(input => rows().find(row => String(row.id) === String(input.dataset.sicSelect))?.can_collect);
+        const button = $('sicBulkCollect');
+        if (button) { button.hidden = root.dataset.canCollect !== '1'; button.disabled = !collectable; }
+    };
+    $('sicBulk')?.toggleAttribute('hidden', root.dataset.canIssue !== '1');
+    const augmentRows = () => {
+        const current = rows();
+        root.querySelectorAll('#sicRows tr').forEach((tr, index) => {
+            const row = current[index]; if (!row) return;
+            const cell = tr.querySelector('td.sic-action');
+            const statusCell = tr.querySelector('td[data-label="Card record"]');
+            if (row.collected) {
+                const badge = statusCell?.querySelector('.sic-badge');
+                if (badge) { badge.classList.add('teal'); if (badge.textContent.trim() !== 'Collected') badge.textContent = 'Collected'; }
+                if (statusCell && !statusCell.querySelector('[data-sic-collected-note]')) {
+                    const note = document.createElement('small'); note.dataset.sicCollectedNote = '1';
+                    note.textContent = row.collected_at ? 'Collected ' + row.collected_at : 'Collected'; statusCell.appendChild(note);
+                }
+            } else if (row.can_collect && root.dataset.canCollect === '1' && cell && !cell.querySelector('[data-sic-collect]')) {
+                const button = document.createElement('button'); button.type = 'button'; button.className = 'sic-button';
+                button.dataset.sicCollect = row.id; button.innerHTML = '<i class="fas fa-hand-holding-heart"></i> Mark collected'; cell.appendChild(button);
+            }
+        });
+        root.querySelectorAll('[data-sic-select]').forEach(input => {
+            const row = current.find(item => String(item.id) === String(input.dataset.sicSelect));
+            input.disabled = !row || (!row.can_generate && !row.can_collect);
+        });
+        updateSelectionButtons();
+    };
+    const originalFetch = window.fetch;
+    window.fetch = async (...args) => {
+        const response = await originalFetch(...args);
+        const requestUrl = String(args[0]?.url || args[0] || '');
+        if (requestUrl.includes('/student-id-card/staff/data')) {
+            response.clone().json().then(payload => { root._staffRows = payload.rows || []; root._staffSummary = payload.summary || {}; const readyTab = root.querySelector('[data-sic-tab="generated"] [data-sic-count]'); if (readyTab) readyTab.textContent = payload.summary?.ready_for_collection ?? payload.summary?.generated ?? 0; augmentRows(); }).catch(() => {});
+        }
+        return response;
+    };
+    const collect = async (id, button) => {
+        const original = button.innerHTML; button.disabled = true; button.innerHTML = '<span class="sic-spinner small"></span> Saving…';
+        try {
+            const response = await originalFetch(root.dataset.collectUrl + '/' + encodeURIComponent(id), {method:'POST', credentials:'same-origin', headers:{Accept:'application/json', 'X-CSRF-TOKEN':csrf()}});
+            const payload = await response.json(); if (!response.ok) throw Error(payload.message || 'The collection could not be recorded.');
+            toast(payload.message || 'The card was marked as collected.');
+            $('sicRefresh')?.click();
+        } catch (error) { toast(error.message, true); button.disabled = false; button.innerHTML = original; }
+    };
+    const collectBulk = async () => {
+        const ids = [...root.querySelectorAll('[data-sic-select]:checked')].map(input => Number(input.dataset.sicSelect)).filter(Boolean).filter(id => rows().find(row => Number(row.id) === id)?.can_collect);
+        if (!ids.length) { toast('Select at least one generated card that is ready for collection.', true); return; }
+        const button = $('sicBulkCollect'); if (!button) return; button.disabled = true; button.innerHTML = '<span class="sic-spinner small"></span> Saving…';
+        try {
+            const response = await originalFetch(root.dataset.collectBulkUrl, {method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json', Accept:'application/json', 'X-CSRF-TOKEN':csrf()}, body:JSON.stringify({items:ids})});
+            const payload = await response.json(); if (!response.ok) throw Error(payload.message || 'The collection could not be recorded.');
+            toast(payload.message || 'Selected cards were marked as collected.'); $('sicRefresh')?.click();
+        } catch (error) { toast(error.message, true); }
+        finally { button.innerHTML = '<i class="fas fa-hand-holding-heart"></i> Mark selected collected'; updateSelectionButtons(); }
+    };
+    root.addEventListener('click', event => {
+        const collectButton = event.target.closest('[data-sic-collect]');
+        if (collectButton) { event.preventDefault(); collect(collectButton.dataset.sicCollect, collectButton); return; }
+        const viewButton = event.target.closest('[data-sic-view]');
+        if (viewButton) {
+            setTimeout(() => {
+                const row = rows().find(item => String(item.id) === String(viewButton.dataset.sicView));
+                const collectButton = $('sicCollect');
+                if (!collectButton) return;
+                collectButton.hidden = root.dataset.canCollect !== '1' || !row?.can_collect;
+                collectButton.disabled = false;
+                collectButton.onclick = () => row && collect(row.id, collectButton);
+            }, 60);
+        }
+        if (event.target.closest('[data-sic-tab="collected"]')) {
+            setTimeout(() => { $('sicListTitle').textContent = 'Collected cards'; $('sicListDescription').textContent = 'Cards already handed to staff. Keep this list as your collection record.'; }, 60);
+        }
+    });
+    root.addEventListener('change', event => { if (event.target.matches('[data-sic-select], #sicSelectAll')) updateSelectionButtons(); });
+    $('sicBulkCollect')?.addEventListener('click', collectBulk);
+    new MutationObserver(augmentRows).observe($('sicRows'), {childList:true, subtree:true});
+    setTimeout(augmentRows, 400);
+})();
