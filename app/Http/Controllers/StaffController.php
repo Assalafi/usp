@@ -768,6 +768,10 @@ class StaffController extends Controller
                 public_path('card/registrar sign.png'),
                 public_path('uploads/registrar sign.png'),
             ]);
+            $holderSignaturePath = $this->firstExistingCardPath([
+                !empty($row->signiture) ? storage_path('app/public/signature/' . $row->signiture) : null,
+                !empty($row->signiture) ? public_path('storage/signature/' . $row->signiture) : null,
+            ]);
 
             $name = trim((string) ($row->name ?: 'Staff Member'));
             $staffId = trim((string) ($row->username ?: $row->staff_id ?: 'Not assigned'));
@@ -804,6 +808,7 @@ class StaffController extends Controller
                 'photo' => $this->cardDataUri($photoPath),
                 'logo' => $this->cardDataUri($logoPath),
                 'registrarSignature' => $this->cardDataUri($registrarPath),
+                'holderSignature' => $this->cardDataUri($holderSignaturePath),
                 'qrCode' => $this->staffQrDataUri($qrData),
                 'issueDate' => $issueDate,
                 'expiryDate' => $expiryDate,

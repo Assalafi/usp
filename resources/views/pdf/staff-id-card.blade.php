@@ -107,7 +107,7 @@
         <div class="emergency"><div class="label">IN CASE OF EMERGENCY, CONTACT</div></div>
         <div class="emergency-name value" style="font-size: {{ $kinText['size'] }}pt;">{!! nl2br(e($kinText['text'])) !!}</div>
         <div class="emergency-phone value" style="font-size: {{ $kinPhoneText['size'] }}pt;">{{ $kinPhoneText['text'] }}</div>
-        <div class="signatures"><div class="signature-column"><div class="signature-image"></div><div class="signature-label">Holder's signature</div></div><div class="signature-column registrar"><div class="signature-image">@if($registrarSignature)<img src="{{ $registrarSignature }}" alt="">@endif</div><div class="signature-label">Registrar</div></div></div>
+        <div class="signatures"><div class="signature-column"><div class="signature-image">@if(!empty($holderSignature))<img src="{{ $holderSignature }}" alt="Holder's signature">@endif</div><div class="signature-label">Holder's signature</div></div><div class="signature-column registrar"><div class="signature-image">@if($registrarSignature)<img src="{{ $registrarSignature }}" alt="">@endif</div><div class="signature-label">Registrar</div></div></div>
         <div class="disclaimer">The University disclaims responsibility for any improper use of this card.</div>
         <div class="edge"></div><div class="edge-accent"></div>
     </div>

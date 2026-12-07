@@ -205,20 +205,68 @@
     function closeDialog() {
         if (state.generating) return;
         $('sicDetails').hidden=true; $('sicPdf').hidden=true;
+        if ($('sicMediaPanel')) $('sicMediaPanel').hidden=true;
         document.body.style.overflow=previousOverflow || '';
         returnFocus?.focus();
     }
-    function showDetails(row) {
-        if (!row) return;
-        state.current=row;
-        const fields=[['Staff number',row.username],['Designation',row.designation],['Department',row.department_title],['Category',row.staff_category],['State of origin',row.state],['Nationality',row.nationality],['Phone number',row.phone],['Emergency contact',row.kin_name],['Emergency phone',row.kin_phone]];
-        $('sicDetailBody').innerHTML=`<div class="sic-profile"><div class="sic-profile-photo">${avatar(row)}</div><div><h3>${display(row.name)}</h3><p>${display(row.username)}</p><span class="sic-badge ${row.generated_at?'green':'amber'}">${row.generated_at?'Card generated':'Awaiting generation'}</span></div></div>${row.missing.length?`<div class="sic-error">Please update the staff record: ${escape(row.missing.join(', '))}.</div>`:''}<h4>Details for the identity card</h4><dl class="sic-details-grid">${fields.map(([label,value])=>`<div><dt>${label}</dt><dd>${display(value)}</dd></div>`).join('')}</dl>${row.generated_at?`<div class="sic-history-note"><i class="far fa-clock"></i> First generated ${escape(row.generated_at)}${row.generated_by?' by '+escape(row.generated_by):''}</div>`:''}`;
-        $('sicGenerate').hidden=root.dataset.canIssue!=='1';
-        $('sicGenerate').disabled=!row.can_generate;
-        $('sicGenerate').innerHTML='<i class="fas fa-print"></i> '+(row.generated_at?'Generate again':'Generate ID card');
-        $('sicGenerateHelp').textContent=row.can_generate?'Check the photo and details before generating.':row.missing.length?'Complete the missing details on the staff record first.':root.dataset.canIssue==='1'?'Ask another authorised officer to prepare your own card.':'You can review this record. Card generation is not available to your account.';
-        openDialog('sicDetails');
+    function mediaStatus(message, type='') {
+        const el=$('sicMediaStatus'); if (!el) return;
+        if (!message) {el.hidden=true;el.textContent='';el.className='sic-media-status';return;}
+        el.hidden=false; el.className='sic-media-status '+type;
+        el.innerHTML=type==='working'?'<span class="sic-spinner small"></span> '+escape(message):escape(message);
     }
+    function setPreview(el,url) { if (el) el.innerHTML=url?`<img src="${escape(url)}" alt="">`:'<i class="fas fa-user"></i>'; }
+    function drawSignatureImage(url) {
+        const canvas=$('sicStaffSignatureCanvas'); if (!canvas) return;
+        const ctx=canvas.getContext('2d'); ctx.clearRect(0,0,canvas.width,canvas.height);
+        $('sicStaffSignaturePlaceholder').hidden=!!url;
+        if (!url) return;
+        const img=new Image(); img.onload=()=>{const scale=Math.min((canvas.width-30)/img.width,(canvas.height-30)/img.height,1);const w=img.width*scale,h=img.height*scale;ctx.drawImage(img,(canvas.width-w)/2,(canvas.height-h)/2,w,h);}; img.src=url;
+    }
+    function resetMediaEditor(row) {
+        $('sicMediaForm')?.reset(); $('sicMediaStaffId').value=row?.id||''; state.mediaSignatureFile=null;
+        setPreview($('sicStaffPhotoPreview'),row?.picture_url); drawSignatureImage(row?.signature_url);
+        if ($('sicStaffPictureNote')) $('sicStaffPictureNote').textContent=row?.picture_url?'Current photo is shown. Choose a new one only if it needs replacing.':'A passport photo is required before the card can be generated.';
+        mediaStatus('');
+    }
+    function renderDetails(row) {
+        state.current=row;
+        const fields=[['Staff number',row.username],['Designation',row.designation],['Department / unit',row.department_title],['Staff category',row.staff_category],['State of origin',row.state],['Nationality',row.nationality],['Phone number',row.phone],['Emergency contact',row.kin_name],['Emergency phone',row.kin_phone]];
+        const signature=row.signature_url?`<img src="${escape(row.signature_url)}" alt="Signature">`:'<i class="fas fa-pen-nib"></i>';
+        $('sicDetailBody').innerHTML=`<div class="sic-profile"><div class="sic-profile-photo">${row.picture_url?`<img src="${escape(row.picture_url)}" alt="">`:'<i class="fas fa-user"></i>'}</div><div><h3>${display(row.name)}</h3><p>${display(row.username)}</p><span class="sic-badge ${row.generated_at?'green':'amber'}">${row.generated_at?'Card generated':'Awaiting generation'}</span></div><div class="sic-profile-signature">${signature}<small>Signature</small></div></div>${(row.missing||[]).length?`<div class="sic-error"><i class="fas fa-info-circle"></i> Before a card can be generated, add: ${escape(row.missing.join(', '))}.</div>`:''}<h4>Details for the identity card</h4><dl class="sic-details-grid">${fields.map(([label,value])=>`<div><dt>${label}</dt><dd>${display(value)}</dd></div>`).join('')}</dl>${row.generated_at?`<div class="sic-history-note"><i class="far fa-clock"></i> First generated ${escape(row.generated_at)}${row.generated_by?' by '+escape(row.generated_by):''}</div>`:''}`;
+        $('sicGenerate').hidden=root.dataset.canIssue!=='1'; $('sicGenerate').disabled=!row.can_generate;
+        $('sicGenerate').innerHTML='<i class="fas fa-print"></i> '+(row.generated_at?'Generate again':'Generate ID card');
+        $('sicGenerateHelp').textContent=row.can_generate?'Check the photo and details before generating.':(row.missing||[]).length?'Complete the missing details using Update photo & signature first.':root.dataset.canIssue==='1'?'Ask another authorised officer to prepare your own card.':'You can review this record. Card generation is not available to your account.';
+        $('sicMediaToggle').hidden=root.dataset.canMedia!=='1'; resetMediaEditor(row);
+    }
+    async function showDetails(row) {
+        if (!row) return;
+        renderDetails(row); openDialog('sicDetails');
+        try {
+            const response=await fetch(root.dataset.previewUrl.replace('__ID__',encodeURIComponent(row.id)),{credentials:'same-origin',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}});
+            const payload=await readResponse(response); const detail=payload.staff||{};
+            const merged={...row,...detail,missing:detail.missing_media||row.missing||[]};
+            merged.can_generate=row.can_generate && merged.missing.length===0;
+            renderDetails(merged);
+        } catch(error) { mediaStatus('The latest staff details could not be loaded. The list values are still shown.','error'); }
+    }
+    function setupMediaEditor() {
+        const canvas=$('sicStaffSignatureCanvas'), ctx=canvas?.getContext('2d'); let drawing=false;
+        const point=e=>{const r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)*canvas.width/r.width,y:(e.clientY-r.top)*canvas.height/r.height};};
+        const finish=()=>{if(!drawing)return;drawing=false;$('sicStaffSignaturePlaceholder').hidden=true;canvas.toBlob(blob=>{if(blob)state.mediaSignatureFile=new File([blob],'staff-signature.png',{type:'image/png'});},'image/png');};
+        canvas?.addEventListener('pointerdown',e=>{drawing=true;canvas.setPointerCapture?.(e.pointerId);const p=point(e);ctx.beginPath();ctx.moveTo(p.x,p.y);});
+        canvas?.addEventListener('pointermove',e=>{if(!drawing)return;const p=point(e);ctx.lineWidth=4;ctx.lineCap='round';ctx.strokeStyle='#173b57';ctx.lineTo(p.x,p.y);ctx.stroke();});
+        canvas?.addEventListener('pointerup',finish); canvas?.addEventListener('pointercancel',finish);
+        $('sicStaffPictureChoose')?.addEventListener('click',()=>$('sicStaffPicture').click());
+        $('sicStaffPictureCamera')?.addEventListener('click',()=>{$('sicStaffPicture').setAttribute('capture','environment');$('sicStaffPicture').click();});
+        $('sicStaffPicture')?.addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;setPreview($('sicStaffPhotoPreview'),URL.createObjectURL(file));mediaStatus('Preparing the photo…','working');const fd=new FormData();fd.append('staff_id',state.current?.id||'');fd.append('picture',file);fd.append('preview','1');try{const response=await fetch(root.dataset.mediaUrl,{method:'POST',credentials:'same-origin',headers:{Accept:'application/json','X-CSRF-TOKEN':root.dataset.csrf},body:fd});const payload=await readResponse(response);if(payload.preview)setPreview($('sicStaffPhotoPreview'),payload.preview);$('sicStaffPictureNote').textContent=payload.message||'Photo prepared and ready to save.';mediaStatus(payload.message||'Photo prepared successfully.','success');}catch(error){mediaStatus(error.message,'error');}});
+        $('sicStaffSignatureUpload')?.addEventListener('click',()=>$('sicStaffSignatureFile').click());
+        $('sicStaffSignatureFile')?.addEventListener('change',e=>{const file=e.target.files?.[0];if(!file)return;state.mediaSignatureFile=file;const reader=new FileReader();reader.onload=()=>drawSignatureImage(reader.result);reader.readAsDataURL(file);mediaStatus('Signature selected. Save the documents to apply it.','success');});
+        $('sicStaffSignatureClear')?.addEventListener('click',()=>{ctx?.clearRect(0,0,canvas.width,canvas.height);state.mediaSignatureFile=null;$('sicStaffSignatureFile').value='';$('sicStaffSignaturePlaceholder').hidden=false;});
+        $('sicMediaToggle')?.addEventListener('click',()=>{$('sicMediaPanel').hidden=!$('sicMediaPanel').hidden;if(!$('sicMediaPanel').hidden)$('sicMediaPanel').scrollIntoView({block:'nearest'});});
+        $('sicMediaForm')?.addEventListener('submit',async e=>{e.preventDefault();if(!state.current||state.mediaSaving)return;state.mediaSaving=true;const button=$('sicMediaSave');button.disabled=true;button.innerHTML='<span class="sic-spinner small"></span> Saving…';mediaStatus('Saving the staff documents…','working');const fd=new FormData(e.currentTarget);if(state.mediaSignatureFile&&!fd.get('signiture')?.name)fd.set('signiture',state.mediaSignatureFile);try{const response=await fetch(root.dataset.mediaUrl,{method:'POST',credentials:'same-origin',headers:{Accept:'application/json','X-CSRF-TOKEN':root.dataset.csrf},body:fd});const payload=await readResponse(response);mediaStatus(payload.message||'Staff card documents updated successfully.','success');$('sicMediaPanel').hidden=true;await load();const fresh=state.rows.find(item=>String(item.id)===String(state.current.id))||state.current;await showDetails(fresh);}catch(error){mediaStatus(error.message,'error');}finally{state.mediaSaving=false;button.disabled=false;button.innerHTML='<i class="fas fa-save"></i> Save card documents';}});
+    }
+    setupMediaEditor();
     document.querySelectorAll('.sic-dialog-layer [data-sic-close]').forEach(button=>button.addEventListener('click',closeDialog));
     document.querySelectorAll('.sic-dialog-layer').forEach(layer=>layer.addEventListener('click',event=>{if(event.target===layer)closeDialog();}));
     document.addEventListener('keydown', event => {

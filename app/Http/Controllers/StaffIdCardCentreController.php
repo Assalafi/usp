@@ -2,11 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\ProfilePhotoProcessor;
 use App\Support\PortalPermission;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class StaffIdCardCentreController extends Controller
@@ -48,6 +52,7 @@ class StaffIdCardCentreController extends Controller
                 if (!empty($filters[$key])) $base->where('s.' . $column, $filters[$key]);
             }
             $incomplete = "(s.picture IS NULL OR TRIM(s.picture) = '' OR LOWER(s.picture) IN ('default.jpg', 'default.png', 'noimage.jpg', '0')
+                OR s.signiture IS NULL OR TRIM(s.signiture) = ''
                 OR s.name IS NULL OR TRIM(s.name) = '' OR s.username IS NULL OR TRIM(s.username) = '')";
             $summary = (clone $base)->selectRaw("COUNT(*) AS total,
                 COALESCE(SUM(CASE WHEN g.id IS NOT NULL THEN 1 ELSE 0 END), 0) AS generated_count,
@@ -74,7 +79,7 @@ class StaffIdCardCentreController extends Controller
             if ($status === 'generated') $base->orderByDesc('g.generated_at');
             $rows = $base->select('s.id', 's.username', 's.name', 's.staff_category', 's.department', 's.unit',
                 's.unit_id', 's.current_rank', 's.designation_id', 's.picture', 's.phone', 's.state',
-                's.nationality', 's.kin_name', 's.kin_phone', 'g.generated_at', 'g.generated_by', 'g.collected_at', 'g.collected_by')
+                's.nationality', 's.kin_name', 's.kin_phone', 's.signiture', 'g.generated_at', 'g.generated_by', 'g.collected_at', 'g.collected_by')
                 ->orderBy('s.name')->orderBy('s.id')->forPage($page, $perPage)->get();
             $departments = DB::table('department')->whereIn('code', $rows->pluck('department')->filter()->unique())->pluck('title', 'code');
             $units = DB::table('units')->whereIn('id', $rows->pluck('unit_id')->filter()->unique())->pluck('name', 'id');
@@ -89,15 +94,17 @@ class StaffIdCardCentreController extends Controller
                 $row->department_title = $academic ? ($department ?: $unit) : ($unit ?: $department);
                 $row->designation = $ranks[$row->designation_id] ?? $row->current_rank;
                 $row->picture_url = $this->photoUrl($row->picture);
+                $row->signature_url = $this->signatureUrl($row->signiture);
                 $row->missing = [];
                 if (!$row->picture_url) $row->missing[] = 'Passport photo';
+                if (!$row->signature_url) $row->missing[] = 'Signature';
                 if (!trim((string) $row->name)) $row->missing[] = 'Full name';
                 if (!trim((string) $row->username)) $row->missing[] = 'Staff number';
                 $row->can_generate = $canIssue && !$row->missing && !(session('accType') === 'Staff' && strcasecmp((string) session('username'), (string) $row->username) === 0);
                 $row->collected = (bool) $row->collected_at;
                 $row->can_collect = PortalPermission::allows('/student id card', 'collect')
                     && (bool) $row->generated_at && !$row->collected;
-                unset($row->picture, $row->unit_id, $row->designation_id);
+                unset($row->picture, $row->signiture, $row->unit_id, $row->designation_id);
                 return $row;
             });
             return response()->json(['summary' => $summary, 'rows' => $rows, 'pagination' => [
@@ -126,6 +133,107 @@ class StaffIdCardCentreController extends Controller
         return asset('storage/picture/' . implode('/', array_map('rawurlencode', explode('/', str_replace('\\', '/', ltrim($picture, '/'))))));
     }
 
+    private function signatureUrl(?string $signature): ?string
+    {
+        $signature = trim((string) $signature);
+        if ($signature === '') return null;
+        $relative = ltrim(str_replace('\\', '/', $signature), '/');
+        if (!Storage::disk('public')->exists('signature/' . $relative)
+            && !is_file(public_path('storage/signature/' . $relative))) return null;
+        return asset('storage/signature/' . implode('/', array_map('rawurlencode', explode('/', $relative))));
+    }
+
+    /** Return the complete record used by the staff details editor. */
+    public function preview($id)
+    {
+        $this->authorizeAction();
+        $staff = DB::table('staff')->where('id', $id)->first();
+        if (!$staff) return response()->json(['message' => 'Staff record was not found.'], 404);
+        $department = $staff->department ? DB::table('department')->where('code', $staff->department)->value('title') : null;
+        $unit = $staff->unit_id ? DB::table('units')->where('id', $staff->unit_id)->value('name') : ($staff->unit ?? null);
+        $designation = $staff->designation_id ? DB::table('designations')->where('id', $staff->designation_id)->value('name') : ($staff->current_rank ?? null);
+        $category = strtolower(trim((string) ($staff->staff_category ?? '')));
+        $academic = ((str_contains($category, 'teaching') || str_contains($category, 'academic')) && !str_contains($category, 'non'))
+            || ($department && !$unit);
+        $media = [
+            'picture_url' => $this->photoUrl($staff->picture),
+            'signature_url' => $this->signatureUrl($staff->signiture),
+        ];
+        $missing = [];
+        if (!$media['picture_url']) $missing[] = 'Passport photo';
+        if (!$media['signature_url']) $missing[] = 'Signature';
+        return response()->json(['staff' => [
+            'id' => (int) $staff->id,
+            'name' => $staff->name ?: 'Staff member',
+            'username' => $staff->username ?: 'Not assigned',
+            'staff_category' => $staff->staff_category ?: 'Not recorded',
+            'designation' => $designation ?: 'Not recorded',
+            'department_title' => (($academic ? ($department ?: $unit) : ($unit ?: $department)) ?: 'Not recorded'),
+            'state' => $staff->state ?: 'Not recorded',
+            'nationality' => $staff->nationality ?: 'Not recorded',
+            'phone' => $staff->phone ?: 'Not recorded',
+            'kin_name' => $staff->kin_name ?: 'Not recorded',
+            'kin_phone' => $staff->kin_phone ?: 'Not recorded',
+            'picture_url' => $media['picture_url'],
+            'signature_url' => $media['signature_url'],
+            'missing_media' => $missing,
+            'media_ready' => !$missing,
+        ]]);
+    }
+
+    /** Process a passport photograph and save a staff signature from the details modal. */
+    public function media(Request $request, ProfilePhotoProcessor $photoProcessor)
+    {
+        $this->authorizeAction('media');
+        if ($request->boolean('preview')) {
+            $validator = Validator::make($request->all(), [
+                'staff_id' => ['required', 'integer'],
+                'picture' => ['required', 'file', 'image', 'mimes:jpeg,jpg,png', 'max:5120'],
+            ]);
+            if ($validator->fails()) return response()->json(['message' => $validator->errors()->first()], 422);
+            $staff = DB::table('staff')->where('id', $request->integer('staff_id'))->first();
+            if (!$staff) return response()->json(['message' => 'Staff record was not found.'], 404);
+            try {
+                $disk = Storage::disk('public');
+                $path = $photoProcessor->process($request->file('picture'), 'picture/previews');
+                $preview = 'data:image/jpeg;base64,' . base64_encode($disk->get($path));
+                $disk->delete($path);
+                return response()->json(['preview' => $preview, 'message' => 'Photo prepared successfully.']);
+            } catch (\Throwable $e) {
+                Log::error('Staff ID-card photo preview failed', ['staff_id' => $request->integer('staff_id'), 'error' => $e->getMessage()]);
+                return response()->json(['message' => 'The photo could not be prepared. Please choose a clear, front-facing photo and try again.'], 422);
+            }
+        }
+        $validator = Validator::make($request->all(), [
+            'staff_id' => ['required', 'integer'],
+            'picture' => ['nullable', 'file', 'image', 'mimes:jpeg,jpg,png', 'max:5120'],
+            'signiture' => ['nullable', 'file', 'image', 'mimes:png,jpeg,jpg', 'max:2048'],
+        ]);
+        if ($validator->fails()) return response()->json(['message' => $validator->errors()->first()], 422);
+        if (!$request->hasFile('picture') && !$request->hasFile('signiture')) return response()->json(['message' => 'Choose a photo, a signature, or both before saving.'], 422);
+        $staff = DB::table('staff')->where('id', $request->integer('staff_id'))->first();
+        if (!$staff) return response()->json(['message' => 'Staff record was not found.'], 404);
+        try {
+            DB::transaction(function () use ($request, $staff, $photoProcessor): void {
+                $updates = ['updated_at' => now()];
+                if ($request->hasFile('picture')) {
+                    $processedPath = $photoProcessor->process($request->file('picture'), 'picture/processed');
+                    $updates['picture'] = preg_replace('/^picture\\//', '', $processedPath);
+                }
+                if ($request->hasFile('signiture')) {
+                    $name = $staff->id . '_' . Str::uuid() . '.' . strtolower($request->file('signiture')->getClientOriginalExtension());
+                    if (!$request->file('signiture')->storeAs('signature', $name, 'public')) throw new \RuntimeException('The staff signature could not be saved.');
+                    $updates['signiture'] = $name;
+                }
+                DB::table('staff')->where('id', $staff->id)->update($updates);
+            });
+            return response()->json(['message' => 'Staff card document(s) updated successfully.']);
+        } catch (\Throwable $e) {
+            Log::error('Staff ID-card media update failed', ['staff_id' => $staff->id, 'error' => $e->getMessage()]);
+            return response()->json(['message' => 'The document update could not be saved. Please try again.'], 422);
+        }
+    }
+
     public function card($id, StaffController $staffController)
     {
         $this->authorizeAction('idcard');
@@ -134,8 +242,8 @@ class StaffIdCardCentreController extends Controller
         abort_unless($staff, 404, 'This staff record could not be found.');
         abort_if(session('accType') === 'Staff' && strcasecmp((string) session('username'), (string) $staff->username) === 0,
             403, 'Please ask another authorised officer to prepare your card.');
-        abort_unless($this->photoUrl($staff->picture) && trim((string) $staff->name) && trim((string) $staff->username),
-            422, 'Add a passport photo, full name and staff number to the staff record before generating this card.');
+        abort_unless($this->photoUrl($staff->picture) && $this->signatureUrl($staff->signiture) && trim((string) $staff->name) && trim((string) $staff->username),
+            422, 'Add a passport photo, signature, full name and staff number to the staff record before generating this card.');
         $photo = str_replace('\\', '/', (string) $staff->picture);
         abort_unless(is_file(storage_path('app/public/picture/' . $photo)) || is_file(public_path('storage/picture/' . $photo)),
             422, 'The saved passport photo is unavailable. Please replace it on the staff record before generating this card.');
