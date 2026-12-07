@@ -255,7 +255,70 @@
     }, true);
 })();
 </script>
+<script>
+// Keep the student details actions in the same predictable footer pattern as
+// the staff details dialog. Actions are derived from the current row so the
+// existing permission and eligibility rules remain authoritative.
+(() => {
+    const app = document.getElementById('studentIdCardApp');
+    if (!app) return;
+    const $ = id => document.getElementById(id);
+    const modal = document.querySelector('#idcOverlay .idc-details-modal');
+    const footer = modal?.querySelector('.idc-modal-footer');
+    if (!modal || !footer || footer.querySelector('.idc-modal-actions')) return;
+    const actions = document.createElement('div');
+    actions.className = 'idc-modal-actions';
+    actions.innerHTML = '<button type="button" class="idc-btn" id="idcModalBack"><i class="fas fa-arrow-left"></i> Back to list</button>'
+        + '<button type="button" class="idc-btn soft" id="idcModalMedia"><i class="fas fa-pen-to-square"></i> Update documents</button>'
+        + '<button type="button" class="idc-btn soft" id="idcModalCollect"><i class="fas fa-hand-holding-heart"></i> Mark collected</button>'
+        + '<button type="button" class="idc-btn primary" id="idcModalGenerate"><i class="fas fa-print"></i> Generate ID card</button>';
+    footer.insertBefore(actions, footer.firstChild);
+    const close = () => { $('idcOverlay')?.classList.remove('open'); };
+    const currentRow = () => {
+        const id = $('idcMediaStudent')?.value;
+        return (app.idCardRows || []).find(row => String(row.student_id) === String(id));
+    };
+    const setActions = () => {
+        const row = currentRow();
+        const media = $('idcModalMedia'), collect = $('idcModalCollect'), generate = $('idcModalGenerate');
+        media.hidden = app.dataset.canMedia !== '1';
+        collect.hidden = app.dataset.canCollect !== '1' || !row?.generated || !!row?.collected;
+        generate.hidden = app.dataset.canIssue !== '1' || !!row?.generated;
+        generate.disabled = !row?.can_generate;
+        generate.title = row?.can_generate ? 'Generate the student ID card' : 'Complete the missing documents first';
+    };
+    const notice = (message, error = false) => {
+        const toast = $('idcToast'); if (!toast) return;
+        toast.textContent = message; toast.className = 'idc-toast show' + (error ? ' error' : '');
+        clearTimeout(toast._studentModalTimer); toast._studentModalTimer = setTimeout(() => { toast.className = 'idc-toast'; }, 4200);
+    };
+    $('idcModalBack').addEventListener('click', close);
+    $('idcModalMedia').addEventListener('click', () => {
+        const panel = $('idcMediaPanel');
+        if (!panel) return;
+        if (panel.hidden) { $('idcMediaToggle')?.click(); }
+        else panel.scrollIntoView({behavior:'smooth', block:'nearest'});
+    });
+    $('idcModalGenerate').addEventListener('click', () => {
+        const row = currentRow(); if (!row?.can_generate) return;
+        close();
+        const button = [...document.querySelectorAll('.idc-generate')].find(item => String(item.dataset.id) === String(row.student_id));
+        if (button) button.click(); else notice('Return to the list and generate this card from its row.', true);
+    });
+    $('idcModalCollect').addEventListener('click', () => {
+        const row = currentRow(); if (!row?.generated || row.collected) return;
+        close();
+        const button = [...document.querySelectorAll('.idc-collect')].find(item => String(item.dataset.student) === String(row.student_id));
+        if (button) button.click(); else notice('Return to the generation history and mark this card as collected.', true);
+    });
+    const observer = new MutationObserver(() => setTimeout(setActions, 160));
+    observer.observe($('idcOverlay'), {attributes:true, attributeFilter:['class']});
+    document.addEventListener('click', event => { if (event.target.closest('.idc-preview')) setTimeout(setActions, 450); });
+    setActions();
+})();
+</script>
 <style>
+    #idcMediaToggle{display:none!important}.idc-details-modal{width:min(860px,100%);display:flex;flex-direction:column;max-height:calc(100vh - 36px);overflow:hidden}.idc-details-modal .idc-modal-side{border:0;min-height:0;max-height:none;overflow-y:auto}.idc-details-modal .idc-modal-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 18px;border-top:1px solid #dce8f1;background:#f7fafc}.idc-modal-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.idc-modal-actions .idc-btn{display:inline-flex;align-items:center;gap:6px}.idc-modal-actions .idc-btn:disabled{cursor:not-allowed}.idc-details-modal .idc-modal-footer>[data-close-idc]{display:none}@media(max-width:680px){.idc-details-modal{max-height:calc(100dvh - 16px)}.idc-details-modal .idc-modal-footer{display:block;padding:10px 12px}.idc-modal-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px}.idc-modal-actions .idc-btn{width:100%;justify-content:center;min-height:40px;font-size:.68rem}.idc-modal-actions #idcModalBack{grid-column:span 2}.idc-details-modal .idc-modal-footer>[data-close-idc]{display:none}}
     .idc-summary{grid-template-columns:repeat(6,minmax(0,1fr))}
     @media(max-width:1100px){.idc-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
     @media(max-width:680px){.idc-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
