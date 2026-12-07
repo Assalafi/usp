@@ -50,10 +50,10 @@ class StaffIdCardCentreController extends Controller
             $incomplete = "(s.picture IS NULL OR TRIM(s.picture) = '' OR LOWER(s.picture) IN ('default.jpg', 'default.png', 'noimage.jpg', '0')
                 OR s.name IS NULL OR TRIM(s.name) = '' OR s.username IS NULL OR TRIM(s.username) = '')";
             $summary = (clone $base)->selectRaw("COUNT(*) AS total,
-                COALESCE(SUM(CASE WHEN g.id IS NOT NULL THEN 1 ELSE 0 END), 0) AS generated,
+                COALESCE(SUM(CASE WHEN g.id IS NOT NULL THEN 1 ELSE 0 END), 0) AS generated_count,
                 COALESCE(SUM(CASE WHEN g.collected_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS collected,
                 COALESCE(SUM(CASE WHEN {$incomplete} THEN 1 ELSE 0 END), 0) AS issues")->first();
-            $summary = ['total' => (int) $summary->total, 'generated' => (int) $summary->generated,
+            $summary = ['total' => (int) $summary->total, 'generated' => (int) $summary->generated_count,
                 'collected' => (int) $summary->collected,
                 'ready_for_collection' => max(0, (int) $summary->generated - (int) $summary->collected),
                 'awaiting' => max(0, (int) $summary->total - (int) $summary->generated), 'issues' => (int) $summary->issues];
