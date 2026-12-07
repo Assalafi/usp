@@ -281,6 +281,10 @@
     const setActions = () => {
         const row = currentRow();
         const media = $('idcModalMedia'), collect = $('idcModalCollect'), generate = $('idcModalGenerate');
+        const help = document.getElementById('idcGenerateHelp');
+        if (help) help.textContent = row?.generated
+            ? (row.collected ? 'This card has been generated and collected.' : 'This card has been generated and is ready for collection.')
+            : (row?.can_generate ? 'All required documents are present. You can generate this card.' : 'Complete the missing photo or signature before generating this card.');
         media.hidden = app.dataset.canMedia !== '1';
         collect.hidden = app.dataset.canCollect !== '1' || !row?.generated || !!row?.collected;
         generate.hidden = app.dataset.canIssue !== '1' || !!row?.generated;
@@ -719,4 +723,179 @@
         }
     }));
 })();
+</script>
+
+{{-- Keep the student details dialog structurally identical to the staff card dialog. --}}
+<style>
+    /* The staff dialog is the single source of truth for spacing, hierarchy and
+       responsive behaviour. These final rules remove the old two-column shell
+       which made the student dialog look different. */
+    #idcOverlay .idc-details-modal {
+        width: min(980px, calc(100vw - 28px));
+        max-width: 980px;
+        max-height: calc(100vh - 28px);
+        display: block;
+        overflow: visible;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        box-shadow: none;
+    }
+    #idcOverlay .idc-details-modal > .sic-dialog {
+        display: flex !important;
+        flex-direction: column;
+        width: 100%;
+        max-width: none;
+        max-height: calc(100vh - 28px);
+        min-height: 0;
+        background: #fff;
+        border-radius: 16px;
+        overflow: hidden !important;
+        box-shadow: 0 26px 90px #10283c55;
+    }
+    #idcOverlay .idc-details-modal > .sic-dialog > .idc-modal-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 20px 24px;
+        border-bottom: 1px solid #e1eaf2;
+        flex: 0 0 auto;
+        background: #fff;
+    }
+    #idcOverlay .idc-details-modal > .sic-dialog > .idc-modal-head h3 {
+        color: #173b57;
+        font-size: 19px;
+        line-height: 1.35;
+        margin: 6px 0 0;
+        font-weight: 700;
+    }
+    #idcOverlay .idc-details-modal > .sic-dialog > .idc-modal-head .idc-modal-kicker {
+        color: #607e93;
+        font-size: 10px;
+        font-weight: 650;
+        letter-spacing: .12em;
+        text-transform: uppercase;
+    }
+    #idcOverlay .idc-details-modal > .sic-dialog > .idc-modal-head .idc-close {
+        width: 36px;
+        height: 36px;
+        border: 1px solid #dce7ef;
+        border-radius: 8px;
+        background: #f6f9fc !important;
+        color: #486b85 !important;
+        font-size: 26px;
+        line-height: 1;
+    }
+    #idcOverlay .idc-details-modal > .sic-dialog > .sic-dialog-body {
+        padding: 24px !important;
+        flex: 1 1 auto;
+        min-height: 0;
+        max-height: none;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+    }
+    #idcOverlay .idc-details-modal > .sic-dialog > .idc-modal-footer {
+        display: block !important;
+        flex: 0 0 auto;
+        padding: 16px 24px !important;
+        border-top: 1px solid #e1eaf2;
+        background: #fafcfe !important;
+    }
+    #idcOverlay .idc-details-modal > .sic-dialog > .idc-modal-footer > .idc-modal-actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        width: 100%;
+    }
+    #idcOverlay .idc-details-modal .idc-modal-actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+    #idcOverlay .idc-details-modal #idcGenerateHelp {
+        flex: 1 1 230px;
+        margin: 0;
+        color: #64748b;
+        font-size: .82rem;
+        line-height: 1.45;
+    }
+    #idcOverlay .idc-details-modal [data-close-idc] { display: none !important; }
+    @media (max-width: 680px) {
+        #idcOverlay .idc-details-modal {
+            width: calc(100vw - 16px);
+            max-height: calc(100vh - 16px);
+        }
+        #idcOverlay .idc-details-modal > .sic-dialog {
+            max-height: calc(100vh - 16px);
+        }
+        #idcOverlay .idc-details-modal #idcGenerateHelp {
+            flex-basis: 100%;
+            order: 2;
+        }
+        #idcOverlay .idc-details-modal .idc-modal-actions {
+            width: 100%;
+            justify-content: stretch;
+            order: 1;
+        }
+        #idcOverlay .idc-details-modal .idc-modal-actions .sic-button,
+        #idcOverlay .idc-details-modal .idc-modal-actions .idc-btn {
+            flex: 1 1 calc(50% - 8px);
+            min-height: 42px;
+        }
+    }
+</style>
+<script>
+    /* The student and staff details dialogs intentionally share one DOM shape.
+       Wrapping the existing student content at runtime keeps the existing
+       preview/media code intact while making the staff shell and keyboard/mobile
+       behaviour identical. */
+    (function () {
+        function alignStudentDetailsDialog() {
+            const overlay = document.getElementById('idcOverlay');
+            const outer = overlay && overlay.querySelector('.idc-details-modal');
+            const shell = outer && outer.querySelector('.idc-modal-side');
+            if (!overlay || !outer || !shell) return;
+
+            overlay.classList.add('sic-dialog-layer');
+            shell.classList.add('sic-dialog');
+
+            const header = shell.querySelector('.idc-modal-head');
+            const footer = shell.querySelector('.idc-modal-footer');
+            if (!header || !footer) return;
+
+            let body = shell.querySelector(':scope > .sic-dialog-body');
+            if (!body) {
+                body = document.createElement('div');
+                body.className = 'sic-dialog-body';
+                let node = header.nextSibling;
+                while (node && node !== footer) {
+                    const next = node.nextSibling;
+                    body.appendChild(node);
+                    node = next;
+                }
+                shell.insertBefore(body, footer);
+            }
+
+            footer.classList.add('sic-dialog-footer');
+            if (!document.getElementById('idcGenerateHelp')) {
+                const help = document.createElement('p');
+                help.id = 'idcGenerateHelp';
+                help.textContent = 'Review the student record before continuing.';
+                footer.insertBefore(help, footer.firstChild);
+            }
+            const actions = footer.querySelector('.idc-modal-actions');
+            if (actions) actions.classList.add('sic-dialog-actions');
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', alignStudentDetailsDialog, { once: true });
+        } else {
+            alignStudentDetailsDialog();
+        }
+        window.addEventListener('load', alignStudentDetailsDialog, { once: true });
+    })();
 </script>
