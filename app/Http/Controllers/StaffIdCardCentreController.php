@@ -53,10 +53,13 @@ class StaffIdCardCentreController extends Controller
                 COALESCE(SUM(CASE WHEN g.id IS NOT NULL THEN 1 ELSE 0 END), 0) AS generated_count,
                 COALESCE(SUM(CASE WHEN g.collected_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS collected,
                 COALESCE(SUM(CASE WHEN {$incomplete} THEN 1 ELSE 0 END), 0) AS issues")->first();
-            $summary = ['total' => (int) $summary->total, 'generated' => (int) $summary->generated_count,
-                'collected' => (int) $summary->collected,
-                'ready_for_collection' => max(0, (int) $summary->generated - (int) $summary->collected),
-                'awaiting' => max(0, (int) $summary->total - (int) $summary->generated), 'issues' => (int) $summary->issues];
+            $summaryTotal = (int) $summary->total;
+            $summaryGenerated = (int) $summary->generated_count;
+            $summaryCollected = (int) $summary->collected;
+            $summary = ['total' => $summaryTotal, 'generated' => $summaryGenerated,
+                'collected' => $summaryCollected,
+                'ready_for_collection' => max(0, $summaryGenerated - $summaryCollected),
+                'awaiting' => max(0, $summaryTotal - $summaryGenerated), 'issues' => (int) $summary->issues];
             $status = $filters['status'] ?? 'all';
             if ($status === 'generated') $base->whereNotNull('g.id');
             if ($status === 'generated') $base->whereNull('g.collected_at');
