@@ -59,9 +59,10 @@
 </style>
 
 @php
-    $canIssueIdCards = \App\Support\PortalPermission::allows('/student id card', 'idcard');
-    $canCollectIdCards = \App\Support\PortalPermission::allows('/student id card', 'collect');
-    $canResetIdCards = \App\Support\PortalPermission::allows('/student id card', 'update');
+    $isIdCardAdmin = strtoupper((string) session('accType')) === 'ADMIN';
+    $canIssueIdCards = $isIdCardAdmin || \App\Support\PortalPermission::allows('/student id card', 'idcard');
+    $canCollectIdCards = $isIdCardAdmin || \App\Support\PortalPermission::allows('/student id card', 'collect');
+    $canResetIdCards = $isIdCardAdmin || \App\Support\PortalPermission::allows('/student id card', 'update');
 @endphp
 <link rel="stylesheet" href="{{ asset('css/id-card-centre.css') }}?v={{ filemtime(public_path('css/id-card-centre.css')) }}">
 <header class="icc-heading">
@@ -72,7 +73,7 @@
     <button class="active" type="button" role="tab" aria-selected="true" aria-controls="studentIdCardApp" id="idcShowStudents"><i class="fas fa-user-graduate"></i> Students</button>
     <button type="button" role="tab" aria-selected="false" aria-controls="staffCardCentre" id="idcShowStaff"><i class="fas fa-user-tie"></i> Staff</button>
 </nav>
-<div class="idc-page" id="studentIdCardApp" data-csrf-token="{{ csrf_token() }}" data-can-issue="{{ $canIssueIdCards ? '1' : '0' }}" data-can-collect="{{ $canCollectIdCards ? '1' : '0' }}" data-can-reset="{{ $canResetIdCards ? '1' : '0' }}" data-can-media="{{ \App\Support\PortalPermission::allows('/student id card', 'media') ? '1' : '0' }}" data-can-mark-issue="{{ \App\Support\PortalPermission::allows('/student id card', 'issue') ? '1' : '0' }}" data-can-resolve-issue="{{ \App\Support\PortalPermission::allows('/student id card', 'resolve_issue') ? '1' : '0' }}" data-data-url="{{ route('student-id-card.data') }}" data-options-url="{{ route('student-id-card.options') }}" data-preview-url="{{ url('/student-id-card/preview') }}" data-media-url="{{ route('student-id-card.media') }}" data-media-preview-url="{{ route('student-id-card.media') }}" data-issue-url="{{ route('student-id-card.issue') }}" data-issues-url="{{ route('student-id-card.issues') }}" data-resolve-issue-url="{{ route('student-id-card.issue.resolve') }}" data-generate-url="{{ route('student-id-card.generate') }}" data-bulk-url="{{ route('student-id-card.generate-bulk') }}" data-collect-url="{{ route('student-id-card.collect') }}" data-collect-bulk-url="{{ route('student-id-card.collect-bulk') }}" data-reset-url="{{ route('student-id-card.reset') }}">
+<div class="idc-page" id="studentIdCardApp" data-csrf-token="{{ csrf_token() }}" data-can-issue="{{ $canIssueIdCards ? '1' : '0' }}" data-can-collect="{{ $canCollectIdCards ? '1' : '0' }}" data-can-reset="{{ $canResetIdCards ? '1' : '0' }}" data-can-media="{{ ($isIdCardAdmin || \App\Support\PortalPermission::allows('/student id card', 'media')) ? '1' : '0' }}" data-can-mark-issue="{{ ($isIdCardAdmin || \App\Support\PortalPermission::allows('/student id card', 'issue')) ? '1' : '0' }}" data-can-resolve-issue="{{ ($isIdCardAdmin || \App\Support\PortalPermission::allows('/student id card', 'resolve_issue')) ? '1' : '0' }}" data-data-url="{{ route('student-id-card.data') }}" data-options-url="{{ route('student-id-card.options') }}" data-preview-url="{{ url('/student-id-card/preview') }}" data-media-url="{{ route('student-id-card.media') }}" data-media-preview-url="{{ route('student-id-card.media') }}" data-issue-url="{{ route('student-id-card.issue') }}" data-issues-url="{{ route('student-id-card.issues') }}" data-resolve-issue-url="{{ route('student-id-card.issue.resolve') }}" data-generate-url="{{ route('student-id-card.generate') }}" data-bulk-url="{{ route('student-id-card.generate-bulk') }}" data-collect-url="{{ route('student-id-card.collect') }}" data-collect-bulk-url="{{ route('student-id-card.collect-bulk') }}" data-reset-url="{{ route('student-id-card.reset') }}">
     <div class="idc-shell">
         <section class="idc-hero">
             <div class="idc-hero-main">
@@ -281,15 +282,21 @@
     const setActions = () => {
         const row = currentRow();
         const media = $('idcModalMedia'), collect = $('idcModalCollect'), generate = $('idcModalGenerate');
+        /* Older queue responses did not include can_generate. Derive the same
+           eligibility from the authoritative media/issue flags so the modal
+           does not remain disabled while the row is actually ready. */
+        const canGenerate = !!row && (typeof row.can_generate === 'boolean'
+            ? row.can_generate
+            : row.media_ready === true && !row.has_issue && app.dataset.canIssue === '1');
         const help = document.getElementById('idcGenerateHelp');
         if (help) help.textContent = row?.generated
             ? (row.collected ? 'This card has been generated and collected.' : 'This card has been generated and is ready for collection.')
-            : (row?.can_generate ? 'All required documents are present. You can generate this card.' : 'Complete the missing photo or signature before generating this card.');
+            : (canGenerate ? 'All required documents are present. You can generate this card.' : 'Complete the missing photo or signature before generating this card.');
         media.hidden = app.dataset.canMedia !== '1';
         collect.hidden = app.dataset.canCollect !== '1' || !row?.generated || !!row?.collected;
         generate.hidden = app.dataset.canIssue !== '1' || !!row?.generated;
-        generate.disabled = !row?.can_generate;
-        generate.title = row?.can_generate ? 'Generate the student ID card' : 'Complete the missing documents first';
+        generate.disabled = !canGenerate;
+        generate.title = canGenerate ? 'Generate the student ID card' : 'Complete the missing documents first';
     };
     const notice = (message, error = false) => {
         const toast = $('idcToast'); if (!toast) return;
@@ -305,7 +312,11 @@
         window.setTimeout(() => $('idcMediaSave')?.focus({preventScroll:true}), 250);
     });
     $('idcModalGenerate').addEventListener('click', () => {
-        const row = currentRow(); if (!row?.can_generate) return;
+        const row = currentRow();
+        const canGenerate = !!row && (typeof row.can_generate === 'boolean'
+            ? row.can_generate
+            : row.media_ready === true && !row.has_issue && app.dataset.canIssue === '1');
+        if (!canGenerate) return;
         close();
         const button = [...document.querySelectorAll('.idc-generate')].find(item => String(item.dataset.id) === String(row.student_id));
         if (button) button.click(); else notice('Return to the list and generate this card from its row.', true);
