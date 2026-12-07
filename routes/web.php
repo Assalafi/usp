@@ -615,6 +615,10 @@ Route::post('/student-id-card/generate-bulk', [StudentIdCardController::class, '
 Route::post('/student-id-card/collect', [StudentIdCardController::class, 'collect'])->name('student-id-card.collect')->middleware('role');
 Route::post('/student-id-card/collect-bulk', [StudentIdCardController::class, 'collectBulk'])->name('student-id-card.collect-bulk')->middleware('role');
 Route::post('/student-id-card/reset', [StudentIdCardController::class, 'reset'])->name('student-id-card.reset')->middleware('role');
+Route::get('/student-id-card/inventory', [\App\Http\Controllers\IdCardInventoryController::class, 'data'])->name('student-id-card.inventory')->middleware('role');
+Route::post('/student-id-card/inventory/items', [\App\Http\Controllers\IdCardInventoryController::class, 'storeItem'])->name('student-id-card.inventory.items')->middleware('role');
+Route::post('/student-id-card/inventory/damage', [\App\Http\Controllers\IdCardInventoryController::class, 'storeDamage'])->name('student-id-card.inventory.damage')->middleware('role');
+Route::post('/student-id-card/inventory/{type}/{id}/cancel', [\App\Http\Controllers\IdCardInventoryController::class, 'cancel'])->whereNumber('id')->name('student-id-card.inventory.cancel')->middleware('role');
 Route::get('exam-card', function () {
     if (!session()->has('log')) {
         return redirect('/');

@@ -16,11 +16,16 @@
 
     function switchType(type) {
         const staff = type === 'staff';
-        $('studentIdCardApp').style.display = staff ? 'none' : '';
+        const inventory = type === 'inventory';
+        const student = $('studentIdCardApp');
+        const inventoryPanel = $('idCardInventory');
+        if (student) student.style.display = (staff || inventory) ? 'none' : '';
         root.hidden = !staff;
-        ['Students', 'Staff'].forEach(name => {
+        if (inventoryPanel) inventoryPanel.hidden = !inventory;
+        ['Students', 'Staff', 'Inventory'].forEach(name => {
             const active = name.toLowerCase() === type;
             const button = $('idcShow' + name);
+            if (!button) return;
             button.classList.toggle('active', active);
             button.setAttribute('aria-selected', String(active));
             button.tabIndex = active ? 0 : -1;
@@ -36,12 +41,17 @@
     }
     $('idcShowStudents').addEventListener('click', () => switchType('students'));
     $('idcShowStaff').addEventListener('click', () => switchType('staff'));
+    $('idcShowInventory')?.addEventListener('click', () => switchType('inventory'));
     document.querySelector('.icc-switch').addEventListener('keydown', event => {
         if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
         event.preventDefault();
-        const next = root.hidden ? 'staff' : 'students';
+        const current = new URL(location.href).searchParams.get('card_type') || 'students';
+        const available = ['students', 'staff'];
+        if ($('idcShowInventory')) available.push('inventory');
+        const index = available.indexOf(current);
+        const next = available[(index + (event.key === 'ArrowRight' ? 1 : available.length - 1)) % available.length];
         switchType(next);
-        $(next === 'staff' ? 'idcShowStaff' : 'idcShowStudents').focus();
+        $('idcShow' + next.charAt(0).toUpperCase() + next.slice(1))?.focus();
     });
 
     async function readResponse(response) {
@@ -473,7 +483,8 @@
     $('sicPdfNext').addEventListener('click',()=>{if(state.cardIndex<state.cards.length-1){state.cardIndex++;showCard();}});
     // Keep fixed dialogs outside portal wrappers which establish transform contexts.
     document.body.append($('sicDetails'),$('sicPdf'));
-    if (new URL(location.href).searchParams.get('card_type')==='staff') switchType('staff');
+    const initialType = new URL(location.href).searchParams.get('card_type');
+    if (initialType === 'staff' || initialType === 'inventory') switchType(initialType);
 })();
 
 /* Collection controls are kept in a small enhancement layer so the core
