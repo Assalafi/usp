@@ -191,7 +191,8 @@ class StaffIdCardCentreController extends Controller
                 'picture' => ['required', 'file', 'image', 'mimes:jpeg,jpg,png', 'max:5120'],
             ]);
             if ($validator->fails()) return response()->json(['message' => $validator->errors()->first()], 422);
-            $staff = DB::table('staff')->where('id', $request->integer('staff_id'))->first();
+            $staffId = (int) $request->input('staff_id');
+            $staff = DB::table('staff')->where('id', $staffId)->first();
             if (!$staff) return response()->json(['message' => 'Staff record was not found.'], 404);
             try {
                 $disk = Storage::disk('public');
@@ -200,7 +201,7 @@ class StaffIdCardCentreController extends Controller
                 $disk->delete($path);
                 return response()->json(['preview' => $preview, 'message' => 'Photo prepared successfully.']);
             } catch (\Throwable $e) {
-                Log::error('Staff ID-card photo preview failed', ['staff_id' => $request->integer('staff_id'), 'error' => $e->getMessage()]);
+                Log::error('Staff ID-card photo preview failed', ['staff_id' => $staffId, 'error' => $e->getMessage()]);
                 return response()->json(['message' => 'The photo could not be prepared. Please choose a clear, front-facing photo and try again.'], 422);
             }
         }
@@ -211,7 +212,7 @@ class StaffIdCardCentreController extends Controller
         ]);
         if ($validator->fails()) return response()->json(['message' => $validator->errors()->first()], 422);
         if (!$request->hasFile('picture') && !$request->hasFile('signiture')) return response()->json(['message' => 'Choose a photo, a signature, or both before saving.'], 422);
-        $staff = DB::table('staff')->where('id', $request->integer('staff_id'))->first();
+        $staff = DB::table('staff')->where('id', (int) $request->input('staff_id'))->first();
         if (!$staff) return response()->json(['message' => 'Staff record was not found.'], 404);
         try {
             DB::transaction(function () use ($request, $staff, $photoProcessor): void {
