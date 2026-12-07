@@ -840,6 +840,17 @@
         gap: 7px;
         min-height: 40px;
         width: auto;
+        background: #0879b4 !important;
+        border: 1px solid #0879b4 !important;
+        color: #fff !important;
+        text-shadow: none !important;
+    }
+    #idcOverlay #idcMediaSave i { color: inherit !important; }
+    #idcOverlay #idcMediaSave:hover,
+    #idcOverlay #idcMediaSave:focus-visible {
+        background: #06699e !important;
+        border-color: #06699e !important;
+        color: #fff !important;
     }
     @media (max-width: 680px) {
         #idcOverlay .idc-details-modal {
