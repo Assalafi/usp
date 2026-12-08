@@ -1534,7 +1534,12 @@ Route::post('/upload-payment', [InvoicesController::class, 'uploadPayment'])->mi
 Route::get('/export-users', [RegistrationController::class, 'exportUsers'])->middleware('role');
 Route::get('/export-courses', [RegistrationController::class, 'exportCourses'])->middleware('role');
 Route::get('/payment', [RegistrationController::class, 'payment']);
-Route::get('/make-payment', [RegistrationController::class, 'makePayment']);
+// Legacy endpoint previously assigned a student ID before any payment was made.
+// Keep the URL harmless for old bookmarks, but send users through the verified
+// school-fee payment flow instead of creating an ID directly.
+Route::get('/make-payment', function () {
+    return redirect('/school-fees');
+});
 Route::get('/invoices/optional-service', [InvoicesController::class, 'initializeOptionalService'])->name('student.optional-service');
 Route::get('/school-fees', [RegistrationController::class, 'schoolFees']);
 Route::get('/applicant-fees', [RegistrationController::class, 'applicantFees']);

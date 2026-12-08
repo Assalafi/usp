@@ -2566,6 +2566,11 @@ class RegistrationController extends Controller
 
     public function makePaymentt(Request $request)
     {
+        // This legacy action used to assign an ID before a school-fee payment
+        // was verified.  ID assignment is now performed only by the verified
+        // invoice settlement flow in InvoicesController.
+        return redirect('/school-fees')->with('error', 'Please complete and verify your school-fee payment before an ID number can be issued.');
+
         if (!session()->has('log')) {
             return redirect('/');
         }
@@ -2618,6 +2623,10 @@ class RegistrationController extends Controller
 
     public function makePayment(Request $request)
     {
+        // Keep old links safe: never create or change an ID from this action.
+        // The only trusted ID-assignment path is verified invoice settlement.
+        return redirect('/school-fees')->with('error', 'Please complete and verify your school-fee payment before an ID number can be issued.');
+
         if (!session()->has('log')) {
             return redirect('/');
         }
