@@ -37,6 +37,7 @@ class EnsureStudentProfileSubmitted
         }
 
         $student = Student::where('user_id', session('id'))->first([
+            'id_no',
             'profile_status',
             'profile_submitted_at',
             'profile_submission_session',
@@ -96,6 +97,33 @@ class EnsureStudentProfileSubmitted
                 return redirect('/student-fee-clearance')->with('error', $message);
             }
 
+            // New students must complete and verify the current-session
+            // school-fee payment before using any other student route.  The
+            // login redirect alone is not sufficient because a student can
+            // type a direct URL such as /dash or /results.
+            $isNewStudent = $entrySession !== '' && $entrySession === $activeSession;
+            if ($isNewStudent) {
+                $hasPaidSchoolFee = DB::table('invoices')
+                    ->where('username', session('id'))
+                    ->where('serviceTypeId', '365039916')
+                    ->where('session', $activeSession)
+                    ->where('status', 'Paid')
+                    ->exists();
+
+                if (!$hasPaidSchoolFee && !$this->isAllowedWhilePaymentRestricted($request)) {
+                    $message = 'Please complete and verify your school-fee payment for '
+                        . $activeSession . ' before using the student portal.';
+                    if ($request->expectsJson() || $request->ajax()) {
+                        return response()->json([
+                            'message' => $message,
+                            'redirect' => url('/school-fees'),
+                        ], 423);
+                    }
+
+                    return redirect('/school-fees')->with('error', $message);
+                }
+            }
+
             return $next($request);
         }
 
@@ -147,6 +175,9 @@ class EnsureStudentProfileSubmitted
         $path = trim($request->path(), '/');
 
         return $path === 'student-fee-clearance'
+            || $path === 'school-fees'
+            || $path === 'payment'
+            || $path === 'make-payment'
             || $path === 'verify'
             || $request->is('invoices/*')
             || $request->is('verify/*')
