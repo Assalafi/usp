@@ -490,11 +490,19 @@ class StudentIdCardController extends Controller
                     ->orderByDesc('updated_at')->orderByDesc('id')->first();
                 $source = $payment ? 'id_card' : null;
                 $currentSession = DB::table('session')->where('status', '1')->value('title');
+                $schoolFeePayment = $currentSession
+                    ? DB::table('invoices')
+                        ->whereRaw("CONVERT(username USING utf8mb4) COLLATE utf8mb4_general_ci = CONVERT(? USING utf8mb4) COLLATE utf8mb4_general_ci", [$student->user_id])
+                        ->where('serviceTypeId', '365039916')
+                        ->where('session', $currentSession)
+                        ->where('status', 'Paid')
+                        ->exists()
+                    : false;
                 if (!$payment
                     && $currentSession
                     && $session === (string) $currentSession
                     && (string) $student->session_of_entry === (string) $currentSession
-                    && (int) $student->school_fee === 1) {
+                    && $schoolFeePayment) {
                     $source = 'school_fee';
                 }
                 if (!$source) {
@@ -820,8 +828,15 @@ class StudentIdCardController extends Controller
                 ->where('s.status', 1)
                 ->whereNotNull('s.id_no')
                 ->whereRaw("TRIM(COALESCE(s.id_no, '')) NOT IN ('', '0')")
-                ->where('s.school_fee', 1)
                 ->where('s.session_of_entry', $entrySession)
+                ->whereExists(function ($subquery) use ($entrySession) {
+                    $subquery->select(DB::raw(1))
+                        ->from('invoices as sf')
+                        ->whereRaw("CONVERT(sf.username USING utf8mb4) COLLATE utf8mb4_general_ci = CONVERT(s.user_id USING utf8mb4) COLLATE utf8mb4_general_ci")
+                        ->where('sf.serviceTypeId', '365039916')
+                        ->where('sf.session', $entrySession)
+                        ->where('sf.status', 'Paid');
+                })
                 ->selectRaw("s.id as student_id, s.username as username, s.fullname as fullname, s.faculty as faculty, s.department as department, s.program as program, s.level as level, s.contact_phone as contact_phone, s.home_phone as home_phone, s.picture as picture, s.signiture as signiture, s.passport_sign as passport_sign, f.title as faculty_title, d.title as department_title, p.title as program_title, s.session_of_entry as session, 'school_fee' as source, NULL as payment_id, NULL as paid_at");
             if ($paidUsernames) {
                 $query->whereNotIn('s.user_id', $paidUsernames);
