@@ -38,7 +38,7 @@ final class ReturningStudentFeeBalance
 
         $student = DB::table('students')
             ->where('user_id', $userId)
-            ->select('username', 'program', 'session_of_entry')
+            ->select('username', 'program', 'session_of_entry', 'level_of_entry')
             ->first();
 
         if (!$student) {
@@ -80,8 +80,11 @@ final class ReturningStudentFeeBalance
             $sessions[] = $session;
             $program = trim((string) ($row->program ?? '')) ?: trim((string) $student->program);
             $type = $session === trim((string) $student->session_of_entry) ? 'NEW' : 'RETURNING';
+            $level = $type === 'NEW'
+                ? (trim((string) ($student->level_of_entry ?? '')) ?: trim((string) ($row->level ?? '')))
+                : trim((string) ($row->level ?? ''));
             $amount = DB::table('school_fees')
-                ->where(['program' => $program, 'level' => $row->level, 'type' => $type])
+                ->where(['program' => $program, 'level' => $level, 'type' => $type])
                 ->value('amount');
             $assessed += max(0.0, (float) ($amount ?? 0));
         }

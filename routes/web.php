@@ -976,7 +976,7 @@ Route::get('/student-fee-clearance', function () {
     }
 
     $student = Student::where('user_id', session('id'))
-        ->select('fullname', 'username', 'program', 'session_of_entry')
+        ->select('fullname', 'username', 'program', 'session_of_entry', 'level_of_entry')
         ->first();
     if (!$student) {
         return redirect('/logout');
@@ -1033,8 +1033,11 @@ Route::get('/student-fee-clearance', function () {
                 foreach ($rows as $row) {
                     $program = trim((string) ($row->program ?? '')) ?: trim((string) $student->program);
                     $type = $session === trim((string) $student->session_of_entry) ? 'NEW' : 'RETURNING';
+                    $level = $type === 'NEW'
+                        ? (trim((string) ($student->level_of_entry ?? '')) ?: trim((string) ($row->level ?? '')))
+                        : trim((string) ($row->level ?? ''));
                     $assessed += max(0.0, (float) (DB::table('school_fees')
-                        ->where(['program' => $program, 'level' => $row->level, 'type' => $type])
+                        ->where(['program' => $program, 'level' => $level, 'type' => $type])
                         ->value('amount') ?? 0));
                 }
                 $directPaid = (float) ($paidBySession[$session] ?? 0);
