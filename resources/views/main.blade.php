@@ -309,6 +309,13 @@
                                     $page != 'update password' &&
                                     $page != 'reset password' &&
                                     $page != 'staff profile' &&
+                                    // Staff payment centre is a self-service
+                                    // page, not an administrative roll page.
+                                    // Keep it available to every authenticated
+                                    // staff member so the shared layout does
+                                    // not render ACCESS DENIED before the
+                                    // payment controller can load it.
+                                    $page != 'payment' &&
                                     $page != 'committee meeting members' &&
                                     $page != 'committee meetings' &&
                                     $page != 'course system results' &&
