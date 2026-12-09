@@ -23,6 +23,269 @@ class HostelApiController extends Controller
     private const PG_NEW_STUDENT_BED_TYPE = 6;
 
     /**
+     * The PG administration portal uses the shared UG inventory, but is
+     * deliberately restricted to the PG reserved category (bed_type = 5).
+     * Keeping this guard in the API means a caller cannot broaden the scope
+     * by changing a filter in the browser.
+     */
+    private function requirePgAdminRequest(Request $request): void
+    {
+        abort_unless(strtolower(trim((string) $request->input('school', ''))) === 'pg', 403,
+            'This hostel workspace is reserved for postgraduate allocations.');
+    }
+
+    private function pgStudentIsNew(string $entrySession): bool
+    {
+        $current = trim((string) \App\Http\Controllers\SystemSettingsController::getPostUtmeSession());
+        return $current !== '' && trim($entrySession) !== '' && trim($entrySession) === $current;
+    }
+
+    /** PG reserved inventory for the postgraduate administration portal. */
+    public function pgAdminSpaces(Request $request)
+    {
+        $this->requirePgAdminRequest($request);
+
+        $validated = Validator::make($request->all(), [
+            'hall' => 'nullable|string|max:120',
+            'block' => 'nullable|string|max:120',
+            'room' => 'nullable|integer|min:1',
+            'status' => 'nullable|in:all,available,occupied',
+            'search' => 'nullable|string|max:100',
+            'page' => 'nullable|integer|min:1',
+            'per_page' => 'nullable|integer|min:10|max:100',
+        ]);
+        if ($validated->fails()) {
+            return response()->json(['success' => false, 'message' => $validated->errors()->first()], 422);
+        }
+
+        $input = $validated->validated();
+        $perPage = (int) ($input['per_page'] ?? 50);
+        $query = DB::table('hostel as h')
+            ->leftJoin('students as s', 's.username', '=', 'h.occupant')
+            ->where('h.bed_type', self::PG_RESERVED_BED_TYPE)
+            ->select([
+                'h.id', 'h.hall', 'h.block', 'h.room', 'h.bed', 'h.gender',
+                'h.category', 'h.amount', 'h.hostel_amount', 'h.status',
+                'h.hostel_payment', 'h.payment_method', 'h.occupant',
+                's.fullname as ug_name', 's.faculty as ug_faculty',
+                's.department as ug_department', 's.program as ug_program',
+                's.level as ug_level', 's.session_of_entry as ug_entry_session',
+            ])
+            ->when(!empty($input['hall']), fn ($q) => $q->where('h.hall', $input['hall']))
+            ->when(!empty($input['block']), fn ($q) => $q->where('h.block', $input['block']))
+            ->when(isset($input['room']), fn ($q) => $q->where('h.room', (int) $input['room']))
+            ->when(($input['status'] ?? 'all') === 'available', fn ($q) => $q->where('h.status', 0))
+            ->when(($input['status'] ?? 'all') === 'occupied', fn ($q) => $q->where('h.status', 1))
+            ->when(!empty($input['search']), function ($q) use ($input) {
+                $like = '%' . addcslashes($input['search'], '%_') . '%';
+                $q->where(function ($inner) use ($like) {
+                    $inner->where('h.hall', 'like', $like)
+                        ->orWhere('h.block', 'like', $like)
+                        ->orWhere('h.occupant', 'like', $like)
+                        ->orWhere('s.fullname', 'like', $like);
+                });
+            });
+
+        $total = (clone $query)->count('h.id');
+        $available = (clone $query)->reorder()->where('h.status', 0)->count('h.id');
+        $occupied = (clone $query)->reorder()->where('h.status', 1)->count('h.id');
+        $page = max(1, (int) ($input['page'] ?? 1));
+        $currentSession = trim((string) \App\Http\Controllers\SystemSettingsController::getPostUtmeSession());
+        $rows = $query->orderBy('h.hall')->orderBy('h.block')->orderBy('h.room')->orderBy('h.bed')
+            ->forPage($page, $perPage)->get()
+            ->map(function ($row) use ($currentSession) {
+                $occupant = trim((string) ($row->occupant ?? ''));
+                $isPg = str_starts_with(strtoupper($occupant), 'PGA/');
+                return [
+                    'id' => (int) $row->id,
+                    'hall' => (string) $row->hall,
+                    'block' => (string) $row->block,
+                    'room' => (int) $row->room,
+                    'bed' => (int) $row->bed,
+                    'gender' => (string) $row->gender,
+                    'category' => (string) ($row->category ?? ''),
+                    'amount' => (float) ($row->amount ?? $row->hostel_amount ?? 0),
+                    'status' => (int) $row->status === 1 ? 'occupied' : 'available',
+                    'occupant' => $occupant !== '' ? $occupant : null,
+                    'recipient_source' => $occupant === '' ? null : ($isPg ? 'pg' : 'ug'),
+                    'recipient_name' => $occupant === '' ? null : ($isPg ? null : ($row->ug_name ?: 'UG student')),
+                    'new_student' => !$isPg && $occupant !== '' && $currentSession !== '' && trim((string) ($row->ug_entry_session ?? '')) === $currentSession,
+                    'payment_status' => $occupant === '' ? null : ((int) $row->hostel_payment === 1 ? 'confirmed' : 'pending'),
+                    'payment_method' => $row->payment_method,
+                ];
+            });
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'rows' => $rows,
+                'meta' => ['page' => $page, 'per_page' => $perPage, 'total' => (int) $total, 'last_page' => max(1, (int) ceil($total / $perPage))],
+                'summary' => ['total' => (int) $total, 'available' => (int) $available, 'occupied' => (int) $occupied],
+                'filters' => [
+                    'halls' => DB::table('hostel')->where('bed_type', self::PG_RESERVED_BED_TYPE)->whereNotNull('hall')->distinct()->orderBy('hall')->pluck('hall')->values(),
+                    'blocks' => DB::table('hostel')->where('bed_type', self::PG_RESERVED_BED_TYPE)->whereNotNull('block')->distinct()->orderBy('block')->pluck('block')->values(),
+                ],
+            ],
+        ]);
+    }
+
+    /** Look up UG students for the PG allocation form. PG records are resolved by the PG portal. */
+    public function pgAdminUgLookup(Request $request)
+    {
+        $this->requirePgAdminRequest($request);
+        $search = trim((string) $request->input('search', ''));
+        if (mb_strlen($search) < 2) {
+            return response()->json(['success' => true, 'data' => []]);
+        }
+
+        $like = '%' . addcslashes($search, '%_') . '%';
+        $currentSession = trim((string) \App\Http\Controllers\SystemSettingsController::getPostUtmeSession());
+        $rows = DB::table('students as s')
+            ->where('s.status', 1)
+            ->where(function ($q) use ($like) {
+                $q->where('s.username', 'like', $like)->orWhere('s.fullname', 'like', $like);
+            })
+            ->select('s.username', 's.fullname', 's.gender', 's.faculty', 's.department', 's.program', 's.level', 's.session_of_entry')
+            ->orderBy('s.username')->limit(20)->get()
+            ->map(fn ($row) => [
+                'registration_number' => (string) $row->username,
+                'name' => trim((string) $row->fullname) ?: 'UG student',
+                'gender' => strtoupper((string) $row->gender),
+                'faculty' => (string) ($row->faculty ?? ''),
+                'department' => (string) ($row->department ?? ''),
+                'programme' => (string) ($row->program ?? ''),
+                'level' => (string) ($row->level ?? ''),
+                'entry_session' => (string) ($row->session_of_entry ?? ''),
+                'new_student' => $currentSession !== '' && trim((string) $row->session_of_entry) === $currentSession,
+            ]);
+
+        $pins = DB::table('hostel_pin')->whereIn('username', $rows->pluck('registration_number')->all())
+            ->pluck('username')->map(fn ($value) => strtoupper(trim((string) $value)))->flip();
+        $rows = $rows->map(function (array $row) use ($pins) {
+            $row['pin_validated'] = $pins->has(strtoupper(trim($row['registration_number'])));
+            return $row;
+        });
+
+        return response()->json(['success' => true, 'data' => $rows]);
+    }
+
+    /** Return only whether a PG or UG student has already validated a hostel PIN. */
+    public function pgAdminPinStatus(Request $request)
+    {
+        $this->requirePgAdminRequest($request);
+        $validator = Validator::make($request->all(), ['registration_number' => 'required|string|max:50']);
+        if ($validator->fails()) {
+            return response()->json(['success' => false, 'message' => $validator->errors()->first()], 422);
+        }
+
+        $registration = trim((string) $request->input('registration_number'));
+        return response()->json([
+            'success' => true,
+            'data' => ['validated' => DB::table('hostel_pin')->where('username', $registration)->exists()],
+        ]);
+    }
+
+    /** Allocate one PG-reserved bed to a verified PG or UG student. */
+    public function pgAdminAllocate(Request $request)
+    {
+        $this->requirePgAdminRequest($request);
+        $validator = Validator::make($request->all(), [
+            'bed_id' => 'required|integer|min:1',
+            'registration_number' => 'required|string|max:50',
+            'recipient_source' => 'required|in:pg,ug',
+            'recipient_name' => 'required|string|max:255',
+            'recipient_gender' => 'required|string|max:20',
+        ]);
+        if ($validator->fails()) {
+            return response()->json(['success' => false, 'message' => $validator->errors()->first()], 422);
+        }
+
+        $data = $validator->validated();
+        $registration = trim($data['registration_number']);
+        $gender = strtoupper(trim($data['recipient_gender']));
+        if ($data['recipient_source'] === 'pg' && !preg_match('/^PGA\//i', $registration)) {
+            return response()->json(['success' => false, 'message' => 'Enter a valid postgraduate student ID.'], 422);
+        }
+        if ($data['recipient_source'] === 'ug' && preg_match('/^PGA\//i', $registration)) {
+            return response()->json(['success' => false, 'message' => 'Select Postgraduate for this student ID.'], 422);
+        }
+
+        try {
+            return DB::transaction(function () use ($data, $registration, $gender) {
+                $bed = DB::table('hostel')->where('id', (int) $data['bed_id'])->lockForUpdate()->first();
+                if (!$bed || (int) $bed->bed_type !== self::PG_RESERVED_BED_TYPE) {
+                    return response()->json(['success' => false, 'message' => 'This space is not in the PG reserved inventory. Refresh and try again.'], 422);
+                }
+                if ((int) $bed->status === 1 || trim((string) ($bed->occupant ?? '')) !== '') {
+                    return response()->json(['success' => false, 'message' => 'This bed has just been allocated. Please select another available space.'], 409);
+                }
+                if (strtoupper(trim((string) $bed->gender)) !== $gender) {
+                    return response()->json(['success' => false, 'message' => 'The student’s gender does not match this bed space.'], 422);
+                }
+
+                if (!DB::table('hostel_pin')->where('username', $registration)->lockForUpdate()->exists()) {
+                    return response()->json(['success' => false, 'message' => 'This student must validate a hostel PIN before a bed can be allocated.'], 422);
+                }
+
+                $existing = DB::table('hostel')->where('occupant', $registration)->where('status', 1)->lockForUpdate()->first();
+                if ($existing) {
+                    return response()->json(['success' => false, 'message' => 'This student already has an active bed assignment.'], 409);
+                }
+
+                DB::table('hostel')->where('id', $bed->id)->update([
+                    'occupant' => $registration,
+                    'status' => 1,
+                    'hostel_payment' => 0,
+                    'payment_method' => null,
+                    'updated_at' => now(),
+                ]);
+
+                return response()->json(['success' => true, 'message' => 'The PG reserved space was allocated successfully.', 'data' => [
+                    'id' => (int) $bed->id, 'hall' => $bed->hall, 'block' => $bed->block, 'room' => (int) $bed->room, 'bed' => (int) $bed->bed,
+                    'occupant' => $registration, 'recipient_name' => $data['recipient_name'], 'status' => 'occupied',
+                ]]);
+            });
+        } catch (\Throwable $e) {
+            report($e);
+            return response()->json(['success' => false, 'message' => 'The allocation could not be completed right now. Please try again.'], 500);
+        }
+    }
+
+    /** Release one PG-reserved allocation without changing its PG category. */
+    public function pgAdminRelease(Request $request)
+    {
+        $this->requirePgAdminRequest($request);
+        $validator = Validator::make($request->all(), ['bed_id' => 'required|integer|min:1']);
+        if ($validator->fails()) {
+            return response()->json(['success' => false, 'message' => $validator->errors()->first()], 422);
+        }
+
+        try {
+            return DB::transaction(function () use ($request) {
+                $bed = DB::table('hostel')->where('id', (int) $request->input('bed_id'))->lockForUpdate()->first();
+                if (!$bed || (int) $bed->bed_type !== self::PG_RESERVED_BED_TYPE) {
+                    return response()->json(['success' => false, 'message' => 'This space is not in the PG reserved inventory.'], 422);
+                }
+                if ((int) $bed->status !== 1 || trim((string) ($bed->occupant ?? '')) === '') {
+                    return response()->json(['success' => false, 'message' => 'This space is already available. Refresh the list.'], 409);
+                }
+                if ((int) ($bed->hostel_payment ?? 0) === 1) {
+                    return response()->json(['success' => false, 'message' => 'A paid allocation cannot be released here. Confirm the refund or correction with Hostel Management first.'], 409);
+                }
+
+                DB::table('hostel')->where('id', $bed->id)->update([
+                    'occupant' => '', 'status' => 0, 'hostel_payment' => 0,
+                    'payment_method' => null, 'updated_at' => now(),
+                ]);
+                return response()->json(['success' => true, 'message' => 'The allocation was released and the PG reserved space is available again.']);
+            });
+        } catch (\Throwable $e) {
+            report($e);
+            return response()->json(['success' => false, 'message' => 'The allocation could not be released right now. Please try again.'], 500);
+        }
+    }
+
+    /**
      * The UG hostel database is shared by SBRS and PG.  The caller declares
      * its school in every request; the signed API middleware protects this
      * value from being changed in transit.
