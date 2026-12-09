@@ -209,10 +209,10 @@ class IdCardSummaryController extends Controller
                 $inner->where('s.name', 'like', $like)->orWhere('s.username', 'like', $like);
             });
         }
-        $row = $query->selectRaw('COUNT(DISTINCT s.id) as total, COUNT(DISTINCT CASE WHEN g.id IS NOT NULL THEN s.id END) as generated, COUNT(DISTINCT CASE WHEN g.collected_at IS NOT NULL THEN s.id END) as collected')->first();
+        $row = $query->selectRaw('COUNT(DISTINCT s.id) as total, COUNT(DISTINCT CASE WHEN g.id IS NOT NULL THEN s.id END) as generated_count, COUNT(DISTINCT CASE WHEN g.collected_at IS NOT NULL THEN s.id END) as collected_count')->first();
         $total = (int) ($row->total ?? 0);
-        $generated = (int) ($row->generated ?? 0);
-        $collected = (int) ($row->collected ?? 0);
+        $generated = (int) ($row->generated_count ?? 0);
+        $collected = (int) ($row->collected_count ?? 0);
         return [
             'total' => $total,
             'generated' => $generated,
