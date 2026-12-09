@@ -66,6 +66,10 @@
     $paidInvoices = $invoices->filter(fn ($invoice) => ($invoice->status ?? '') === 'Paid');
     $staffPendingCount = $isStaff ? $pendingOptionalServices->count() : 0;
     $staffPaidCount = $isStaff ? $paidInvoices->count() : 0;
+    // Staff may complete only one optional-service payment at a time. Keep
+    // the first pending reference visible in the payment workspace so a page
+    // refresh never brings back the create button while payment is waiting.
+    $staffPendingInvoice = $isStaff ? $pendingOptionalServices->first() : null;
 
     $paymentData = [];
     $totalDue = 0;
@@ -213,10 +217,30 @@
                 <section class="staff-payment-panel mb-4" aria-labelledby="staffPaymentTitle">
                     <div class="staff-payment-panel-head">
                         <div class="staff-payment-icon"><i class="fas fa-wallet"></i></div>
-                        <div><span class="payment-eyebrow">STAFF PAYMENTS</span><h2 id="staffPaymentTitle">Make a payment</h2><p>Choose a service, enter your contact details and create one payment reference. You can complete and verify it from the payment history below.</p></div><button type="button" class="staff-panel-toggle" id="staffPaymentToggle" aria-expanded="false" aria-controls="staffPaymentPanelBody"><span>Open payment form</span><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
+                        <div><span class="payment-eyebrow">STAFF PAYMENTS</span><h2 id="staffPaymentTitle">Make a payment</h2><p>Choose a service, enter your contact details and create one payment reference. You can complete and verify it from the payment history below.</p></div><button type="button" class="staff-panel-toggle" id="staffPaymentToggle" aria-expanded="{{ $staffPendingInvoice ? 'true' : 'false' }}" aria-controls="staffPaymentPanelBody"><span>{{ $staffPendingInvoice ? 'View pending payment' : 'Open payment form' }}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
                     </div>
-                    <div id="staffPaymentPanelBody" class="staff-payment-panel-body" hidden>
+                    <div id="staffPaymentPanelBody" class="staff-payment-panel-body" @if (!$staffPendingInvoice) hidden @endif>
+                    @if ($staffPendingInvoice)
+                        <div id="staffActivePaymentCard" class="staff-active-payment-card" data-invoice-id="{{ $staffPendingInvoice->id }}" data-rrr="{{ $staffPendingInvoice->rrr }}">
+                            <div class="staff-active-payment-top">
+                                <div><span class="staff-active-kicker"><i class="fas fa-clock"></i> PAYMENT WAITING</span><h3>{{ $staffPendingInvoice->description ?: 'Payment' }}</h3><p>Complete this payment before creating another reference.</p></div>
+                                <span class="staff-active-status"><i class="fas fa-hourglass-half"></i> Pending</span>
+                            </div>
+                            <div class="staff-active-payment-details">
+                                <div><small>Amount</small><strong>₦{{ number_format((float) ($staffPendingInvoice->amount ?? 0), 2) }}</strong></div>
+                                <div><small>Payment reference</small><strong class="staff-active-rrr">{{ $staffPendingInvoice->rrr ?: 'Not available' }}</strong></div>
+                                <div><small>Started</small><strong>{{ !empty($staffPendingInvoice->created_at) ? \Carbon\Carbon::parse($staffPendingInvoice->created_at)->format('d M Y, h:i A') : 'Recently' }}</strong></div>
+                            </div>
+                            <div class="staff-active-payment-actions">
+                                <button type="button" class="btn btn-primary js-paynow" data-rrr="{{ $staffPendingInvoice->rrr }}" data-amount="{{ (float) ($staffPendingInvoice->gross_amount ?? $staffPendingInvoice->amount) }}"><i class="fas fa-credit-card"></i> Pay now</button>
+                                <button type="button" class="btn btn-outline-primary js-staff-verify" data-rrr="{{ $staffPendingInvoice->rrr }}"><i class="fas fa-sync-alt"></i> Verify payment</button>
+                                <button type="button" class="btn btn-outline-danger js-active-cancel" data-invoice-id="{{ $staffPendingInvoice->id }}"><i class="fas fa-times"></i> Cancel</button>
+                            </div>
+                            <div class="staff-active-payment-note"><i class="fas fa-circle-info"></i><span>After Remita confirms your payment, select <strong>Verify payment</strong> to make your receipt available.</span></div>
+                        </div>
+                    @endif
                     @if ($staffServices->isNotEmpty())
+                        <div id="staffPaymentFormWrap" @if ($staffPendingInvoice) hidden @endif>
                         <form id="staffPaymentForm" action="{{ route('student.optional-service') }}" method="GET" novalidate>
                             <div class="staff-payment-service"><label for="staffPaymentService">Payment service</label><select id="staffPaymentService" name="service" class="form-control" required>@foreach ($staffServices as $service)<option value="{{ $service['key'] }}" data-amount="{{ $service['amount'] ?? 0 }}">{{ $service['label'] }}@if(($service['key'] ?? '') === 'id_card') (staff identity card)@endif</option>@endforeach</select></div>
                             <div class="staff-payment-fields">
@@ -227,6 +251,7 @@
                             <div id="staffPaymentStatus" class="staff-payment-status" role="status" aria-live="polite"></div>
                             <button id="staffPaymentSubmit" type="submit" class="btn btn-primary btn-lg w-100"><i class="fas fa-file-invoice-dollar"></i> Create payment reference</button>
                         </form>
+                        </div>
                     @else
                         <div class="empty-payment-state compact"><i class="fas fa-clock"></i><h6>No staff payment service is available</h6><p>The accounts office has not published a payment service for staff yet. Please try again later.</p></div>
                     @endif
@@ -437,6 +462,8 @@
         .staff-payment-hero{padding:17px 14px;border-radius:15px}.staff-payment-hero h1{font-size:1.36rem;letter-spacing:-.015em}.staff-payment-hero p{font-size:.77rem}.staff-account-chip{margin-top:1px}.staff-kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:10px!important}.staff-kpi{min-height:76px;display:block;padding:10px 8px;border-radius:10px}.staff-kpi-icon{width:27px;height:27px;border-radius:8px;font-size:.68rem;margin-bottom:6px}.staff-kpi small{font-size:.58rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.staff-kpi strong{font-size:.98rem}.staff-kpi span{font-size:.57rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.staff-payment-panel{padding:13px}.staff-payment-panel-head{gap:8px}.staff-payment-panel-head h2{font-size:1.08rem}.staff-payment-panel-head p{font-size:.75rem}.staff-panel-toggle{min-height:43px}.staff-help-panel{padding:13px}
     }
     .staff-payment-page .staff-payment-hero h1,.staff-payment-page .staff-payment-hero .staff-hero-kicker{color:#fff!important}.staff-payment-page .staff-payment-hero p{color:rgba(255,255,255,.88)!important}.staff-payment-page .staff-account-chip,.staff-payment-page .staff-account-chip small,.staff-payment-page .staff-account-chip strong{color:#fff}.staff-payment-page .staff-account-chip small{color:rgba(255,255,255,.78)}
+    .staff-active-payment-card{margin:0 0 20px;padding:20px;border:1px solid #b9e2d0;border-radius:16px;background:linear-gradient(145deg,#f0fdf7 0%,#ffffff 72%);box-shadow:0 8px 20px rgba(16,115,75,.08)}.staff-active-payment-top{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}.staff-active-kicker{display:block;color:#087443;font-size:.68rem;font-weight:800;letter-spacing:.1em}.staff-active-payment-top h3{margin:5px 0 3px;color:#123b2c;font-size:1.06rem;font-weight:750}.staff-active-payment-top p{margin:0;color:#557568;font-size:.79rem}.staff-active-status{display:inline-flex;align-items:center;gap:6px;flex:none;padding:7px 10px;border-radius:99px;background:#fff7e6;color:#9a6500;font-size:.72rem;font-weight:700}.staff-active-payment-details{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0 15px}.staff-active-payment-details>div{padding:11px 12px;border-radius:10px;background:rgba(255,255,255,.82);border:1px solid #dcefe5;min-width:0}.staff-active-payment-details small{display:block;color:#6a8377;font-size:.7rem}.staff-active-payment-details strong{display:block;margin-top:4px;color:#173f30;font-size:.91rem;overflow-wrap:anywhere}.staff-active-payment-details .staff-active-rrr{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.82rem}.staff-active-payment-actions{display:flex;flex-wrap:wrap;gap:8px}.staff-active-payment-actions .btn{min-height:41px;border-radius:9px;font-size:.77rem;font-weight:700}.staff-active-payment-note{display:flex;align-items:flex-start;gap:7px;margin-top:14px;color:#547467;font-size:.72rem;line-height:1.45}.staff-active-payment-note i{color:#168454;margin-top:2px}.staff-active-payment-note strong{color:#236047}.staff-payment-panel-body>[hidden]{display:none!important}
+    @media (max-width:576px){.staff-active-payment-card{padding:14px;border-radius:12px;margin-bottom:14px}.staff-active-payment-top{display:block}.staff-active-payment-top h3{font-size:.95rem;line-height:1.35}.staff-active-payment-top p{font-size:.7rem;line-height:1.4}.staff-active-status{margin-top:10px;font-size:.67rem}.staff-active-payment-details{grid-template-columns:1fr 1fr;gap:7px;margin:13px 0 11px}.staff-active-payment-details>div{padding:9px}.staff-active-payment-details>div:last-child{grid-column:1/-1}.staff-active-payment-details small{font-size:.62rem}.staff-active-payment-details strong{font-size:.79rem}.staff-active-payment-details .staff-active-rrr{font-size:.72rem}.staff-active-payment-actions{display:grid;grid-template-columns:1fr;gap:6px}.staff-active-payment-actions .btn{width:100%;min-height:42px;font-size:.72rem}.staff-active-payment-note{font-size:.65rem;margin-top:11px}}
 </style>
 
 <script id="remita-widget-script" src="{{ \App\Http\Controllers\SystemSettingsController::getRemitaBaseUrl() }}/payment/v1/remita-pay-inline.bundle.js"></script>
@@ -450,6 +477,7 @@
         const staffPaymentToggle = document.getElementById('staffPaymentToggle');
         const staffPaymentPanelBody = document.getElementById('staffPaymentPanelBody');
         const staffServiceSelect = document.getElementById('staffPaymentService');
+        const staffPaymentFormWrap = document.getElementById('staffPaymentFormWrap');
         const staffAmountLabel = document.querySelector('.staff-payment-amount span');
         const staffAmountValue = document.querySelector('.staff-payment-amount strong');
         const staffStatus = document.getElementById('staffPaymentStatus');
@@ -500,6 +528,53 @@
             metric.textContent = String(Math.max(0, current + delta));
         }
 
+        function escapeStaffHtml(value) {
+            return String(value ?? '').replace(/[&<>\"']/g, function (character) {
+                return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#039;' })[character];
+            });
+        }
+
+        function toggleStaffCreationForm(show) {
+            if (staffPaymentFormWrap) staffPaymentFormWrap.hidden = !show;
+        }
+
+        function showStaffActivePayment(invoice) {
+            if (!staffPaymentPanelBody || !invoice) return;
+            document.getElementById('staffActivePaymentCard')?.remove();
+            const card = document.createElement('div');
+            card.id = 'staffActivePaymentCard';
+            card.className = 'staff-active-payment-card';
+            card.dataset.invoiceId = invoice.id || '';
+            card.dataset.rrr = invoice.rrr || '';
+            const description = escapeStaffHtml(invoice.description || 'Payment');
+            const amount = Number(invoice.amount || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+            const reference = escapeStaffHtml(invoice.rrr || 'Not available');
+            const invoiceId = escapeStaffHtml(invoice.id || '');
+            card.innerHTML = '<div class="staff-active-payment-top"><div><span class="staff-active-kicker"><i class="fas fa-clock"></i> PAYMENT WAITING</span><h3>' + description + '</h3><p>Complete this payment before creating another reference.</p></div><span class="staff-active-status"><i class="fas fa-hourglass-half"></i> Pending</span></div>'
+                + '<div class="staff-active-payment-details"><div><small>Amount</small><strong>₦' + amount + '</strong></div><div><small>Payment reference</small><strong class="staff-active-rrr">' + reference + '</strong></div><div><small>Started</small><strong>Just now</strong></div></div>'
+                + '<div class="staff-active-payment-actions"><button type="button" class="btn btn-primary js-paynow" data-rrr="' + reference + '" data-amount="' + Number(invoice.gross_amount || invoice.amount || 0) + '"><i class="fas fa-credit-card"></i> Pay now</button><button type="button" class="btn btn-outline-primary js-staff-verify" data-rrr="' + reference + '"><i class="fas fa-sync-alt"></i> Verify payment</button><button type="button" class="btn btn-outline-danger js-active-cancel" data-invoice-id="' + invoiceId + '"><i class="fas fa-times"></i> Cancel</button></div>'
+                + '<div class="staff-active-payment-note"><i class="fas fa-circle-info"></i><span>After Remita confirms your payment, select <strong>Verify payment</strong> to make your receipt available.</span></div>';
+            staffPaymentPanelBody.insertBefore(card, staffPaymentFormWrap || null);
+            toggleStaffCreationForm(false);
+        }
+
+        function markStaffActivePaymentPaid(rrr) {
+            const card = document.getElementById('staffActivePaymentCard');
+            if (!card || String(card.dataset.rrr) !== String(rrr)) return;
+            const status = card.querySelector('.staff-active-status');
+            if (status) {
+                status.className = 'staff-active-status';
+                status.style.background = '#ecfdf3';
+                status.style.color = '#15803d';
+                status.innerHTML = '<i class="fas fa-check-circle"></i> Paid';
+            }
+            const actions = card.querySelector('.staff-active-payment-actions');
+            if (actions) actions.innerHTML = '<a class="btn btn-outline-success" href="' + printReceiptUrl + '/' + encodeURIComponent(rrr) + '"><i class="fas fa-download"></i> Download receipt</a>';
+            const note = card.querySelector('.staff-active-payment-note span');
+            if (note) note.innerHTML = 'Payment confirmed. Your receipt is ready to download.';
+            toggleStaffCreationForm(true);
+        }
+
         function staffRowForRrr(rrr) {
             return Array.from(document.querySelectorAll('.staff-payment-page [data-invoice-rrr]'))
                 .find(row => row.dataset.invoiceRrr === String(rrr)) || null;
@@ -507,7 +582,10 @@
 
         function markStaffRowPaid(rrr) {
             const row = staffRowForRrr(rrr);
-            if (!row) return;
+            if (!row) {
+                markStaffActivePaymentPaid(rrr);
+                return;
+            }
             const status = row.querySelector('[data-label="Status"] .payment-status');
             if (status?.classList.contains('status-paid')) return;
             if (status) {
@@ -518,6 +596,7 @@
             if (actions) actions.innerHTML = '<a class="btn btn-outline-success btn-sm" href="' + printReceiptUrl + '/' + encodeURIComponent(rrr) + '"><i class="fas fa-download"></i> Receipt</a>';
             updateStaffMetric('[data-staff-pending-count]', -1);
             updateStaffMetric('[data-staff-paid-count]', 1);
+            markStaffActivePaymentPaid(rrr);
         }
 
         async function verifyStaffRrr(rrr, trigger) {
@@ -567,6 +646,7 @@
             staffTbody.insertBefore(row, staffTbody.firstChild);
             updateStaffCount(1);
             updateStaffMetric('[data-staff-pending-count]', 1);
+            showStaffActivePayment(invoice);
         }
 
         if (staffForm) {
@@ -612,7 +692,30 @@
             const verifyLink = event.target.closest('.js-staff-verify');
             if (verifyLink && staffPage) {
                 event.preventDefault();
-                await verifyStaffRrr(verifyLink.href.split('/').pop(), verifyLink);
+                const verifyRrr = verifyLink.dataset.rrr || (verifyLink.href ? verifyLink.href.split('/').pop() : '');
+                await verifyStaffRrr(verifyRrr, verifyLink);
+                return;
+            }
+            const activeCancelButton = event.target.closest('.js-active-cancel');
+            if (activeCancelButton && staffPage) {
+                event.preventDefault();
+                if (!window.confirm('Cancel this pending payment? You can create a new reference afterwards.')) return;
+                const original = activeCancelButton.innerHTML;
+                activeCancelButton.disabled = true;
+                activeCancelButton.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Cancelling...';
+                try {
+                    const response = await fetch('{{ url('/cancel-student-payment') }}/' + encodeURIComponent(activeCancelButton.dataset.invoiceId), { method: 'POST', headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrfToken }, credentials: 'same-origin' });
+                    const data = await response.json().catch(() => ({}));
+                    if (!response.ok || !data.ok) throw new Error(data.message || 'The payment could not be cancelled.');
+                    document.getElementById('staffActivePaymentCard')?.remove();
+                    toggleStaffCreationForm(true);
+                    updateStaffMetric('[data-staff-pending-count]', -1);
+                    setStaffStatus('Pending payment cancelled. You can create a new reference now.', 'success');
+                } catch (error) {
+                    activeCancelButton.disabled = false;
+                    activeCancelButton.innerHTML = original;
+                    setStaffStatus(error.message || 'The payment could not be cancelled.', 'error');
+                }
                 return;
             }
             const cancelButton = event.target.closest('.js-staff-cancel');
@@ -627,6 +730,11 @@
                     const data = await response.json().catch(() => ({}));
                     if (!response.ok || !data.ok) throw new Error(data.message || 'The payment could not be cancelled.');
                     row?.remove();
+                    const activeCard = document.getElementById('staffActivePaymentCard');
+                    if (activeCard && String(activeCard.dataset.invoiceId) === String(cancelButton.dataset.invoiceId)) {
+                        activeCard.remove();
+                        toggleStaffCreationForm(true);
+                    }
                     updateStaffCount(-1);
                     updateStaffMetric('[data-staff-pending-count]', -1);
                     if (staffTbody && !staffTbody.querySelector('tr')) {
