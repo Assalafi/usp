@@ -51,6 +51,7 @@ class HostelApiController extends Controller
             'room' => 'nullable|integer|min:1',
             'status' => 'nullable|in:all,available,occupied',
             'search' => 'nullable|string|max:100',
+            'space_type' => 'nullable|in:all,online,reserved,new',
             'page' => 'nullable|integer|min:1',
             'per_page' => 'nullable|integer|min:10|max:100',
         ]);
@@ -60,12 +61,19 @@ class HostelApiController extends Controller
 
         $input = $validated->validated();
         $perPage = (int) ($input['per_page'] ?? 50);
+        $spaceType = strtolower(trim((string) ($input['space_type'] ?? 'all')));
+        $bedTypes = match ($spaceType) {
+            'online' => [self::PG_ONLINE_BED_TYPE],
+            'reserved' => [self::PG_RESERVED_BED_TYPE],
+            'new' => [self::PG_NEW_STUDENT_BED_TYPE],
+            default => [self::PG_ONLINE_BED_TYPE, self::PG_RESERVED_BED_TYPE, self::PG_NEW_STUDENT_BED_TYPE],
+        };
         $query = DB::table('hostel as h')
             ->leftJoin('students as s', 's.username', '=', 'h.occupant')
-            ->where('h.bed_type', self::PG_RESERVED_BED_TYPE)
+            ->whereIn('h.bed_type', $bedTypes)
             ->select([
                 'h.id', 'h.hall', 'h.block', 'h.room', 'h.bed', 'h.gender',
-                'h.category', 'h.amount', 'h.hostel_amount', 'h.status',
+                'h.category', 'h.bed_type', 'h.amount', 'h.hostel_amount', 'h.status',
                 'h.hostel_payment', 'h.payment_method', 'h.occupant',
                 's.fullname as ug_name', 's.faculty as ug_faculty',
                 's.department as ug_department', 's.program as ug_program',
@@ -104,6 +112,13 @@ class HostelApiController extends Controller
                     'bed' => (int) $row->bed,
                     'gender' => (string) $row->gender,
                     'category' => (string) ($row->category ?? ''),
+                    'bed_type' => (int) $row->bed_type,
+                    'space_type' => match ((int) $row->bed_type) {
+                        self::PG_ONLINE_BED_TYPE => 'Online allocation',
+                        self::PG_RESERVED_BED_TYPE => 'Reserved for PG',
+                        self::PG_NEW_STUDENT_BED_TYPE => 'New-student allocation',
+                        default => 'PG space',
+                    },
                     'amount' => (float) ($row->amount ?? $row->hostel_amount ?? 0),
                     'status' => (int) $row->status === 1 ? 'occupied' : 'available',
                     'occupant' => $occupant !== '' ? $occupant : null,
@@ -122,8 +137,8 @@ class HostelApiController extends Controller
                 'meta' => ['page' => $page, 'per_page' => $perPage, 'total' => (int) $total, 'last_page' => max(1, (int) ceil($total / $perPage))],
                 'summary' => ['total' => (int) $total, 'available' => (int) $available, 'occupied' => (int) $occupied],
                 'filters' => [
-                    'halls' => DB::table('hostel')->where('bed_type', self::PG_RESERVED_BED_TYPE)->whereNotNull('hall')->distinct()->orderBy('hall')->pluck('hall')->values(),
-                    'blocks' => DB::table('hostel')->where('bed_type', self::PG_RESERVED_BED_TYPE)->whereNotNull('block')->distinct()->orderBy('block')->pluck('block')->values(),
+                    'halls' => DB::table('hostel')->whereIn('bed_type', $bedTypes)->whereNotNull('hall')->distinct()->orderBy('hall')->pluck('hall')->values(),
+                    'blocks' => DB::table('hostel')->whereIn('bed_type', $bedTypes)->whereNotNull('block')->distinct()->orderBy('block')->pluck('block')->values(),
                 ],
             ],
         ]);
