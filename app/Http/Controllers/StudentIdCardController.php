@@ -189,12 +189,15 @@ class StudentIdCardController extends Controller
     {
         $row = $this->eligibleRecordsQuery($request, false)
             ->select([])
-            ->selectRaw('COUNT(*) as total, SUM(CASE WHEN g.generated_at IS NOT NULL THEN 1 ELSE 0 END) as generated, SUM(CASE WHEN g.collected_at IS NOT NULL THEN 1 ELSE 0 END) as collected')
+            // `generated` is reserved by MySQL for generated columns. Use
+            // explicit count aliases so the executive summary works on both
+            // strict and non-strict MySQL configurations.
+            ->selectRaw('COUNT(*) as total, SUM(CASE WHEN g.generated_at IS NOT NULL THEN 1 ELSE 0 END) as generated_count, SUM(CASE WHEN g.collected_at IS NOT NULL THEN 1 ELSE 0 END) as collected_count')
             ->first();
 
         $total = (int) ($row->total ?? 0);
-        $generated = (int) ($row->generated ?? 0);
-        $collected = (int) ($row->collected ?? 0);
+        $generated = (int) ($row->generated_count ?? 0);
+        $collected = (int) ($row->collected_count ?? 0);
 
         return [
             'total' => $total,
