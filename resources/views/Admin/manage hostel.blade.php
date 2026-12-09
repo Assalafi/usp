@@ -140,7 +140,9 @@
                                 <option value="1">Reserve</option>
                                 <option value="2">New Student</option>
                                 <option value="3">Remedial / SBRS</option>
-                                <option value="4">Postgraduate</option>
+                                <option value="4">PG · Online</option>
+                                <option value="5">PG · Reserved</option>
+                                <option value="6">PG · New Student</option>
                                 <option value="Online">Online Payment</option>
                                 <option value="Bank">Bank Payment</option>
                             </select>
@@ -315,9 +317,11 @@
                                 <option value="1">Reserved allocation</option>
                                 <option value="2">New student</option>
                                 <option value="3">Remedial / SBRS</option>
-                                <option value="4">Postgraduate</option>
+                                <option value="4">PG · Online</option>
+                                <option value="5">PG · Reserved</option>
+                                <option value="6">PG · New Student</option>
                             </select>
-                            <small class="text-muted">Choose Postgraduate when creating beds for PG students.</small>
+                            <small class="text-muted">Choose one of the PG options when creating beds for postgraduate students.</small>
                         </div>
                     </div>
                     <div class="form-group">

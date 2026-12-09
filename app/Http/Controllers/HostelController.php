@@ -508,7 +508,9 @@ class HostelController extends Controller
             1 => 'Reserved allocation',
             2 => 'New student',
             3 => 'Remedial / SBRS',
-            4 => 'Postgraduate',
+            4 => 'PG · Online allocation',
+            5 => 'PG · Reserved allocation',
+            6 => 'PG · New student',
         ];
 
         $query = $this->bedSpaceQuery($request);
@@ -541,7 +543,9 @@ class HostelController extends Controller
             1 => 'Reserved allocation',
             2 => 'New student',
             3 => 'Remedial / SBRS',
-            4 => 'Postgraduate',
+            4 => 'PG · Online allocation',
+            5 => 'PG · Reserved allocation',
+            6 => 'PG · New student',
         ];
         $rows = $this->bedSpaceQuery($request)
             ->addSelect([
@@ -648,7 +652,9 @@ class HostelController extends Controller
             1 => 'Reserved allocation',
             2 => 'New student',
             3 => 'Remedial / SBRS',
-            4 => 'Postgraduate',
+            4 => 'PG · Online allocation',
+            5 => 'PG · Reserved allocation',
+            6 => 'PG · New student',
         ];
 
         $query = $this->recipientsQuery($request);
@@ -691,7 +697,9 @@ class HostelController extends Controller
             1 => 'Reserved allocation',
             2 => 'New student',
             3 => 'Remedial / SBRS',
-            4 => 'Postgraduate',
+            4 => 'PG · Online allocation',
+            5 => 'PG · Reserved allocation',
+            6 => 'PG · New student',
         ];
         $rows = $this->recipientsQuery($request)
             ->addSelect([
@@ -1011,7 +1019,9 @@ class HostelController extends Controller
             1 => 'Reserved allocation',
             2 => 'New student',
             3 => 'Remedial / SBRS',
-            4 => 'Postgraduate',
+            4 => 'PG · Online allocation',
+            5 => 'PG · Reserved allocation',
+            6 => 'PG · New student',
         ];
 
         $query = DB::table('hostel')
@@ -1259,7 +1269,7 @@ class HostelController extends Controller
         $b_r_2 = strtoupper($request->b_r_2);
         $category = strtoupper($request->category);
         $requestedBedType = $request->input('assignment_type');
-        $forcedBedType = in_array((string) $requestedBedType, ['0', '1', '2', '3', '4'], true)
+        $forcedBedType = in_array((string) $requestedBedType, ['0', '1', '2', '3', '4', '5', '6'], true)
             ? (int) $requestedBedType
             : null;
         $date = date('h:i:s d/m/y');
@@ -1380,7 +1390,7 @@ class HostelController extends Controller
         // payment_method
         if($bedType == 'Online' || $bedType == 'Bank'){
             $columnToUpdate = 'payment_method';
-        }elseif(in_array((string) $bedType, ['0', '1', '2', '3', '4'], true)){
+        }elseif(in_array((string) $bedType, ['0', '1', '2', '3', '4', '5', '6'], true)){
             $columnToUpdate = 'bed_type';
         }else{
             return redirect()->back()->with('error', 'Something Went Wrong, with bed type');
@@ -1856,7 +1866,7 @@ class HostelController extends Controller
 
         $permitStudent = null;
         $occupant = strtoupper(trim((string) $hostel->occupant));
-        $isPgOccupant = (int) $hostel->bed_type === 4 || str_starts_with($occupant, 'PGA/');
+        $isPgOccupant = in_array((int) $hostel->bed_type, [4, 5, 6], true) || str_starts_with($occupant, 'PGA/');
         $isSbrsOccupant = (int) $hostel->bed_type === 3 || str_starts_with($occupant, 'SBRS/');
 
         if ($isPgOccupant || $isSbrsOccupant) {

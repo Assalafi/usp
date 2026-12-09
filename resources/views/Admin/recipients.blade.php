@@ -87,6 +87,9 @@
                                                 <option value="0">ONLINE</option>
                                                 <option value="1">RESERVE</option>
                                                 <option value="2">NEW STUDENT</option>
+                                                <option value="4">PG · ONLINE</option>
+                                                <option value="5">PG · RESERVE</option>
+                                                <option value="6">PG · NEW STUDENT</option>
                                             </select>
                                         </div>
                                         <div class="form-group col-md-2">
@@ -135,6 +138,9 @@
                                                 <option value="0">ONLINE</option>
                                                 <option value="1">RESERVE</option>
                                                 <option value="2">NEW STUDENT</option>
+                                                <option value="4">PG · ONLINE</option>
+                                                <option value="5">PG · RESERVE</option>
+                                                <option value="6">PG · NEW STUDENT</option>
                                             </select>
                                         </div>
                                         <div class="form-group col-md-3">
@@ -209,6 +215,14 @@
                                                     Online
                                                 @elseif($row->bed_type == 1)
                                                     Reserve
+                                                @elseif($row->bed_type == 2)
+                                                    New student
+                                                @elseif($row->bed_type == 4)
+                                                    PG · Online
+                                                @elseif($row->bed_type == 5)
+                                                    PG · Reserved
+                                                @elseif($row->bed_type == 6)
+                                                    PG · New student
                                                 @endif
                                             </td>
                                             <td>

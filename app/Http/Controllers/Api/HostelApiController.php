@@ -10,10 +10,17 @@ use Illuminate\Support\Facades\Validator;
 class HostelApiController extends Controller
 {
     /**
-     * Remedial bed type constant (bed_type = 3 marks Remedial Student beds).
+     * Shared hostel allocation types.
+     *
+     * UG uses 0–2, SBRS uses 3, and PG has three independent categories:
+     * 4 (online), 5 (reserved), and 6 (new student). PG self-service uses
+     * the online category (4); administrator-assigned reservations can use
+     * 5 or 6 and remain readable through the PG registration number.
      */
     private const REMEDIAL_BED_TYPE = 3;
-    private const PG_BED_TYPE = 4;
+    private const PG_ONLINE_BED_TYPE = 4;
+    private const PG_RESERVED_BED_TYPE = 5;
+    private const PG_NEW_STUDENT_BED_TYPE = 6;
 
     /**
      * The UG hostel database is shared by SBRS and PG.  The caller declares
@@ -23,7 +30,7 @@ class HostelApiController extends Controller
     private function bedType(Request $request): int
     {
         return strtolower(trim((string) $request->input('school', 'sbrs'))) === 'pg'
-            ? self::PG_BED_TYPE
+            ? self::PG_ONLINE_BED_TYPE
             : self::REMEDIAL_BED_TYPE;
     }
 
@@ -37,7 +44,9 @@ class HostelApiController extends Controller
      */
     private function externalOccupantQuery($query, string $registrationNumber, int $bedType)
     {
-        $prefix = $bedType === self::PG_BED_TYPE ? 'PGA/%' : 'SBRS/%';
+        $prefix = in_array($bedType, [self::PG_ONLINE_BED_TYPE, self::PG_RESERVED_BED_TYPE, self::PG_NEW_STUDENT_BED_TYPE], true)
+            ? 'PGA/%'
+            : 'SBRS/%';
 
         return $query->where(function ($q) use ($registrationNumber, $bedType, $prefix) {
             $q->where('bed_type', $bedType)
@@ -49,7 +58,7 @@ class HostelApiController extends Controller
     }
 
     /**
-     * Summary + available halls for remedial students.
+     * Summary and available halls for an external school (SBRS or PG).
      */
     public function overview(Request $request)
     {
@@ -283,7 +292,7 @@ class HostelApiController extends Controller
     }
 
     /**
-     * Reserve a bed for a remedial student.
+     * Reserve a bed for an external-school student (SBRS or PG).
      */
     public function reserve(Request $request)
     {
@@ -310,7 +319,7 @@ class HostelApiController extends Controller
 
         try {
             return DB::transaction(function () use ($request, $registrationNumber, $gender, $bedType) {
-                // A PIN must be assigned before a remedial/SBRS reservation
+                // A PIN must be assigned before an external-school reservation
                 // can be created. This check is server-side and cannot be
                 // bypassed by calling the API directly.
                 $hasPin = DB::table('hostel_pin')
@@ -396,7 +405,7 @@ class HostelApiController extends Controller
     }
 
     /**
-     * Get the current reservation status for a remedial student.
+     * Get the current reservation status for an external-school student.
      */
     public function status(Request $request)
     {
@@ -488,8 +497,8 @@ class HostelApiController extends Controller
     }
 
     /**
-     * Confirm that the student has paid for the hostel (called by SBRS after
-     * successful Remita payment verification).
+     * Confirm that the student has paid for the hostel after successful
+     * Remita payment verification (called by SBRS or PG).
      */
     public function confirmPayment(Request $request)
     {
