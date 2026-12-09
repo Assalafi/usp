@@ -99,11 +99,8 @@ class StudentIdCardController extends Controller
                 $summaryRow = Cache::remember('student-id-card:summary:' . md5($filterKey), now()->addSeconds(60), function () use ($baseRecords) {
                     return (clone $baseRecords)
                         ->select([])
-                        ->selectRaw("COUNT(*) as total, SUM(CASE WHEN eligible.source = 'id_card' THEN 1 ELSE 0 END) as paid_count, SUM(CASE WHEN eligible.source = 'school_fee' THEN 1 ELSE 0 END) as covered_count, SUM(CASE WHEN g.generated_at IS NOT NULL THEN 1 ELSE 0 END) as generated_count")
+                        ->selectRaw("COUNT(*) as total, SUM(CASE WHEN eligible.source = 'id_card' THEN 1 ELSE 0 END) as paid_count, SUM(CASE WHEN eligible.source = 'school_fee' THEN 1 ELSE 0 END) as covered_count, SUM(CASE WHEN g.generated_at IS NOT NULL THEN 1 ELSE 0 END) as generated_count, SUM(CASE WHEN oi.issue_id IS NOT NULL THEN 1 ELSE 0 END) as issue_count")
                         ->first();
-                });
-                $issueCount = Cache::remember('student-id-card:issues:' . md5($filterKey), now()->addSeconds(60), function () use ($baseRecords) {
-                    return (clone $baseRecords)->whereNotNull('oi.issue_id')->count();
                 });
                 $total = (int) ($summaryRow->total ?? 0);
                 $generated = (int) ($summaryRow->generated_count ?? 0);
@@ -112,6 +109,7 @@ class StudentIdCardController extends Controller
                 });
                 $paid = (int) ($summaryRow->paid_count ?? 0);
                 $covered = (int) ($summaryRow->covered_count ?? 0);
+                $issueCount = (int) ($summaryRow->issue_count ?? 0);
                 $filteredTotal = $status === 'generated' ? max(0, $generated - $collected)
                     : ($status === 'awaiting' ? max(0, $total - $generated)
                     : ($status === 'issues' ? $issueCount : $total));
@@ -180,6 +178,31 @@ class StudentIdCardController extends Controller
             Log::error('Student ID-card queue failed', ['error' => $e->getMessage()]);
             return response()->json(['message' => 'The ID-card list could not be loaded. Please try again.'], 500);
         }
+    }
+
+    /**
+     * Return the payment-backed queue totals used by executive summaries.
+     * This deliberately reuses the card centre's eligibility rules so the
+     * awaiting-production figure cannot drift from the operational queue.
+     */
+    public function summaryCounts(Request $request): array
+    {
+        $row = $this->eligibleRecordsQuery($request, false)
+            ->select([])
+            ->selectRaw('COUNT(*) as total, SUM(CASE WHEN g.generated_at IS NOT NULL THEN 1 ELSE 0 END) as generated, SUM(CASE WHEN g.collected_at IS NOT NULL THEN 1 ELSE 0 END) as collected')
+            ->first();
+
+        $total = (int) ($row->total ?? 0);
+        $generated = (int) ($row->generated ?? 0);
+        $collected = (int) ($row->collected ?? 0);
+
+        return [
+            'total' => $total,
+            'generated' => $generated,
+            'collected' => $collected,
+            'awaiting' => max(0, $total - $generated),
+            'awaiting_collection' => max(0, $generated - $collected),
+        ];
     }
 
     public function options(Request $request)
@@ -820,7 +843,21 @@ class StudentIdCardController extends Controller
             })
             ->selectRaw("s.id as student_id, s.username as username, s.fullname as fullname, s.faculty as faculty, s.department as department, s.program as program, s.level as level, s.contact_phone as contact_phone, s.home_phone as home_phone, s.picture as picture, s.signiture as signiture, s.passport_sign as passport_sign, f.title as faculty_title, d.title as department_title, p.title as program_title, i.session as session, 'id_card' as source, i.id as payment_id, i.updated_at as paid_at");
 
-        $coverageQuery = function (string $entrySession, array $paidUsernames = []) {
+        // Invoice usernames are numeric user IDs stored as text.  Comparing
+        // both columns through CONVERT() caused a full cross-collation scan
+        // across tens of thousands of school-fee invoices on the ID-card
+        // centre.  Resolve the small invoice key set once, then let the
+        // indexed students.user_id column do the filtering.
+        $coverageUserIds = DB::table('invoices')
+            ->where('serviceTypeId', '365039916')
+            ->where('status', 'Paid')
+            ->when($currentSession !== '', fn ($q) => $q->where('session', $currentSession))
+            ->pluck('username')
+            ->map(fn ($value) => is_numeric($value) ? (int) $value : null)
+            ->filter(fn ($value) => $value !== null && $value > 0)
+            ->unique()->values()->all();
+
+        $coverageQuery = function (string $entrySession, array $paidUserIds = []) use ($coverageUserIds) {
             $query = DB::table('students as s')
                 ->leftJoin('faculty as f', 'f.code', '=', 's.faculty')
                 ->leftJoin('department as d', 'd.code', '=', 's.department')
@@ -829,17 +866,14 @@ class StudentIdCardController extends Controller
                 ->whereNotNull('s.id_no')
                 ->whereRaw("TRIM(COALESCE(s.id_no, '')) NOT IN ('', '0')")
                 ->where('s.session_of_entry', $entrySession)
-                ->whereExists(function ($subquery) use ($entrySession) {
-                    $subquery->select(DB::raw(1))
-                        ->from('invoices as sf')
-                        ->whereRaw("CONVERT(sf.username USING utf8mb4) COLLATE utf8mb4_general_ci = CONVERT(s.user_id USING utf8mb4) COLLATE utf8mb4_general_ci")
-                        ->where('sf.serviceTypeId', '365039916')
-                        ->where('sf.session', $entrySession)
-                        ->where('sf.status', 'Paid');
-                })
                 ->selectRaw("s.id as student_id, s.username as username, s.fullname as fullname, s.faculty as faculty, s.department as department, s.program as program, s.level as level, s.contact_phone as contact_phone, s.home_phone as home_phone, s.picture as picture, s.signiture as signiture, s.passport_sign as passport_sign, f.title as faculty_title, d.title as department_title, p.title as program_title, s.session_of_entry as session, 'school_fee' as source, NULL as payment_id, NULL as paid_at");
-            if ($paidUsernames) {
-                $query->whereNotIn('s.user_id', $paidUsernames);
+            if ($coverageUserIds) {
+                $query->whereIntegerInRaw('s.user_id', $coverageUserIds);
+            } else {
+                $query->whereRaw('1 = 0');
+            }
+            if ($paidUserIds) {
+                $query->whereNotIn('s.user_id', $paidUserIds);
             }
             return $query;
         };
@@ -848,21 +882,23 @@ class StudentIdCardController extends Controller
             // The default/current-session view is the hot path. Resolve the
             // small set of paid accounts first, then let the indexed student
             // query exclude them without a cross-collation correlated scan.
-            $paidUsernames = DB::table('invoices')
+            $paidUserIds = DB::table('invoices')
                 ->where('description', 'ID CARDS')->where('status', 'Paid')->where('session', $selectedSession)
-                ->whereNotNull('username')->distinct()->pluck('username')->all();
+                ->whereNotNull('username')->distinct()->pluck('username')
+                ->map(fn ($value) => is_numeric($value) ? (int) $value : null)->filter(fn ($value) => $value !== null && $value > 0)->unique()->values()->all();
             $covered = $selectedSession === $currentSession
-                ? $coverageQuery($currentSession, $paidUsernames)
+                ? $coverageQuery($currentSession, $paidUserIds)
                 : $coverageQuery('__no_current_session_coverage__', ['__no_match__']);
         } else {
             // The all-session view still gets coverage only for new students
             // in the current session. Paid ID-card records remain available
             // from every session.
             if ($currentSession !== '') {
-                $paidUsernames = DB::table('invoices')
+                $paidUserIds = DB::table('invoices')
                     ->where('description', 'ID CARDS')->where('status', 'Paid')->where('session', $currentSession)
-                    ->whereNotNull('username')->distinct()->pluck('username')->all();
-                $covered = $coverageQuery($currentSession, $paidUsernames);
+                    ->whereNotNull('username')->distinct()->pluck('username')
+                    ->map(fn ($value) => is_numeric($value) ? (int) $value : null)->filter(fn ($value) => $value !== null && $value > 0)->unique()->values()->all();
+                $covered = $coverageQuery($currentSession, $paidUserIds);
             } else {
                 $covered = $coverageQuery('__no_current_session_coverage__', ['__no_match__']);
             }

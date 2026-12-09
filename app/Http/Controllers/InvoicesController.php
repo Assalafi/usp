@@ -691,18 +691,54 @@ class InvoicesController extends Controller
             return redirect('/')->with('error', 'Please sign in before starting a payment.');
         }
 
+        $respond = static function (Request $request, string $message, bool $success = false, array $payload = []) {
+            if ($request->expectsJson() || $request->boolean('ajax')) {
+                return response()->json(array_merge([
+                    'ok' => $success,
+                    'message' => $message,
+                ], $payload), $success ? 200 : 422);
+            }
+
+            return redirect('/payment')->with($success ? 'success' : 'error', $message);
+        };
+
         $serviceKey = strtolower(trim((string) $request->input('service')));
+        $isStaff = session('accType') === 'Staff';
         $audience = session('accType') === 'Alumni' ? 'alumni' : 'student';
-        $service = collect(SystemSettingsController::getOptionalStudentServices($audience))
-            ->firstWhere('key', $serviceKey);
+        $service = $isStaff
+            ? collect(SystemSettingsController::getOptionalStudentServices('student'))->firstWhere('key', $serviceKey)
+            : collect(SystemSettingsController::getOptionalStudentServices($audience))
+                ->firstWhere('key', $serviceKey);
         if (!is_array($service)) {
-            return redirect('/payment')->with('error', 'That optional service is not currently available. Please refresh the page and try again.');
+            return $respond($request, 'That payment service is not currently available. Please try again later.');
         }
 
         $student = DB::table('students')
             ->select('fullname', 'contact_phone', 'contact_email', 'faculty', 'department', 'program', 'level', 'level_of_entry')
             ->where('user_id', session('id'))
             ->first();
+        if (!$student && $isStaff) {
+            $staff = DB::table('staff')
+                ->where('user_id', session('id'))
+                ->select(
+                    'name', 'phone', 'department', 'unit', 'username'
+                )
+                ->first();
+            if ($staff) {
+                $student = (object) [
+                    'fullname' => $staff->name,
+                    'contact_phone' => $staff->phone,
+                    // Staff email is collected directly in the payment form;
+                    // the portal users table has no email column.
+                    'contact_email' => null,
+                    'faculty' => null,
+                    'department' => $staff->department ?: $staff->unit,
+                    'program' => null,
+                    'level' => null,
+                    'level_of_entry' => null,
+                ];
+            }
+        }
         if (!$student && $audience === 'alumni') {
             $student = DB::table('alumni')
                 ->select(
@@ -719,30 +755,37 @@ class InvoicesController extends Controller
                 ->first();
         }
         if (!$student) {
-            return redirect('/payment')->with('error', 'Your student record could not be found. Please contact Student Affairs.');
+            return $respond($request, $isStaff
+                ? 'Your staff record could not be found. Please contact Human Resources.'
+                : 'Your student record could not be found. Please contact Student Affairs.');
         }
 
         $email = strtolower(trim((string) $request->input('email')));
         $phone = trim((string) $request->input('phone'));
         if (!filter_var($email, FILTER_VALIDATE_EMAIL) || $phone === '') {
-            return redirect('/payment')->with('error', 'Enter a valid email address and phone number before generating the invoice.');
+            return $respond($request, 'Enter a valid email address and phone number before generating the invoice.');
         }
 
-        $description = trim((string) ($service['label'] ?? 'Optional service'));
+        // ID-card eligibility is intentionally keyed to this stable value for
+        // students and staff alike, regardless of how the service is labelled
+        // in settings.
+        $description = $serviceKey === 'id_card'
+            ? 'ID CARDS'
+            : trim((string) ($service['label'] ?? 'Optional service'));
         $pending = DB::table('invoices')
             ->where('username', session('id'))
             ->where('description', $description)
             ->where('status', 'Pending')
             ->exists();
         if ($pending) {
-            return redirect('/payment')->with('error', 'You already have a pending invoice for this service. Complete, verify or cancel it before creating another one.');
+            return $respond($request, 'You already have a pending payment for this service. Complete, verify or cancel it before creating another one.');
         }
 
         $orderId = (string) random_int(92343459459, 93438458488);
         $name = trim((string) $student->fullname) . ' (' . session('username') . ')';
         $amount = (float) ($service['amount'] ?? 0);
         if ($amount <= 0) {
-            return redirect('/payment')->with('error', 'This optional service does not have a valid fee configured. Please contact the accounts office.');
+            return $respond($request, 'This payment service is not ready yet. Please contact the accounts office.');
         }
 
         try {
@@ -758,12 +801,12 @@ class InvoicesController extends Controller
                 'service_key' => $serviceKey,
                 'message' => $exception->getMessage(),
             ]);
-            return redirect('/payment')->with('error', 'This service is not configured correctly. Please contact the accounts office.');
+            return $respond($request, 'This payment service is not ready yet. Please contact the accounts office.');
         }
 
         $result = RemitaPaymentService::createReference($prepared, 'UG optional service payment');
         if (!$result['success']) {
-            return redirect('/payment')->with('error', 'Remita could not create the payment reference: ' . $result['message']);
+            return $respond($request, 'The payment reference could not be created. Please try again shortly.');
         }
 
         $datas = [
@@ -788,7 +831,7 @@ class InvoicesController extends Controller
                 ? json_encode($prepared['line_item_summary'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
                 : null,
             'fees_type' => 'Self Sponsor',
-            'amount_type' => 'Student',
+            'amount_type' => $isStaff ? 'Staff' : 'Student',
             'created_at' => now(),
             'updated_at' => now(),
         ];
@@ -797,16 +840,27 @@ class InvoicesController extends Controller
             RemitaPaymentService::storeInvoice($datas, $prepared);
         } catch (QueryException $exception) {
             if ((int) ($exception->errorInfo[1] ?? 0) === 1062) {
-                return redirect('/payment')->with('error', 'You already have a pending invoice for this service.');
+                return $respond($request, 'You already have a pending payment for this service.');
             }
             Log::error('UG optional service invoice storage failed', ['message' => $exception->getMessage()]);
-            return redirect('/payment')->with('error', 'The invoice could not be saved. Please try again.');
+            return $respond($request, 'The payment could not be saved. Please try again.');
         } catch (\Throwable $exception) {
             Log::error('UG optional service invoice storage failed', ['message' => $exception->getMessage()]);
-            return redirect('/payment')->with('error', 'The invoice could not be saved. Please try again.');
+            return $respond($request, 'The payment could not be saved. Please try again.');
         }
 
-        return redirect('/payment')->with('success', 'Payment invoice generated. Your RRR is ' . $result['rrr'] . '.');
+        $invoice = DB::table('invoices')->where('rrr', $result['rrr'])->first();
+        return $respond($request, 'Payment reference created successfully.', true, [
+            'invoice' => $invoice ? [
+                'id' => $invoice->id,
+                'rrr' => $invoice->rrr,
+                'description' => $invoice->description,
+                'session' => $invoice->session,
+                'amount' => (float) ($invoice->base_amount ?? $invoice->amount ?? 0),
+                'status' => $invoice->status,
+                'created_at' => (string) ($invoice->created_at ?? ''),
+            ] : null,
+        ]);
     }
 
     public function initializeApplicant(Request $req)
@@ -922,13 +976,13 @@ class InvoicesController extends Controller
     }
 
     /**
-     * Allow a logged-in undergraduate student or Alumni to cancel only their own
+     * Allow a logged-in undergraduate student, staff member or Alumni to cancel only their own
      * pending invoice. We keep the invoice as Cancelled for audit history
      * instead of deleting the payment record permanently.
      */
     public function cancelStudentPayment(Request $request, $id)
     {
-        if (!session()->has('log') || !in_array(session('accType'), ['Student', 'Alumni'], true)) {
+        if (!session()->has('log') || !in_array(session('accType'), ['Student', 'Staff', 'Alumni'], true)) {
             return redirect('/')->with('error', 'Unauthorized access');
         }
 
@@ -942,6 +996,9 @@ class InvoicesController extends Controller
         }
 
         if ($invoice->status !== 'Pending') {
+            if ($request->expectsJson() || $request->boolean('ajax')) {
+                return response()->json(['ok' => false, 'message' => 'Only pending payments can be cancelled.'], 422);
+            }
             return redirect('/payment')->with('error', 'Only pending payments can be cancelled.');
         }
 
@@ -955,6 +1012,9 @@ class InvoicesController extends Controller
             ]);
 
         $back = $request->boolean('clearance') ? '/student-fee-clearance' : '/payment';
+        if ($request->expectsJson() || $request->boolean('ajax')) {
+            return response()->json(['ok' => true, 'message' => 'Pending payment cancelled successfully.', 'invoice_id' => (int) $invoice->id]);
+        }
         return redirect($back)->with('success', 'Pending payment cancelled successfully. You can generate a new invoice when ready.');
     }
 
@@ -1116,6 +1176,14 @@ class InvoicesController extends Controller
 
     private function verificationNotice(Request $request, string $type, string $message)
     {
+        if ($request->expectsJson() || $request->boolean('ajax')) {
+            return response()->json([
+                'ok' => $type === 'success',
+                'type' => $type,
+                'message' => $message,
+            ]);
+        }
+
         // Clear the previous check's flash message to avoid simultaneous,
         // contradictory notices. A direct verification link returns to payments.
         $request->session()->forget(['error', 'info', 'success', 'warning']);

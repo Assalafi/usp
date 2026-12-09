@@ -45,6 +45,7 @@ final class PortalPermission
         'inventory_update' => 'Update inventory records',
         'inventory_cancel' => 'Cancel inventory records',
         'inventory_export' => 'Export inventory reports',
+        'summary' => 'View ID-card management summary',
         'getpdf' => 'PDF download',
         'status' => 'Change status',
         'password' => 'Password reset',
@@ -110,6 +111,7 @@ final class PortalPermission
         'admin/reject-clearing-applicant' => '/admin-applicant',
         'admin/face-search' => '/students list',
         'student-id-card' => '/student id card',
+        'student-id-card/summary' => '/student id card',
         'id card' => '/student id card',
         // Alumni management is one permission page.  Every nested action
         // must resolve back to it so an authorised staff member does not
@@ -559,6 +561,8 @@ final class PortalPermission
         // independent issue/reset actions. Read-only AJAX and details calls
         // need only page access; issuing or opening a card requires `idcard`.
         if (str_starts_with($path, 'student-id-card/')) {
+            if (str_starts_with($path, 'student-id-card/summary/export')) return 'export';
+            if (str_starts_with($path, 'student-id-card/summary')) return 'summary';
             if (str_starts_with($path, 'student-id-card/staff/card/')) return 'idcard';
             if (str_contains($path, '/collect')) {
                 return 'collect';

@@ -2507,9 +2507,26 @@ class RegistrationController extends Controller
         }
         //
         $data['page'] = 'payment';
+        $isStaff = session('accType') === 'Staff';
         $audience = session('accType') === 'Alumni' ? 'alumni' : 'student';
         $data['isAlumni'] = $audience === 'alumni';
-        $data['optionalServices'] = collect(SystemSettingsController::getOptionalStudentServices($audience));
+        $data['isStaff'] = $isStaff;
+        $data['staff'] = null;
+        if ($isStaff) {
+            $data['staff'] = DB::table('staff')
+                ->where('user_id', session('id'))
+                ->select(
+                    'id', 'user_id', 'username', 'name', 'phone',
+                    'department', 'unit'
+                )
+                ->first();
+            // Staff can use the same administrator-published optional services
+            // as students. Identity-card payment remains available through the
+            // same catalogue and is treated specially when generating cards.
+            $data['optionalServices'] = collect(SystemSettingsController::getOptionalStudentServices('student'));
+        } else {
+            $data['optionalServices'] = collect(SystemSettingsController::getOptionalStudentServices($audience));
+        }
         $data['data'] = DB::table('invoices')->where(['username' => session('id')])->orderBy('session', 'DESC')->orderBy('updated_at', 'DESC')->get();
         return view('main', $data);
     }

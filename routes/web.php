@@ -30,6 +30,7 @@ use App\Http\Controllers\AlumniController;
 use App\Http\Controllers\CertificateController;
 use App\Http\Controllers\StudentController;
 use App\Http\Controllers\StudentIdCardController;
+use App\Http\Controllers\IdCardSummaryController;
 use App\Http\Controllers\StudentCourseRegistrationController;
 use App\Http\Controllers\StudentResultsController;
 use App\Http\Controllers\AdminStudentResultsController;
@@ -595,6 +596,9 @@ Route::get('/profile', function () {
     return view('main', compact('studentDocuments', 'applicantDocuments', 'siwesBankDetails', 'currentSession', 'availableSessions') + ['page' => 'profile']);
 });
 Route::get('id card/{id}', [StudentIdCardController::class, 'download'])->middleware('role');
+Route::get('/student-id-card/summary', [IdCardSummaryController::class, 'index'])->name('student-id-card.summary')->middleware('role');
+Route::get('/student-id-card/summary/data', [IdCardSummaryController::class, 'data'])->name('student-id-card.summary.data')->middleware('role');
+Route::get('/student-id-card/summary/export', [IdCardSummaryController::class, 'export'])->name('student-id-card.summary.export')->middleware('role');
 Route::get('/student-id-card/data', [StudentIdCardController::class, 'data'])->name('student-id-card.data')->middleware('role');
 Route::get('/student-id-card/staff/data', [\App\Http\Controllers\StaffIdCardCentreController::class, 'data'])->name('staff-id-card.data')->middleware('role');
 Route::get('/student-id-card/staff/options', [\App\Http\Controllers\StaffIdCardCentreController::class, 'options'])->name('staff-id-card.options')->middleware('role');

@@ -40,8 +40,25 @@ class StaffIdCardCentreController extends Controller
         try {
             // Count before descriptive lookups: duplicate legacy department codes
             // must not inflate the queue or repeat a person.
+            $paidStaffUserIds = DB::table('invoices')
+                ->where('description', 'ID CARDS')
+                ->where('status', 'Paid')
+                ->whereNotNull('username')
+                ->distinct()
+                ->pluck('username')
+                ->map(fn ($value) => is_numeric($value) ? (int) $value : null)
+                ->filter(fn ($value) => $value !== null && $value > 0)
+                ->unique()->values()->all();
             $base = DB::table('staff as s')
                 ->leftJoin('staff_id_card_generations as g', 'g.staff_id', '=', 's.id');
+            // A staff card may only enter this queue after a confirmed payment.
+            // Resolve the paid account IDs once, then use an indexed integer
+            // filter for the staff query and all of its counts.
+            if ($paidStaffUserIds) {
+                $base->whereIntegerInRaw('s.user_id', $paidStaffUserIds);
+            } else {
+                $base->whereRaw('1 = 0');
+            }
             if (!empty($filters['search'])) {
                 $term = '%' . trim($filters['search']) . '%';
                 $base->where(function ($query) use ($term) {
@@ -249,6 +266,11 @@ class StaffIdCardCentreController extends Controller
         abort_unless(Schema::hasTable('staff_id_card_generations'), 503, 'Staff card records are not ready yet.');
         $staff = DB::table('staff')->where('id', $id)->first();
         abort_unless($staff, 404, 'This staff record could not be found.');
+        abort_unless(DB::table('invoices')
+            ->whereRaw('CAST(username AS UNSIGNED) = ?', [(int) $staff->user_id])
+            ->where('description', 'ID CARDS')
+            ->where('status', 'Paid')
+            ->exists(), 422, 'This staff member must complete the ID-card payment before a card can be generated.');
         abort_if(session('accType') === 'Staff' && strcasecmp((string) session('username'), (string) $staff->username) === 0,
             403, 'Please ask another authorised officer to prepare your card.');
         abort_unless($this->photoUrl($staff->picture) && $this->signatureUrl($staff->signiture) && trim((string) $staff->name) && trim((string) $staff->username),

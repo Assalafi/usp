@@ -733,6 +733,14 @@ class StaffController extends Controller
             return back()->with('error', 'Staff record not found.');
         }
 
+        // Every staff-card entry point, including the legacy download URL,
+        // must honour the same confirmed-payment rule as the card centre.
+        abort_unless(DB::table('invoices')
+            ->whereRaw('CAST(username AS UNSIGNED) = ?', [(int) $row->user_id])
+            ->where('description', 'ID CARDS')
+            ->where('status', 'Paid')
+            ->exists(), 422, 'This staff member must complete the ID-card payment before a card can be generated.');
+
         try {
             $unitName = (!empty($row->unit_id))
                 ? (DB::table('units')->where('id', $row->unit_id)->value('name') ?: '')

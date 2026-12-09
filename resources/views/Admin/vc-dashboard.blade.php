@@ -110,6 +110,7 @@
                 <a href="{{ url('/fees due') }}" class="vc-journey-item"><span class="vc-journey-number">04</span><span><strong>Fees and payments</strong><small>View the university’s payment position.</small></span><i class="fas fa-chevron-right"></i></a>
                 <a href="{{ url('/program') }}" class="vc-journey-item"><span class="vc-journey-number">05</span><span><strong>Academic structure</strong><small>View faculties, departments and programmes.</small></span><i class="fas fa-chevron-right"></i></a>
                 <a href="{{ url('/election live') }}" class="vc-journey-item"><span class="vc-journey-number">06</span><span><strong>Live election</strong><small>Monitor the current election activity.</small></span><i class="fas fa-chevron-right"></i></a>
+                <a href="{{ url('/student-id-card/summary') }}" class="vc-journey-item"><span class="vc-journey-number">07</span><span><strong>ID-card production</strong><small>Review cards produced, collected and stock.</small></span><i class="fas fa-chevron-right"></i></a>
             </div>
         </section>
     </div>

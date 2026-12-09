@@ -37,6 +37,13 @@
                     <span class="pcoded-mtext">Profile</span>
                 </a>
             </li>
+            <li class="nav-item @if ($page == 'payment') active @endif">
+                <a href="/payment" class="nav-link">
+                    <span class="pcoded-micon"><i class="fas fa-credit-card"></i></span>
+                    <span class="pcoded-mtext">Payments</span>
+                </a>
+            </li>
+            @php $skiplinks[] = '/payment'; @endphp
             @if ($nav_allo == 1)
                 <li class="nav-item">
                     <a href="/my-lecture-timetable" class="nav-link">
@@ -341,7 +348,6 @@
             </li>
             <li class="nav-item pcoded-hasmenu @if (
                 $page == 'students list' ||
-                    $page == 'student id card' ||
                     $page == 'course material' ||
                     $page == 'session history' ||
                     $page == 'attendance' ||
@@ -353,8 +359,6 @@
                 <ul class="pcoded-submenu">
                     <li class="@if ($page == 'students list') active @endif"><a href="/students list"
                             class="">Students List/Info</a></li>
-                    <li class="@if ($page == 'student id card') active @endif"><a href="/student id card"
-                            class="">Student ID Card</a></li>
                     <li class="@if ($page == 'session history') active @endif"><a href="/session history"
                             class="">Student Session</a></li>
                     <li class="@if ($page == 'change of course admin') active @endif"><a href="/change-of-course/admin"
@@ -371,6 +375,16 @@
                             class="">Assignment</a></li> --}}
                     {{-- <li class="@if ($page == 'student exit') active @endif"><a href="/student exit"
                             class="">Leave</a></li> --}}
+                </ul>
+            </li>
+            <li class="nav-item pcoded-hasmenu @if ($page == 'student id card' || $page == 'student id card summary') pcoded-trigger active @endif">
+                <a href="#!" class="nav-link">
+                    <span class="pcoded-micon"><i class="fas fa-id-card"></i></span>
+                    <span class="pcoded-mtext">ID Card Production</span>
+                </a>
+                <ul class="pcoded-submenu">
+                    <li class="@if ($page == 'student id card') active @endif"><a href="/student id card" class="">Card Production Centre</a></li>
+                    <li class="@if ($page == 'student id card summary') active @endif"><a href="/student-id-card/summary" class="">Production Summary</a></li>
                 </ul>
             </li>
             <li class="nav-item pcoded-hasmenu @if (

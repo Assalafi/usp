@@ -54,6 +54,13 @@ class CheckRoleAccess
         if (in_array($page, ['fees-due/school-summary', 'fees-due/school-records', 'fees-due/ug-summary'], true)) {
             $page = 'fees due';
         }
+        // The executive ID-card report is available from the VC dashboard.
+        // A VC may not have the operational card-centre grant, so allow the
+        // dedicated read-only report to reach its own role/permission check.
+        if (str_starts_with($page, 'student-id-card/summary')
+            && \App\Support\PortalPermission::hasAnyRole(['VC', 'Vice-Chancellor', 'Vice Chancellor'])) {
+            return $next($request);
+        }
         // Student ID-card preview and generation endpoints are asynchronous
         // children of the same permission-controlled management page.
         if (str_starts_with($page, 'student-id-card/')) {
