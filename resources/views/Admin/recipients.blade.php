@@ -90,6 +90,7 @@
                                                 <option value="4">PG · ONLINE</option>
                                                 <option value="5">PG · RESERVE</option>
                                                 <option value="6">PG · NEW STUDENT</option>
+                                                <option value="pg">ALL PG TYPES</option>
                                             </select>
                                         </div>
                                         <div class="form-group col-md-2">
@@ -141,6 +142,7 @@
                                                 <option value="4">PG · ONLINE</option>
                                                 <option value="5">PG · RESERVE</option>
                                                 <option value="6">PG · NEW STUDENT</option>
+                                                <option value="pg">ALL PG TYPES</option>
                                             </select>
                                         </div>
                                         <div class="form-group col-md-3">

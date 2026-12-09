@@ -24,6 +24,9 @@ use Dompdf\Options;
 
 class HostelController extends Controller
 {
+    /** PG allocation categories in the shared UG hostel inventory. */
+    private const PG_BED_TYPES = [4, 5, 6];
+
     /**
      * Determine whether the currently signed-in undergraduate may reserve a
      * hostel bed. This is intentionally evaluated before a reservation is
@@ -511,6 +514,7 @@ class HostelController extends Controller
             4 => 'PG · Online allocation',
             5 => 'PG · Reserved allocation',
             6 => 'PG · New student',
+            'pg' => 'All PG allocations',
         ];
 
         $query = $this->bedSpaceQuery($request);
@@ -546,6 +550,7 @@ class HostelController extends Controller
             4 => 'PG · Online allocation',
             5 => 'PG · Reserved allocation',
             6 => 'PG · New student',
+            'pg' => 'All PG allocations',
         ];
         $rows = $this->bedSpaceQuery($request)
             ->addSelect([
@@ -571,7 +576,7 @@ class HostelController extends Controller
             'Hall' => $request->input('hall', 'All halls'),
             'Category' => $request->input('category', 'All categories'),
             'Assignment type' => $request->filled('bed_type') && $request->input('bed_type') !== 'all'
-                ? ($bedTypes[(int) $request->input('bed_type')] ?? 'Other') : 'All types',
+                ? ($bedTypes[(string) $request->input('bed_type')] ?? 'Other') : 'All types',
             'View' => $request->input('status', '') === '1' ? 'Occupied only'
                 : ($request->input('status', '') === 'all' ? 'Available and occupied' : 'Available only'),
             'Search' => $request->input('search', '') ?: 'All locations',
@@ -626,7 +631,8 @@ class HostelController extends Controller
             ->select('hostel.id', 'hostel.hall', 'hostel.block', 'hostel.room', 'hostel.bed', 'hostel.status', 'hostel.room_type', 'hostel.bed_type', 'hostel.category', 'hostel.occupant')
             ->when($request->filled('hall') && $request->input('hall') !== 'all', fn ($q) => $q->where('hostel.hall', $request->input('hall')))
             ->when($request->filled('category') && $request->input('category') !== 'all', fn ($q) => $q->where('hostel.category', $request->input('category')))
-            ->when($request->filled('bed_type') && $request->input('bed_type') !== 'all', fn ($q) => $q->where('hostel.bed_type', (int) $request->input('bed_type')))
+            ->when($request->input('bed_type') === 'pg', fn ($q) => $q->whereIn('hostel.bed_type', self::PG_BED_TYPES))
+            ->when($request->filled('bed_type') && !in_array((string) $request->input('bed_type'), ['all', 'pg'], true), fn ($q) => $q->where('hostel.bed_type', (int) $request->input('bed_type')))
             ->when($request->filled('room_type') && $request->input('room_type') !== 'all', fn ($q) => $q->where('hostel.room_type', $request->input('room_type')))
             ->when($request->filled('status') && $request->input('status') !== 'all', fn ($q) => $q->where('hostel.status', (int) $request->input('status')))
             ->when(!$request->filled('status'), fn ($q) => $q->where('hostel.status', 0))
@@ -655,6 +661,7 @@ class HostelController extends Controller
             4 => 'PG · Online allocation',
             5 => 'PG · Reserved allocation',
             6 => 'PG · New student',
+            'pg' => 'All PG allocations',
         ];
 
         $query = $this->recipientsQuery($request);
@@ -700,6 +707,7 @@ class HostelController extends Controller
             4 => 'PG · Online allocation',
             5 => 'PG · Reserved allocation',
             6 => 'PG · New student',
+            'pg' => 'All PG allocations',
         ];
         $rows = $this->recipientsQuery($request)
             ->addSelect([
@@ -733,7 +741,7 @@ class HostelController extends Controller
         $filters = collect([
             'Hall' => $request->input('hall', 'All halls'),
             'Assignment type' => $request->filled('bed_type') && $request->input('bed_type') !== 'all'
-                ? ($bedTypes[(int) $request->input('bed_type')] ?? 'Other') : 'All types',
+                ? ($bedTypes[(string) $request->input('bed_type')] ?? 'Other') : 'All types',
             'Payment' => $request->filled('hostel_payment') && $request->input('hostel_payment') !== 'all'
                 ? ((int) $request->input('hostel_payment') === 1 ? 'Confirmed' : 'Pending') : 'All statuses',
             'Search' => $request->input('search', '') ?: 'All students',
@@ -788,7 +796,8 @@ class HostelController extends Controller
                 'students.fullname as student_name', 'students.user_id'
             )
             ->when($request->filled('hall') && $request->input('hall') !== 'all', fn ($q) => $q->where('hostel.hall', $request->input('hall')))
-            ->when($request->filled('bed_type') && $request->input('bed_type') !== 'all', fn ($q) => $q->where('hostel.bed_type', (int) $request->input('bed_type')))
+            ->when($request->input('bed_type') === 'pg', fn ($q) => $q->whereIn('hostel.bed_type', self::PG_BED_TYPES))
+            ->when($request->filled('bed_type') && !in_array((string) $request->input('bed_type'), ['all', 'pg'], true), fn ($q) => $q->where('hostel.bed_type', (int) $request->input('bed_type')))
             ->when($request->filled('hostel_payment') && $request->input('hostel_payment') !== 'all', fn ($q) => $q->where('hostel.hostel_payment', (int) $request->input('hostel_payment')))
             ->when($request->filled('search'), function ($q) use ($request) {
                 $search = trim((string) $request->input('search'));
@@ -1022,13 +1031,15 @@ class HostelController extends Controller
             4 => 'PG · Online allocation',
             5 => 'PG · Reserved allocation',
             6 => 'PG · New student',
+            'pg' => 'All PG allocations',
         ];
 
         $query = DB::table('hostel')
             ->select('id', 'hall', 'block', 'room', 'bed', 'status', 'room_type', 'bed_type', 'category', 'occupant', 'payment_method', 'flag')
             ->when($request->filled('hall') && $request->input('hall') !== 'all', fn ($q) => $q->where('hall', $request->input('hall')))
             ->when($request->filled('category') && $request->input('category') !== 'all', fn ($q) => $q->where('category', $request->input('category')))
-            ->when($request->filled('bed_type') && $request->input('bed_type') !== 'all', fn ($q) => $q->where('bed_type', (int) $request->input('bed_type')))
+            ->when($request->input('bed_type') === 'pg', fn ($q) => $q->whereIn('bed_type', self::PG_BED_TYPES))
+            ->when($request->filled('bed_type') && !in_array((string) $request->input('bed_type'), ['all', 'pg'], true), fn ($q) => $q->where('bed_type', (int) $request->input('bed_type')))
             ->when(!$request->filled('bed_type'), fn ($q) => $q->where('bed_type', 0))
             ->when($request->filled('room_type') && $request->input('room_type') !== 'all', fn ($q) => $q->where('room_type', $request->input('room_type')))
             ->when($request->filled('payment_method') && $request->input('payment_method') !== 'all', function ($q) use ($request) {
@@ -1072,8 +1083,12 @@ class HostelController extends Controller
         ];
         $data['data'] = $query->paginate(50)->withQueryString();
         $hallQuery = DB::table('hostel')->select('hall')->whereNotNull('hall')->where('hall', '<>', '');
-        if (!$request->filled('bed_type') || $request->input('bed_type') !== 'all') {
-            $hallQuery->where('bed_type', $request->filled('bed_type') ? (int) $request->input('bed_type') : 0);
+        if ($request->input('bed_type') === 'pg') {
+            $hallQuery->whereIn('bed_type', self::PG_BED_TYPES);
+        } elseif ($request->filled('bed_type') && $request->input('bed_type') !== 'all') {
+            $hallQuery->where('bed_type', (int) $request->input('bed_type'));
+        } elseif (!$request->filled('bed_type')) {
+            $hallQuery->where('bed_type', 0);
         }
         $data['hall'] = $hallQuery->groupBy('hall')->orderBy('hall', 'asc')->get();
         $categoryQuery = DB::table('hostel')->select('category')->whereNotNull('category')->where('category', '<>', '');
