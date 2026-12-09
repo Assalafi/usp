@@ -23,10 +23,9 @@ class HostelApiController extends Controller
     private const PG_NEW_STUDENT_BED_TYPE = 6;
 
     /**
-     * The PG administration portal uses the shared UG inventory, but is
-     * deliberately restricted to the PG reserved category (bed_type = 5).
-     * Keeping this guard in the API means a caller cannot broaden the scope
-     * by changing a filter in the browser.
+     * The PG administration portal uses the shared UG inventory and can view
+     * all PG categories (online, reserved, and new-student). Allocation is
+     * still restricted to the reserved category in the allocation endpoint.
      */
     private function requirePgAdminRequest(Request $request): void
     {
