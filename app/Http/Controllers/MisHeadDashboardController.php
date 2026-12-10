@@ -13,17 +13,22 @@ class MisHeadDashboardController extends Controller
 
     public function index()
     {
+        return view('main', array_merge(['page' => 'dashboards'], $this->dashboardData()));
+    }
+
+    /** Data shared by the standard dashboard entry point and the legacy URL. */
+    public function dashboardData(): array
+    {
         $staff = $this->currentMisHead();
         $unitName = DB::table('units')->where('id', self::UNIT_ID)->value('name') ?: 'Unit 35';
 
-        return view('main', [
-            'page' => 'mis head dashboard',
+        return [
             'title' => 'MIS HEAD DASHBOARD',
             'misHead' => $staff,
             'misUnitName' => $unitName,
             'misSummary' => $this->cardSummary(),
             'misStaffCount' => $this->unitStaffQuery()->count(),
-        ]);
+        ];
     }
 
     public function staff()

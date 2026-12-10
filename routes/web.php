@@ -1096,6 +1096,15 @@ Route::get('dash', function () {
         return redirect('/');
     }
     if (session('accType') == 'Staff') {
+        $misHead = DB::table('staff')->where('username', session('username'))->first(['appointment', 'unit_id']);
+        if ($misHead
+            && strtoupper(trim((string) ($misHead->appointment ?? ''))) === 'MIS HEAD'
+            && (int) ($misHead->unit_id ?? 0) === 35) {
+            return view('main', array_merge(
+                ['page' => 'dashboards'],
+                app(MisHeadDashboardController::class)->dashboardData()
+            ));
+        }
         return view('main', ['page' => 'dashboards']);
     } elseif (session('accType') == 'Admin') {
         return view('main', ['page' => 'dashboard']);
