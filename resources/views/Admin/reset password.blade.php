@@ -35,7 +35,7 @@
             @csrf
             <div class="input-group mb-3">
                 <input id="username" type="text" class="form-control" name="username" required
-                    placeholder="Enter ID Number or JAMB NO.">
+                    placeholder="Enter ID number, JAMB number, or complete email">
             </div>
             <input type="submit" class="btn btn-primary shadow-2 mb-4" name="submit" value="Update">
         </form>

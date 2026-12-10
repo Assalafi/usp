@@ -416,17 +416,64 @@ class LoginController extends Controller
         if (!session()->has('log')) {
             return redirect('/');
         }
-        $username = $req->username;
+        $username = trim((string) $req->input('username'));
+        if ($username === '') {
+            return redirect('/reset-passwords')->with('error', 'Enter the user ID number, JAMB number, or complete email address.');
+        }
+
+        // Reset requests come from several account types.  Transfer accounts
+        // use their email address as the users.username value, while older
+        // records may have different casing or stray whitespace.  Resolve the
+        // account once, using a normalized lookup, then reset only that exact
+        // user record.
+        $normalizedUsername = mb_strtolower($username);
+        $account = User::query()
+            ->select('id', 'username', 'accType')
+            ->whereRaw('LOWER(TRIM(username)) = ?', [$normalizedUsername])
+            ->first();
+
+        // A transfer application keeps the account email and linked user ID;
+        // this fallback repairs legacy records where users.username and the
+        // application email were not stored in exactly the same format.
+        if (!$account) {
+            $transferUserId = DB::table('inter_university_transfer')
+                ->whereRaw('LOWER(TRIM(email)) = ?', [$normalizedUsername])
+                ->whereNotNull('user_id')
+                ->value('user_id');
+            if ($transferUserId) {
+                $account = User::query()->select('id', 'username', 'accType')->find($transferUserId);
+            }
+        }
+
+        // Administrators sometimes enter the local part with a domain suffix
+        // (for example, name.com) instead of the complete mailbox.  Accept it
+        // only when it resolves to one—and only one—Transfer account, so a
+        // broad or ambiguous match can never reset the wrong user.
+        if (!$account && !str_contains($normalizedUsername, '@')) {
+            $localPart = preg_replace('/\\.(?:com|net|org|ng|edu)(?:\\.ng)?$/', '', $normalizedUsername);
+            if ($localPart && $localPart !== $normalizedUsername) {
+                $transferAccounts = User::query()
+                    ->select('id', 'username', 'accType')
+                    ->where('accType', 'Transfer')
+                    ->whereRaw('LOWER(username) LIKE ?', [$localPart . '@%'])
+                    ->limit(2)
+                    ->get();
+                if ($transferAccounts->count() === 1) {
+                    $account = $transferAccounts->first();
+                }
+            }
+        }
+
         $newPassword = str_pad(rand(0, 99999999), 8, '0', STR_PAD_LEFT);
 
-        $applicant_id = Applicant::where('username', $username)->value('user_id');
+        $applicant_id = Applicant::whereRaw('LOWER(TRIM(username)) = ?', [$normalizedUsername])->value('user_id');
         if($applicant_id > 0){
             User::where('id', $applicant_id)->update([
                 'password' => Hash::make($newPassword),
             ]);
             return redirect('/reset-passwords')->with('success', "Password for $username reset successfully. New password: $newPassword");
         }
-        $user_id = Student::where('username', $username)->value('user_id');
+        $user_id = Student::whereRaw('LOWER(TRIM(username)) = ?', [$normalizedUsername])->value('user_id');
         if ($user_id > 0) {
             User::where('id', $user_id)->update([
                 'password' => Hash::make($newPassword),
@@ -441,7 +488,9 @@ class LoginController extends Controller
                 return redirect('/reset-passwords')->with('success', "Password for {$student->username} reset successfully. New password: $newPassword");
             } else {
                 // maybe is staff
-                $user_id = User::where('username', $username)->value('id');
+                $user_id = $account ? $account->id : User::query()
+                    ->whereRaw('LOWER(TRIM(username)) = ?', [$normalizedUsername])
+                    ->value('id');
                 if ($user_id > 0) {
                     if (session('accType') != 'Admin') {
                         // return redirect('/reset-passwords')->with('error', 'You are not authorized to reset this password');
