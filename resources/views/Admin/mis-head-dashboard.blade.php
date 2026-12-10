@@ -26,7 +26,14 @@
         <section class="mis-grid">
             @foreach($cards as $card)
                 @php $value = $card[1] === null ? ($misStaffCount ?? 0) : ($summary[$card[1]] ?? 0); @endphp
-                <article class="mis-stat mis-{{ $card[4] }}"><span class="mis-stat-icon"><i class="fas {{ $card[3] }}"></i></span><div><small>{{ $card[0] }}</small><strong>{{ number_format((int) $value) }}</strong><span>{{ $card[2] }}</span></div></article>
+                <article class="mis-stat mis-{{ $card[4] }}">
+                    <div class="mis-stat-head">
+                        <small>{{ $card[0] }}</small>
+                        <span class="mis-stat-icon" aria-hidden="true"><i class="fas {{ $card[3] }}"></i></span>
+                    </div>
+                    <strong>{{ number_format((int) $value) }}</strong>
+                    <span class="mis-stat-note">{{ $card[2] }}</span>
+                </article>
             @endforeach
         </section>
         <section class="mis-panels"><a href="{{ url('/student-id-card/summary') }}" class="mis-panel-link"><span class="mis-panel-icon"><i class="fas fa-chart-column"></i></span><span><strong>Open full ID-card report</strong><small>Review filters, production history and inventory details.</small></span><i class="fas fa-arrow-right"></i></a><a href="{{ url('/mis-head/staff') }}" class="mis-panel-link"><span class="mis-panel-icon"><i class="fas fa-people-group"></i></span><span><strong>View staff in {{ $misUnitName ?? 'the MIS unit' }}</strong><small>See active staff assigned to unit 35.</small></span><i class="fas fa-arrow-right"></i></a></section>
@@ -40,4 +47,13 @@
 .mis-stat-icon{box-sizing:border-box;font-size:1rem;line-height:1}
 .mis-stat-icon i{display:block;width:1em;height:1em;line-height:1;text-align:center}
 @media(max-width:600px){.mis-stat{align-items:center}.mis-stat-icon{width:32px;height:32px;margin-top:0;border-radius:9px}}
+/* Compact executive metric cards: the icon supports the metric instead of
+   competing with its value. */
+.mis-stat{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:0;min-height:132px;padding:17px 18px;border-left-width:3px}
+.mis-stat-head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.mis-stat-head small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.76rem;font-weight:700;color:#526b87}
+.mis-stat-icon{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;margin:0;border-radius:11px;font-size:.92rem;box-shadow:0 5px 12px rgba(25,53,88,.12)}
+.mis-stat strong{margin:12px 0 4px;font-size:1.7rem;line-height:1;color:#102b4a;font-weight:700}
+.mis-stat-note{color:#7a8da5!important;font-size:.7rem!important;line-height:1.35}
+@media(max-width:600px){.mis-stat{min-height:112px;padding:13px 12px}.mis-stat-head small{font-size:.64rem}.mis-stat-icon{flex-basis:31px;width:31px;height:31px;border-radius:9px;font-size:.72rem}.mis-stat strong{margin:9px 0 3px;font-size:1.25rem}.mis-stat-note{font-size:.61rem!important}}
 </style>
