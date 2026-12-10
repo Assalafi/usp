@@ -983,8 +983,13 @@ class StudentIdCardController extends Controller
                 ?: ($student->faculty ?: 'Not recorded');
             $programRecord = DB::table('program')
                 ->where('code', $student->program)
-                ->first(['title', 'duration']);
+                ->first(['title', 'duration', 'award']);
             $programTitle = $programRecord?->title ?: ($student->program ?: 'Not recorded');
+            $award = trim((string) ($programRecord?->award ?? ''));
+            if ($award !== '' && stripos($programTitle, $award) !== 0) {
+                $programTitle = $award . ' ' . $programTitle;
+            }
+            $facultyTitle = preg_replace('/^FACULTY\s+OF\s+/i', '', trim($facultyTitle));
 
             $photoPath = $this->firstExistingPath([
                 $student->picture ? public_path('storage/picture/' . $student->picture) : null,
@@ -1033,27 +1038,30 @@ class StudentIdCardController extends Controller
                 'fontDir' => storage_path('fonts'),
             ]);
             $dompdf = new Dompdf($options);
-            $html = View::make('pdf.student-id-card', [
+            $html = View::make('pdf.student-id-card-reference', [
                 'student' => $student,
                 'facultyTitle' => $facultyTitle,
                 'programTitle' => $programTitle,
                 'matric' => $matric,
                 'fullName' => $fullName,
-                'issueDate' => $issueDate,
-                'expiryDate' => $expiryDate,
-                'photo' => $this->cardImage($photoPath, 21, 22.5),
-                'signature' => $this->cardImage($signaturePath, 19, 6.5),
-                'registrarSignature' => $this->cardImage($registrarSignaturePath, 19, 6.5),
-                'logo' => $this->cardImage($logoPath, 9, 11),
+                'issueDate' => \Carbon\Carbon::parse($issueDate)->format('d/m/Y'),
+                'expiryDate' => \Carbon\Carbon::parse($expiryDate)->format('Y'),
+                'frontCorner' => $this->toDataUri(public_path('card/ug-corner-front.svg')),
+                'backCorner' => $this->toDataUri(public_path('card/ug-corner-back.svg')),
+                'chipData' => $this->toDataUri(public_path('card/ug-chip.svg')),
+                'photo' => $this->cardImage($photoPath, 30, 28.5),
+                'signature' => $this->cardImage($signaturePath, 20, 7),
+                'registrarSignature' => $this->cardImage($registrarSignaturePath, 20, 7),
+                'logo' => $this->cardImage($logoPath, 11, 13),
                 'qrData' => $this->makeQrDataUri($qrData),
-                'nameText' => $this->fitCardText($dompdf, $fullName, 47, 2, 8.6, 6),
-                'matricText' => $this->fitCardText($dompdf, $matric, 47, 1, 7.4, 4.8),
-                'programText' => $this->fitCardText($dompdf, $programTitle, 47, 2, 6.6, 5.2),
-                'facultyText' => $this->fitCardText($dompdf, $facultyTitle, 47, 2, 6, 5),
-                'stateText' => $this->fitCardText($dompdf, $student->state_origin ?: 'Not recorded', 22, 1, 6, 4.5),
-                'nationalityText' => $this->fitCardText($dompdf, $student->country ?: 'Not recorded', 22, 1, 6, 4.5),
-                'kinText' => $this->fitCardText($dompdf, $student->kin_name ?: 'Not recorded', 47, 2, 6.2, 5),
-                'kinPhoneText' => $this->fitCardText($dompdf, $student->kin_phone ?: 'Not recorded', 47, 1, 6.8, 5),
+                'nameText' => $this->fitCardText($dompdf, $fullName, 50.5, 2, 7.2, 5),
+                'matricText' => $this->fitCardText($dompdf, $matric, 36, 1, 8, 5),
+                'programText' => $this->fitCardText($dompdf, $programTitle, 36.5, 2, 6.1, 4),
+                'facultyText' => $this->fitCardText($dompdf, $facultyTitle, 36.5, 2, 6.1, 4),
+                'stateText' => $this->fitCardText($dompdf, $student->state_origin ?: 'Not recorded', 36.5, 1, 6.1, 4),
+                'nationalityText' => $this->fitCardText($dompdf, $student->country ?: 'Not recorded', 36.5, 1, 6.1, 4),
+                'kinText' => $this->fitCardText($dompdf, $student->kin_name ?: 'Not recorded', 30.5, 2, 6.4, 4.2),
+                'kinPhoneText' => $this->fitCardText($dompdf, $student->kin_phone ?: 'Not recorded', 30.5, 1, 6.4, 4.2),
             ])->render();
 
             $dompdf->loadHtml($html, 'UTF-8');
