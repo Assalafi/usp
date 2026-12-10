@@ -1,0 +1,118 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+class MisHeadDashboardController extends Controller
+{
+    private const UNIT_ID = 35;
+    private const APPOINTMENT = 'MIS HEAD';
+
+    public function index()
+    {
+        $staff = $this->currentMisHead();
+        $unitName = DB::table('units')->where('id', self::UNIT_ID)->value('name') ?: 'Unit 35';
+
+        return view('main', [
+            'page' => 'mis head dashboard',
+            'title' => 'MIS HEAD DASHBOARD',
+            'misHead' => $staff,
+            'misUnitName' => $unitName,
+            'misSummary' => $this->cardSummary(),
+            'misStaffCount' => $this->unitStaffQuery()->count(),
+        ]);
+    }
+
+    public function staff()
+    {
+        $this->currentMisHead();
+        $unitName = DB::table('units')->where('id', self::UNIT_ID)->value('name') ?: 'Unit 35';
+        $staff = $this->unitStaffQuery()->orderBy('s.name')->get();
+
+        return view('main', [
+            'page' => 'mis head staff',
+            'title' => 'MIS UNIT STAFF',
+            'misUnitName' => $unitName,
+            'misStaff' => $staff,
+        ]);
+    }
+
+    private function currentMisHead(): object
+    {
+        abort_unless(session()->has('log') && strtolower(trim((string) session('accType'))) === 'staff', 403);
+
+        $staff = DB::table('staff')->where('username', session('username'))->first();
+        $appointment = strtoupper(trim((string) ($staff->appointment ?? session('appointment') ?? '')));
+        abort_unless($staff && $appointment === self::APPOINTMENT && (int) ($staff->unit_id ?? 0) === self::UNIT_ID, 403,
+            'This dashboard is available to the MIS Head assigned to the MIS unit.');
+
+        return $staff;
+    }
+
+    private function unitStaffQuery()
+    {
+        return DB::table('staff as s')
+            ->leftJoin('designations as d', 'd.id', '=', 's.designation_id')
+            ->where('s.unit_id', self::UNIT_ID)
+            ->where('s.status', '1')
+            ->select([
+                's.id', 's.username', 's.name', 's.staff_category', 's.appointment',
+                's.department', 's.phone', 's.email', 's.picture',
+                DB::raw("COALESCE(NULLIF(s.current_rank, ''), NULLIF(d.name, '')) as designation"),
+            ]);
+    }
+
+    private function cardSummary(): array
+    {
+        $summary = [
+            'produced' => 0, 'collected' => 0, 'awaiting_collection' => 0,
+            'awaiting_production' => 0, 'inventory_received' => 0,
+            'planned_production' => 0, 'damaged' => 0, 'available_stock' => 0,
+            'inventory_batches' => 0,
+        ];
+
+        if (Schema::hasTable('student_id_card_generations')) {
+            $row = DB::table('student_id_card_generations')
+                ->selectRaw('COUNT(*) as produced, SUM(CASE WHEN collected_at IS NOT NULL THEN 1 ELSE 0 END) as collected')
+                ->whereNotNull('generated_at')->first();
+            $summary['produced'] += (int) ($row->produced ?? 0);
+            $summary['collected'] += (int) ($row->collected ?? 0);
+        }
+        if (Schema::hasTable('staff_id_card_generations')) {
+            $row = DB::table('staff_id_card_generations as g')
+                ->join('staff as s', 's.id', '=', 'g.staff_id')
+                ->selectRaw('COUNT(*) as produced, SUM(CASE WHEN g.collected_at IS NOT NULL THEN 1 ELSE 0 END) as collected')
+                ->whereNotNull('g.generated_at')->first();
+            $summary['produced'] += (int) ($row->produced ?? 0);
+            $summary['collected'] += (int) ($row->collected ?? 0);
+        }
+
+        if (Schema::hasTable('student_id_card_inventory_items')) {
+            $row = DB::table('student_id_card_inventory_items')->where('status', 'active')
+                ->selectRaw('COUNT(*) as batches, COALESCE(SUM(quantity),0) as received, COALESCE(SUM(expected_production),0) as planned')->first();
+            $summary['inventory_batches'] = (int) ($row->batches ?? 0);
+            $summary['inventory_received'] = (int) ($row->received ?? 0);
+            $summary['planned_production'] = (int) ($row->planned ?? 0);
+        }
+        if (Schema::hasTable('student_id_card_damage_records')) {
+            $summary['damaged'] = (int) DB::table('student_id_card_damage_records')->where('status', 'active')->sum('quantity');
+        }
+
+        $summary['awaiting_collection'] = max(0, $summary['produced'] - $summary['collected']);
+        $summary['available_stock'] = max(0, $summary['planned_production'] - $summary['produced'] - $summary['damaged']);
+
+        try {
+            $queue = app(StudentIdCardController::class)->summaryCounts(Request::create('/student-id-card/data', 'GET', [
+                'session' => 'all', 'status' => 'all', 'page' => 1, 'per_page' => 1,
+            ]));
+            $summary['awaiting_production'] = (int) ($queue['awaiting'] ?? 0);
+        } catch (\Throwable $exception) {
+            $summary['awaiting_production'] = 0;
+        }
+
+        return $summary;
+    }
+}

@@ -229,6 +229,7 @@
                                             </option>
                                             <option value="Staff">NONE</option>
                                             <option value="DSO">DSO</option>
+                                            <option value="MIS HEAD">MIS Head</option>
                                             <option value="HOD">HOD</option>
                                             <option value="DEAN">DEAN</option>
                                             <option value="PROVOST">PROVOST</option>

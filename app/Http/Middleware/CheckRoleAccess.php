@@ -70,6 +70,16 @@ class CheckRoleAccess
             $page = 'admin/remita-finance-live';
         }
 
+        // MIS Head pages are tied to the appointment and the MIS unit, not
+        // to a broad staff permission. The controller repeats this guard so
+        // direct requests and stale navigation entries remain safe.
+        if ($accountType === 'staff'
+            && in_array($page, ['mis-head', 'mis-head/staff'], true)
+            && \App\Support\PortalPermission::hasRole('MIS HEAD')
+            && (int) \Illuminate\Support\Facades\DB::table('staff')->where('username', session('username'))->value('unit_id') === 35) {
+            return $next($request);
+        }
+
         if (in_array($page, $this->except)) {
             return $next($request);
         }

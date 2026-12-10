@@ -150,6 +150,11 @@ class StaffController extends Controller
         }
 
         $datas = array_map('strtoupper', $datas);
+        if (strtoupper(trim((string) ($datas['appointment'] ?? ''))) === 'MIS HEAD') {
+            $datas['appointment'] = 'MIS HEAD';
+            $datas['unit_id'] = 35;
+            $datas['unit'] = DB::table('units')->where('id', 35)->value('name') ?: ($datas['unit'] ?? '');
+        }
         $id = $datas['username'];
         $name = $datas['name'];
         $existingUser = User::where('username', $id)->first();
@@ -224,6 +229,12 @@ class StaffController extends Controller
             if (is_string($value) && !in_array($key, $dateFields) && !in_array($key, $caseSensitiveFields)) {
                 $datas[$key] = strtoupper($value);
             }
+        }
+
+        if (strtoupper(trim((string) ($datas['appointment'] ?? ''))) === 'MIS HEAD') {
+            $datas['appointment'] = 'MIS HEAD';
+            $datas['unit_id'] = 35;
+            $datas['unit'] = DB::table('units')->where('id', 35)->value('name') ?: ($datas['unit'] ?? '');
         }
 
         // Remove uploaded file from data array to avoid strtoupper errors
