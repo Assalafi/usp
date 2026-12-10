@@ -60,19 +60,26 @@ if (isset($_GET['RRR']) && isset($_GET['orderID'])) {
         foreach ($des as $invoice) {
             if ($invoice->description == 'HOSTEL-MAINTENANCE/FEES') {
                 $destination = '/bed space reservations';
-                $username = DB::table('students')->where('user_id', $invoice->username)->select('username')->value('username');
-                if ($username) {
-                    $hostelQuery = DB::table('hostel')->where('occupant', $username);
-                    if (!empty($invoice->hostel_id)) {
-                        $hostelQuery->where('id', $invoice->hostel_id);
-                    } else {
-                        $hostelQuery->where(function ($query) {
-                            $query->whereNull('hostel_payment')->orWhere('hostel_payment', '!=', '1');
-                        })->orderBy('id');
+                if (!empty($invoice->hostel_id)) {
+                    DB::table('hostel')
+                        ->where('id', $invoice->hostel_id)
+                        ->whereNotNull('occupant')
+                        ->where('occupant', '<>', '')
+                        ->update(['hostel_payment' => '1']);
+                } else {
+                    $username = DB::table('students')->where('user_id', $invoice->username)->select('username')->value('username');
+                    if (!$username) {
+                        $username = DB::table('students')->where('username', $invoice->username)->select('username')->value('username');
                     }
-                    $hostelToSettle = $hostelQuery->first(['id']);
-                    if ($hostelToSettle) {
-                        DB::table('hostel')->where('id', $hostelToSettle->id)->update(['hostel_payment' => '1']);
+                    if ($username) {
+                        $hostelToSettle = DB::table('hostel')
+                            ->where('occupant', $username)
+                            ->where(function ($query) {
+                                $query->whereNull('hostel_payment')->orWhere('hostel_payment', '!=', '1');
+                            })->orderBy('id')->first(['id']);
+                        if ($hostelToSettle) {
+                            DB::table('hostel')->where('id', $hostelToSettle->id)->update(['hostel_payment' => '1']);
+                        }
                     }
                 }
             } elseif ($invoice->description == 'UNIVERSITY OF MAIDUGURI-1000127 FEES') {

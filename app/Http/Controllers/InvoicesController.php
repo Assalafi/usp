@@ -1235,30 +1235,41 @@ class InvoicesController extends Controller
             foreach ($invoices as $invoice) {
                 if ($invoice->description == 'HOSTEL-MAINTENANCE/FEES') {
                     // Update hostel payment status
-                    $username = DB::table('students')
-                        ->where('user_id', $invoice->username)
-                        ->value('username');
-
-                    if (!$username) {
-                        continue;
-                    }
-
-                    $hostelQuery = DB::table('hostel')->where('occupant', $username);
                     if (!empty($invoice->hostel_id)) {
-                        // New invoices are tied to exactly one assigned space.
-                        $hostelQuery->where('id', $invoice->hostel_id);
+                        // A verified invoice linked to a bed is authoritative.
+                        // Do not require a student lookup first: legacy/admin
+                        // records may store the student's number in username
+                        // instead of the internal users.id.
+                        DB::table('hostel')
+                            ->where('id', $invoice->hostel_id)
+                            ->whereNotNull('occupant')
+                            ->where('occupant', '<>', '')
+                            ->update(['hostel_payment' => '1']);
                     } else {
+                        $username = DB::table('students')
+                            ->where('user_id', $invoice->username)
+                            ->value('username');
+                        if (!$username) {
+                            $username = DB::table('students')
+                                ->where('username', $invoice->username)
+                                ->value('username');
+                        }
+                        if (!$username) {
+                            continue;
+                        }
+
+                        $hostelQuery = DB::table('hostel')->where('occupant', $username);
                         // Legacy invoice fallback: only settle one unpaid space,
                         // never every space owned by the student.
                         $hostelQuery->where(function ($query) {
                             $query->whereNull('hostel_payment')->orWhere('hostel_payment', '!=', '1');
                         })->orderBy('id');
-                    }
-                    $hostelToSettle = $hostelQuery->first(['id']);
-                    if ($hostelToSettle) {
-                        DB::table('hostel')
-                            ->where('id', $hostelToSettle->id)
-                            ->update(['hostel_payment' => '1']);
+                        $hostelToSettle = $hostelQuery->first(['id']);
+                        if ($hostelToSettle) {
+                            DB::table('hostel')
+                                ->where('id', $hostelToSettle->id)
+                                ->update(['hostel_payment' => '1']);
+                        }
                     }
                 } elseif ($invoice->description == 'UNIVERSITY OF MAIDUGURI-1000127 FEES') {
                     // Handle ID number assignment
@@ -1645,24 +1656,32 @@ class InvoicesController extends Controller
             foreach ($invoices as $invoice) {
                 if ($invoice->description == 'HOSTEL-MAINTENANCE/FEES') {
                     // Update hostel payment status
-                    $studentUsername = DB::table('students')
-                        ->where('user_id', $invoice->username)
-                        ->value('username');
-
-                    if ($studentUsername) {
-                        $hostelQuery = DB::table('hostel')->where('occupant', $studentUsername);
-                        if (!empty($invoice->hostel_id)) {
-                            $hostelQuery->where('id', $invoice->hostel_id);
-                        } else {
-                            $hostelQuery->where(function ($query) {
-                                $query->whereNull('hostel_payment')->orWhere('hostel_payment', '!=', '1');
-                            })->orderBy('id');
+                    if (!empty($invoice->hostel_id)) {
+                        DB::table('hostel')
+                            ->where('id', $invoice->hostel_id)
+                            ->whereNotNull('occupant')
+                            ->where('occupant', '<>', '')
+                            ->update(['hostel_payment' => '1']);
+                    } else {
+                        $studentUsername = DB::table('students')
+                            ->where('user_id', $invoice->username)
+                            ->value('username');
+                        if (!$studentUsername) {
+                            $studentUsername = DB::table('students')
+                                ->where('username', $invoice->username)
+                                ->value('username');
                         }
-                        $hostelToSettle = $hostelQuery->first(['id']);
-                        if ($hostelToSettle) {
-                            DB::table('hostel')
-                                ->where('id', $hostelToSettle->id)
-                                ->update(['hostel_payment' => '1']);
+                        if ($studentUsername) {
+                            $hostelToSettle = DB::table('hostel')
+                                ->where('occupant', $studentUsername)
+                                ->where(function ($query) {
+                                    $query->whereNull('hostel_payment')->orWhere('hostel_payment', '!=', '1');
+                                })
+                                ->orderBy('id')
+                                ->first(['id']);
+                            if ($hostelToSettle) {
+                                DB::table('hostel')->where('id', $hostelToSettle->id)->update(['hostel_payment' => '1']);
+                            }
                         }
                     }
                 } elseif ($invoice->description == 'UNIVERSITY OF MAIDUGURI-1000127 FEES') {

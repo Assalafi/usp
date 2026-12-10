@@ -1847,10 +1847,40 @@ class HostelController extends Controller
         // paid. Older allocations may have the payment recorded on the
         // invoice while the legacy hostel flag is still unset, so accept
         // either trusted payment marker.
-        $hasPaidInvoice = DB::table('invoices')
-            ->where('hostel_id', $hostel->id)
+        $paidInvoiceQuery = DB::table('invoices')
+            ->where('description', 'HOSTEL-MAINTENANCE/FEES')
             ->whereRaw('LOWER(status) = ?', ['paid'])
+            ->where('session', SystemSettingsController::getHostelFeesSession());
+
+        $hasPaidInvoice = (clone $paidInvoiceQuery)
+            ->where('hostel_id', $hostel->id)
             ->exists();
+
+        // Older online hostel invoices were created before hostel_id was added.
+        // Safely accept that legacy payment only when this student has exactly
+        // one assigned space, so a payment can never unlock the wrong bed.
+        if (!$hasPaidInvoice && session('accType') !== 'Admin') {
+            $studentSpaces = DB::table('hostel')
+                ->where('occupant', $hostel->occupant)
+                ->count();
+            if ($studentSpaces === 1) {
+                $studentUserId = DB::table('students')
+                    ->where('username', $hostel->occupant)
+                    ->value('user_id');
+                if ($studentUserId) {
+                    $hasPaidInvoice = (clone $paidInvoiceQuery)
+                        ->where('username', $studentUserId)
+                        ->whereNull('hostel_id')
+                        ->exists();
+                }
+            }
+        }
+
+        // Repair the legacy flag as soon as the verified permit is requested.
+        // This keeps the student page and the permit authorization in sync.
+        if ($hasPaidInvoice && (int) ($hostel->hostel_payment ?? 0) !== 1) {
+            DB::table('hostel')->where('id', $hostel->id)->update(['hostel_payment' => 1]);
+        }
         if ((int) ($hostel->hostel_payment ?? 0) !== 1 && !$hasPaidInvoice) {
             return redirect()->back()->with('error', 'The permit will be available after payment for this bed space is confirmed.');
         }
@@ -1873,9 +1903,24 @@ class HostelController extends Controller
         $hostel = DB::table('hostel')
             ->where('id', $id)
             ->where('status', 1)
-            ->where('hostel_payment', 1)
             ->first();
         if (!$hostel || empty($hostel->occupant)) {
+            return redirect()->back()->with('error', 'A permit is available only after the hostel payment has been recorded.');
+        }
+
+        if ((int) ($hostel->hostel_payment ?? 0) !== 1) {
+            $linkedPaid = DB::table('invoices')
+                ->where('hostel_id', $hostel->id)
+                ->where('description', 'HOSTEL-MAINTENANCE/FEES')
+                ->whereRaw('LOWER(status) = ?', ['paid'])
+                ->where('session', SystemSettingsController::getHostelFeesSession())
+                ->exists();
+            if ($linkedPaid) {
+                DB::table('hostel')->where('id', $hostel->id)->update(['hostel_payment' => 1]);
+                $hostel->hostel_payment = 1;
+            }
+        }
+        if ((int) ($hostel->hostel_payment ?? 0) !== 1) {
             return redirect()->back()->with('error', 'A permit is available only after the hostel payment has been recorded.');
         }
 
