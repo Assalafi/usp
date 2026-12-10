@@ -56,9 +56,9 @@
             @endforeach
         </section>
         <section class="mis-panels">
-            <a href="{{ url('/student-id-card/summary') }}" class="mis-panel-link">
-                <span class="mis-panel-icon"><i class="fas fa-chart-column"></i></span>
-                <span><strong>Open full ID-card report</strong><small>Review filters, production history and inventory details.</small></span>
+            <a href="{{ url('/student id card') }}" class="mis-panel-link">
+                <span class="mis-panel-icon"><i class="fas fa-id-card"></i></span>
+                <span><strong>Open card production centre</strong><small>Prepare, generate and collect student and staff cards.</small></span>
                 <i class="fas fa-arrow-right"></i>
             </a>
             <a href="{{ url('/mis-head/staff') }}" class="mis-panel-link">
