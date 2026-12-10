@@ -34,18 +34,18 @@ final class PortalPermission
         'assign' => 'Assign',
         'flag' => 'Flag',
         'unflag' => 'Unflag',
-        'idcard' => 'ID card',
-        'collect' => 'Mark ID card as collected',
-        'media' => 'Update student photo and signature',
+        'idcard' => 'Generate or open ID cards',
+        'collect' => 'Record ID-card collection',
+        'media' => 'Update card photo and signature',
         'issue' => 'Record an ID-card issue',
         'resolve_issue' => 'Resolve an ID-card issue',
         'inventory' => 'View ID-card inventory',
-        'inventory_item_create' => 'Add inventory items',
+        'inventory_item_create' => 'Register received card stock',
         'inventory_damage_create' => 'Register damaged cards',
         'inventory_update' => 'Update inventory records',
         'inventory_cancel' => 'Cancel inventory records',
         'inventory_export' => 'Export inventory reports',
-        'summary' => 'View ID-card management summary',
+        'summary' => 'View ID-card production summary',
         'getpdf' => 'PDF download',
         'status' => 'Change status',
         'password' => 'Password reset',
@@ -557,12 +557,21 @@ final class PortalPermission
 
     private static function actionForPath(string $path, string $name, string $uri, string $method): string
     {
-        // The Student ID Card Centre is delegated as a normal page with
-        // independent issue/reset actions. Read-only AJAX and details calls
-        // need only page access; issuing or opening a card requires `idcard`.
+        // The ID-card centre has one page permission plus independent action
+        // permissions for every state-changing or reporting endpoint. Keep
+        // this explicit: the generic path heuristics below must never turn a
+        // media, issue, inventory, or summary action into a plain page view.
         if (str_starts_with($path, 'student-id-card/')) {
+            $httpMethod = strtoupper($method);
             if (str_starts_with($path, 'student-id-card/summary/export')) return 'export';
             if (str_starts_with($path, 'student-id-card/summary')) return 'summary';
+            if (str_starts_with($path, 'student-id-card/inventory/items')) return 'inventory_item_create';
+            if (str_starts_with($path, 'student-id-card/inventory/damage')) return 'inventory_damage_create';
+            if (preg_match('#^student-id-card/inventory/[^/]+/[^/]+/cancel$#', $path)) return 'inventory_cancel';
+            if ($path === 'student-id-card/inventory') return 'inventory';
+            if ($path === 'student-id-card/issues/resolve') return 'resolve_issue';
+            if ($path === 'student-id-card/issues' && $httpMethod !== 'GET') return 'issue';
+            if ($path === 'student-id-card/media' && $httpMethod !== 'GET') return 'media';
             if (str_starts_with($path, 'student-id-card/staff/card/')) return 'idcard';
             if (str_contains($path, '/collect')) {
                 return 'collect';
