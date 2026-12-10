@@ -99,7 +99,7 @@
             @endif
         @endif
         @if (session('accType') == 'Staff')
-            @foreach ($role->where('page', '!=', 'Dashboard')->where('link', '!=', '/admin-applicant') as $role)
+            @foreach ($role->where('page', '!=', 'Dashboard')->where('link', '!=', '/admin-applicant')->whereNotIn('link', ['/mis-head', '/mis-head/staff']) as $role)
                 @if (!in_array($role->link, $skiplinks))
                     @php
                         $skiplinks[] = $role->link;
@@ -124,7 +124,7 @@
                     @endif
                 @endif
             @endforeach
-            @foreach ($nav->where('page', '!=', 'Dashboard')->where('link', '!=', '/staff-record')->where('link', '!=', '/staff-record-update')->where('link', '!=', '/admin-applicant') as $nav)
+            @foreach ($nav->where('page', '!=', 'Dashboard')->where('link', '!=', '/staff-record')->where('link', '!=', '/staff-record-update')->where('link', '!=', '/admin-applicant')->whereNotIn('link', ['/mis-head', '/mis-head/staff']) as $nav)
                 @if (!in_array($nav->link, $skiplinks))
                     @php
                         $skiplinks[] = $nav->link;
