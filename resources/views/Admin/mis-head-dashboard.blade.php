@@ -37,5 +37,7 @@
 /* Keep metric icons aligned with their text on every card size. */
 .mis-stat{align-items:flex-start}
 .mis-stat-icon{align-self:flex-start;margin-top:1px;width:42px;height:42px;border-radius:12px}
+.mis-stat-icon{box-sizing:border-box;font-size:1rem;line-height:1}
+.mis-stat-icon i{display:block;width:1em;height:1em;line-height:1;text-align:center}
 @media(max-width:600px){.mis-stat-icon{width:32px;height:32px;margin-top:0;border-radius:9px}}
 </style>
