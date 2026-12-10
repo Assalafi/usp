@@ -170,15 +170,6 @@
             @endif
 
             @if (\App\Support\PortalPermission::hasRole('MIS HEAD') && (int) DB::table('staff')->where('username', session('username'))->value('unit_id') === 35)
-                @if (!in_array('/mis-head', $skiplinks, true))
-                    @php $skiplinks[] = '/mis-head'; @endphp
-                    <li class="nav-item @if ($page == 'mis head dashboard') active @endif">
-                        <a href="/mis-head" class="nav-link">
-                            <span class="pcoded-micon"><i class="fas fa-chart-line"></i></span>
-                            <span class="pcoded-mtext">ID Card Production</span>
-                        </a>
-                    </li>
-                @endif
                 @if (!in_array('/mis-head/staff', $skiplinks, true))
                     @php $skiplinks[] = '/mis-head/staff'; @endphp
                     <li class="nav-item @if ($page == 'mis head staff') active @endif">

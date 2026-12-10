@@ -540,7 +540,11 @@
                         @include('Staff/' . $page)
                     @else
                         @if (session('accType') == 'Staff')
-                            @if ($page == 'dashboards' && \App\Support\PortalPermission::hasRole('VC'))
+                            @if ($page == 'dashboards'
+                                && \App\Support\PortalPermission::hasRole('MIS HEAD')
+                                && (int) DB::table('staff')->where('username', session('username'))->value('unit_id') === 35)
+                                @include('Admin.mis-head-dashboard')
+                            @elseif ($page == 'dashboards' && \App\Support\PortalPermission::hasRole('VC'))
                                 @include('Admin.vc-dashboard')
                             @else
                                 @include('Admin/' . $page)

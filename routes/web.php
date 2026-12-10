@@ -927,7 +927,9 @@ Route::get('/reference-data/{type}/bulk-upload', [ReferenceDataController::class
 Route::post('/reference-data/{type}/process-bulk-upload', [ReferenceDataController::class, 'processBulkUpload'])->middleware('role');
 Route::get('/reference-data/{type}/download-template', [ReferenceDataController::class, 'downloadTemplate'])->middleware('role');
 Route::post('/update-staff', [StaffController::class, 'update'])->middleware('role');
-Route::get('/mis-head', [MisHeadDashboardController::class, 'index'])->name('mis-head.dashboard')->middleware('role');
+// Keep the legacy URL working, but use the standard dashboard entry point.
+// The main dashboard selects the dedicated MIS view for the MIS Head appointment.
+Route::get('/mis-head', fn () => redirect('/dash'))->name('mis-head.dashboard')->middleware('role');
 Route::get('/mis-head/staff', [MisHeadDashboardController::class, 'staff'])->name('mis-head.staff')->middleware('role');
 Route::get('/hod staff roles', [HodStaffRoleController::class, 'index'])->name('hod.staff.roles')->middleware('role');
 Route::post('/hod staff roles/assign', [HodStaffRoleController::class, 'assign'])->name('hod.staff.roles.assign')->middleware('role');
@@ -1094,12 +1096,6 @@ Route::get('dash', function () {
         return redirect('/');
     }
     if (session('accType') == 'Staff') {
-        $misHead = DB::table('staff')->where('username', session('username'))->first(['appointment', 'unit_id']);
-        if ($misHead
-            && strtoupper(trim((string) ($misHead->appointment ?? ''))) === 'MIS HEAD'
-            && (int) ($misHead->unit_id ?? 0) === 35) {
-            return redirect('/mis-head');
-        }
         return view('main', ['page' => 'dashboards']);
     } elseif (session('accType') == 'Admin') {
         return view('main', ['page' => 'dashboard']);
