@@ -1048,7 +1048,6 @@ class StudentIdCardController extends Controller
                 'expiryDate' => \Carbon\Carbon::parse($expiryDate)->format('Y'),
                 'frontCorner' => $this->toDataUri(public_path('card/ug-corner-front.svg')),
                 'backCorner' => $this->toDataUri(public_path('card/ug-corner-back.svg')),
-                'chipData' => $this->toDataUri(public_path('card/ug-chip.svg')),
                 'photo' => $this->cardImage($photoPath, 30, 28.5),
                 'signature' => $this->cardImage($signaturePath, 20, 7),
                 'registrarSignature' => $this->cardImage($registrarSignaturePath, 20, 7),

@@ -22,7 +22,6 @@ body { font-family:'DejaVu Sans',sans-serif; color:#101224; font-size:6pt; }
 .field-row .value { margin-left:14mm; width:36.9mm; }
 .band { position:absolute; bottom:0; left:0; width:53.98mm; height:4.3mm; background:#101126; color:#fff; text-align:center; font-size:8pt; line-height:1.38; }
 .qr { position:absolute; left:4mm; top:5.3mm; width:15mm; height:15mm; }
-.chip { position:absolute; left:28mm; top:8mm; width:9mm; height:11mm; }
 .ownership { position:absolute; top:22mm; left:3mm; width:47.98mm; text-align:center; font-size:5.5pt; font-weight:bold; line-height:1.02; }
 .disclaimer { position:absolute; top:38.4mm; left:4mm; width:45.98mm; text-align:center; font-size:5.65pt; font-weight:bold; line-height:1.12; }
 .dates { position:absolute; top:44.4mm; left:3mm; width:47.98mm; padding:.7mm 0; border-top:.55mm solid #a7be39; border-bottom:.55mm solid #a7be39; text-align:center; font-size:6.5pt; line-height:1.16; }
@@ -51,7 +50,6 @@ body { font-family:'DejaVu Sans',sans-serif; color:#101224; font-size:6pt; }
 <div class="card back">
 <img class="corner" src="{{ $backCorner }}" alt="">
 @if($qrData)<img class="qr" src="{{ $qrData }}" alt="Card details QR code">@endif
-<img class="chip" src="{{ $chipData }}" alt="">
 <div class="ownership">This Identity card is the property of the University of Maiduguri and Relates only to the Identity of the Holder whose certified photograph is on the reverse side.<br>If found, please return it to the Registrar.</div>
 <div class="disclaimer">The University disowns any improper<br>use of this card.</div>
 <div class="dates"><span>Date Issued:</span><strong>{{ $issueDate }}</strong><br><span>Expiry Date:</span><strong>{{ $expiryDate }}</strong></div>
