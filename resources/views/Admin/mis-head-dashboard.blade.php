@@ -53,6 +53,7 @@
 .mis-stat-head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
 .mis-stat-head small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.76rem;font-weight:700;color:#526b87}
 .mis-stat-icon{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;margin:0;border-radius:11px;font-size:.92rem;box-shadow:0 5px 12px rgba(25,53,88,.12)}
+.mis-stat-icon,.mis-stat-icon i{color:#fff!important}
 .mis-stat strong{margin:12px 0 4px;font-size:1.7rem;line-height:1;color:#102b4a;font-weight:700}
 .mis-stat-note{color:#7a8da5!important;font-size:.7rem!important;line-height:1.35}
 @media(max-width:600px){.mis-stat{min-height:112px;padding:13px 12px}.mis-stat-head small{font-size:.64rem}.mis-stat-icon{flex-basis:31px;width:31px;height:31px;border-radius:9px;font-size:.72rem}.mis-stat strong{margin:9px 0 3px;font-size:1.25rem}.mis-stat-note{font-size:.61rem!important}}
