@@ -21,6 +21,7 @@ use App\Models\User;
 use App\Services\ProfilePhotoProcessor;
 use Dompdf\Dompdf;
 use Dompdf\Options;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -1052,7 +1053,8 @@ class RegistrationController extends Controller
             $dompdf = new Dompdf($options);
 
             // Get HTML content
-            $html = view('admission-letter-pdf', compact('applicant', 'letterContent'))->render();
+            $admissionDate = $this->resolveAdmissionLetterDate($applicant);
+            $html = view('admission-letter-pdf', compact('applicant', 'letterContent', 'admissionDate'))->render();
 
             $dompdf->loadHtml($html);
             $dompdf->setPaper('A4', 'portrait');
@@ -1067,6 +1069,60 @@ class RegistrationController extends Controller
 
         // Return HTML view that can be printed as PDF
         return view('admission-letter', compact('applicant', 'letterContent'));
+    }
+
+    /**
+     * Return a safe, real-world admission date for the letter.
+     *
+     * A few legacy applicant rows contain numeric/invalid values which PHP
+     * interprets as dates in the 1960s/1970s. Never print those values on an
+     * official letter; use the most recent reliable applicant timestamp.
+     */
+    private function resolveAdmissionLetterDate($applicant): Carbon
+    {
+        $rawAdmission = method_exists($applicant, 'getRawOriginal')
+            ? $applicant->getRawOriginal('admission_date')
+            : ($applicant->admission_date ?? null);
+
+        $candidates = [
+            $rawAdmission,
+            $applicant->updated_at ?? null,
+            $applicant->created_at ?? null,
+        ];
+
+        foreach ($candidates as $value) {
+            if ($value === null || $value === '') {
+                continue;
+            }
+
+            try {
+                if (is_numeric($value)) {
+                    $number = (float) $value;
+
+                    // A four-digit year is occasionally stored by older imports.
+                    if ($number >= 2000 && $number <= 2100 && floor($number) === $number) {
+                        $date = Carbon::create((int) $number, 1, 1);
+                    // Treat only plausible Unix timestamps as timestamps. Small
+                    // Excel serials and zero values are legacy bad data.
+                    } elseif ($number >= 946684800 && $number <= 4102444800) {
+                        $date = Carbon::createFromTimestamp((int) $number);
+                    } else {
+                        continue;
+                    }
+                } else {
+                    $date = $value instanceof Carbon ? $value->copy() : Carbon::parse($value);
+                }
+
+                if ($date->year >= 2000 && $date->year <= 2100) {
+                    return $date;
+                }
+            } catch (Exception $e) {
+                // Try the next reliable timestamp instead of failing the PDF.
+                continue;
+            }
+        }
+
+        return now();
     }
 
     /**

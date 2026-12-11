@@ -185,7 +185,7 @@
                 <tr>
                     <td class="s3" style="text-align: left; padding: 0; margin: 0;">{{ $applicant->fullname }}</td>
                     <td class="s3" style="text-align: right; padding: 0; margin: 0;">
-                        {{ date('d F, Y', strtotime($applicant->admission_date)) }}</td>
+                        {{ $admissionDate->format('d F, Y') }}</td>
                 </tr>
             </table>
             <table
