@@ -92,8 +92,11 @@ class FeesDueController extends Controller
      */
     public function schoolRecords(Request $request)
     {
-        if (! session()->has('log') || ! in_array(session('accType'), ['Admin', 'Staff'], true)) {
-            return response()->json(['message' => 'You do not have permission to view school records.'], 403);
+        // Detailed payment records and their filters are restricted to administrators.
+        // Keep the summary endpoint available to authorised staff, but never expose
+        // the underlying ledger through a direct request.
+        if (! session()->has('log') || strtoupper((string) session('accType')) !== 'ADMIN') {
+            return response()->json(['message' => 'Only administrators can view payment records.'], 403);
         }
 
         $request->validate([

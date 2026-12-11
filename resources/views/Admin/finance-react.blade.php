@@ -18,3 +18,14 @@
 <div class="fr-legacy">@include('Admin.finance-payment-tools')</div>
 @endif
 <script src="{{ asset('js/finance-react.js') }}?v={{ filemtime(public_path('js/finance-react.js')) }}" defer></script>
+@if ($page === 'fees due' && ! $isAdmin)
+<style>
+    /* Detailed filters and payment ledgers are administrator-only. Keep the
+       collection summary visible to authorised staff without exposing records. */
+    .fr-app .fr-section-head,
+    .fr-app .fr-ledger,
+    .fr-app .fr-details {
+        display: none !important;
+    }
+</style>
+@endif
