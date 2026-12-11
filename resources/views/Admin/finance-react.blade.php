@@ -22,7 +22,6 @@
 <style>
     /* Detailed filters and payment ledgers are administrator-only. Keep the
        collection summary visible to authorised staff without exposing records. */
-    .fr-app .fr-section-head,
     .fr-app .fr-ledger {
         display: none !important;
     }
