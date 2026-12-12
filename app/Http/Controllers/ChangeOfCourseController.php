@@ -833,16 +833,33 @@ class ChangeOfCourseController extends Controller
             $query->where('status', $request->status);
         }
 
-        // Filter by session
-        if ($request->has('session') && $request->session != '') {
-            $query->where('session', $request->session);
+        // Use the configured current academic session on a fresh page load.
+        // An explicitly supplied session (including an empty value for all
+        // sessions) is always respected so administrators can broaden the view.
+        $currentSession = trim((string) SystemSettingsController::getSystemSession());
+        $sessionFilterProvided = $request->has('session');
+        $selectedSession = $sessionFilterProvided
+            ? trim((string) $request->input('session'))
+            : $currentSession;
+
+        if ($selectedSession !== '') {
+            $query->where('session', $selectedSession);
         }
+
+        $sessions = DB::table('session')
+            ->select('title')
+            ->orderByDesc('title')
+            ->get();
 
         $applications = $query->orderBy('id', 'desc')->paginate(50);
 
         $data = [
             'page' => 'change of course admin',
             'applications' => $applications,
+            'sessions' => $sessions,
+            'currentSession' => $currentSession,
+            'selectedSession' => $selectedSession,
+            'sessionFilterProvided' => $sessionFilterProvided,
             'userRole' => $isAdmin ? 'Admin' : ($isCOC ? 'COC' : ($isHOD ? 'HOD' : ($isDean ? 'Dean' : ($isProvost ? 'Provost' : ($isRegistrar ? 'Registrar' : ($isVC ? 'VC' : 'Staff')))))),
             'canEdit' => $this->canUseAdminPage('update'),
             'canExport' => $this->canUseAdminPage('export'),

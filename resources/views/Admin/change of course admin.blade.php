@@ -115,15 +115,12 @@
                                 <div class="col-md-4 mb-2">
                                     <label class="mb-1"><strong>Session</strong></label>
                                     <select name="session" class="form-control">
-                                        <option value="">All Sessions</option>
-                                        @php
-                                            $currentYear = (int) date('Y');
-                                            for ($year = $currentYear; $year >= 2020; $year--) {
-                                                $nextYear = $year + 1;
-                                                $sessionValue = $year . '/' . $nextYear;
-                                                echo '<option value="' . $sessionValue . '"' . (request('session') == $sessionValue ? ' selected' : '') . '>' . $sessionValue . '</option>';
-                                            }
-                                        @endphp
+                                        <option value="" {{ ($sessionFilterProvided ?? false) && ($selectedSession ?? '') === '' ? 'selected' : '' }}>All Sessions</option>
+                                        @foreach (($sessions ?? collect()) as $sessionOption)
+                                            <option value="{{ $sessionOption->title }}" {{ ($selectedSession ?? '') === $sessionOption->title ? 'selected' : '' }}>
+                                                {{ $sessionOption->title }}@if (($sessionOption->title ?? '') === ($currentSession ?? '')) — current @endif
+                                            </option>
+                                        @endforeach
                                     </select>
                                 </div>
                                 <div class="col-md-2 mb-2">
