@@ -49,6 +49,18 @@ class InterUniversityTransferController extends Controller
             ->first();
     }
 
+    private function isHistoricalUnfinishedTransfer($application): bool
+    {
+        return $application
+            && trim((string) $application->session) !== $this->currentAcademicSession()
+            && !in_array(strtolower(trim((string) $application->status)), ['approved', 'completed'], true);
+    }
+
+    private function historicalTransferActionMessage(): string
+    {
+        return 'This application belongs to a previous academic session and was not approved. No further action is available; a new current-session application and payment are required.';
+    }
+
     // ==========================================
     // REGISTRATION & AUTH (standalone pages)
     // ==========================================
@@ -879,15 +891,17 @@ class InterUniversityTransferController extends Controller
             return redirect()->back()->with('error', 'Application not found');
         }
 
+        $historicalActionBlocked = $this->isHistoricalUnfinishedTransfer($application);
+
         $newFacultyTitle = DB::table('faculty')->where('code', $application->new_faculty)->value('title');
         $newDepartmentTitle = DB::table('department')->where('code', $application->new_department)->value('title');
         $newProgramTitle = DB::table('program')->where('code', $application->new_program)->value('title');
 
-        $canApproveHOD = $this->canApproveAsHOD($application->new_department);
-        $canApproveDean = $this->canApproveAsDean($application->new_faculty);
-        $canApproveProvost = $this->canApproveAsProvost();
-        $canApproveRegistrar = $this->canApproveAsRegistrar();
-        $canApproveVC = $this->canApproveAsVC();
+        $canApproveHOD = !$historicalActionBlocked && $this->canApproveAsHOD($application->new_department);
+        $canApproveDean = !$historicalActionBlocked && $this->canApproveAsDean($application->new_faculty);
+        $canApproveProvost = !$historicalActionBlocked && $this->canApproveAsProvost();
+        $canApproveRegistrar = !$historicalActionBlocked && $this->canApproveAsRegistrar();
+        $canApproveVC = !$historicalActionBlocked && $this->canApproveAsVC();
 
         $data = [
             'page' => 'inter university transfer details',
@@ -901,6 +915,8 @@ class InterUniversityTransferController extends Controller
             'canApproveProvost' => $canApproveProvost,
             'canApproveRegistrar' => $canApproveRegistrar,
             'canApproveVC' => $canApproveVC,
+            'historicalActionBlocked' => $historicalActionBlocked,
+            'historicalActionMessage' => $historicalActionBlocked ? $this->historicalTransferActionMessage() : null,
         ];
 
         return view('main', $data);
@@ -918,6 +934,10 @@ class InterUniversityTransferController extends Controller
         $application = DB::table('inter_university_transfer')->where('id', $id)->first();
         if (!$application) {
             return response()->json(['error' => 'Application not found'], 404);
+        }
+
+        if ($this->isHistoricalUnfinishedTransfer($application)) {
+            return response()->json(['error' => $this->historicalTransferActionMessage()], 409);
         }
 
         if (!$this->canApproveAsHOD($application->new_department)) {
@@ -962,6 +982,10 @@ class InterUniversityTransferController extends Controller
         $application = DB::table('inter_university_transfer')->where('id', $id)->first();
         if (!$application) {
             return response()->json(['error' => 'Application not found'], 404);
+        }
+
+        if ($this->isHistoricalUnfinishedTransfer($application)) {
+            return response()->json(['error' => $this->historicalTransferActionMessage()], 409);
         }
 
         if (!$this->canApproveAsDean($application->new_faculty)) {
@@ -1012,6 +1036,10 @@ class InterUniversityTransferController extends Controller
         $application = DB::table('inter_university_transfer')->where('id', $id)->first();
         if (!$application) {
             return response()->json(['error' => 'Application not found'], 404);
+        }
+
+        if ($this->isHistoricalUnfinishedTransfer($application)) {
+            return response()->json(['error' => $this->historicalTransferActionMessage()], 409);
         }
 
         if (!$this->canApproveAsProvost()) {
@@ -1076,6 +1104,10 @@ class InterUniversityTransferController extends Controller
             return response()->json(['error' => 'Application not found'], 404);
         }
 
+        if ($this->isHistoricalUnfinishedTransfer($application)) {
+            return response()->json(['error' => $this->historicalTransferActionMessage()], 409);
+        }
+
         $approverName = $this->getApproverName();
 
         $updateData = [
@@ -1113,6 +1145,10 @@ class InterUniversityTransferController extends Controller
         $application = DB::table('inter_university_transfer')->where('id', $id)->first();
         if (!$application) {
             return response()->json(['error' => 'Application not found'], 404);
+        }
+
+        if ($this->isHistoricalUnfinishedTransfer($application)) {
+            return response()->json(['error' => $this->historicalTransferActionMessage()], 409);
         }
 
         $approverName = $this->getApproverName();
@@ -1196,6 +1232,11 @@ class InterUniversityTransferController extends Controller
             return redirect()->back()->with('error', 'Application not found');
         }
 
+        if ($this->isHistoricalUnfinishedTransfer($application)) {
+            return redirect()->route('inter-transfer.show', $id)
+                ->with('error', $this->historicalTransferActionMessage());
+        }
+
         // Get all faculties, departments, and programs for dropdowns
         $faculties = DB::table('faculty')->orderBy('title')->get();
         $departments = DB::table('department')->orderBy('title')->get();
@@ -1232,6 +1273,10 @@ class InterUniversityTransferController extends Controller
         $application = DB::table('inter_university_transfer')->where('id', $id)->first();
         if (!$application) {
             return response()->json(['error' => 'Application not found'], 404);
+        }
+
+        if ($this->isHistoricalUnfinishedTransfer($application)) {
+            return response()->json(['error' => $this->historicalTransferActionMessage()], 409);
         }
 
         $request->validate([

@@ -46,6 +46,18 @@ class ChangeOfCourseController extends Controller
         return in_array(strtolower(trim((string) $status)), ['approved', 'completed'], true);
     }
 
+    private function isHistoricalUnfinishedApplication($application): bool
+    {
+        return $application
+            && trim((string) $application->session) !== $this->currentAcademicSession()
+            && !$this->isApprovedApplicationStatus($application->status);
+    }
+
+    private function historicalApplicationActionMessage(): string
+    {
+        return 'This application belongs to a previous academic session and was not approved. No further action is available; a new current-session application and payment are required.';
+    }
+
     private function previousUnapprovedApplication(string $username, string $currentSession)
     {
         return DB::table('change_of_course')
@@ -987,6 +999,8 @@ class ChangeOfCourseController extends Controller
             return redirect()->back()->with('error', 'Application not found');
         }
 
+        $historicalActionBlocked = $this->isHistoricalUnfinishedApplication($application);
+
         // Check if staff can view this application
         if ($isHOD && $application->current_department != session('department') && $application->new_department != session('department')) {
             return redirect()->back()->with('error', 'You are not authorized to view this application');
@@ -1021,12 +1035,12 @@ class ChangeOfCourseController extends Controller
             ->get();
 
         // Determine what actions this user can take
-        $canApproveNewHOD = $this->canApproveAsHOD($application->new_department);
-        $canApproveNewDean = $this->canApproveAsDean($application->new_faculty);
-        $canApproveProvost = $this->canApproveAsProvost();
-        $canApproveCurrentHOD = $this->canApproveAsHOD($application->current_department);
-        $canApproveCurrentDean = $this->canApproveAsDean($application->current_faculty);
-        $canApproveRegistrar = $this->canApproveAsRegistrar();
+        $canApproveNewHOD = !$historicalActionBlocked && $this->canApproveAsHOD($application->new_department);
+        $canApproveNewDean = !$historicalActionBlocked && $this->canApproveAsDean($application->new_faculty);
+        $canApproveProvost = !$historicalActionBlocked && $this->canApproveAsProvost();
+        $canApproveCurrentHOD = !$historicalActionBlocked && $this->canApproveAsHOD($application->current_department);
+        $canApproveCurrentDean = !$historicalActionBlocked && $this->canApproveAsDean($application->current_faculty);
+        $canApproveRegistrar = !$historicalActionBlocked && $this->canApproveAsRegistrar();
 
         $data = [
             'page' => 'change of course details',
@@ -1039,15 +1053,17 @@ class ChangeOfCourseController extends Controller
             'newProgramTitle' => $newProgramTitle,
             'results' => $results,
             'userRole' => $isAdmin ? 'Admin' : ($isCOC ? 'COC' : ($isHOD ? 'HOD' : ($isDean ? 'Dean' : ($isProvost ? 'Provost' : ($isRegistrar ? 'Registrar' : 'VC'))))),
-            'canApproveVC' => $this->canApproveAsVC(),
+            'canApproveVC' => !$historicalActionBlocked && $this->canApproveAsVC(),
             'canApproveNewHOD' => $canApproveNewHOD,
             'canApproveNewDean' => $canApproveNewDean,
             'canApproveProvost' => $canApproveProvost,
             'canApproveCurrentHOD' => $canApproveCurrentHOD,
             'canApproveCurrentDean' => $canApproveCurrentDean,
             'canApproveRegistrar' => $canApproveRegistrar,
-            'canEdit' => $this->canUseAdminPage('update'),
+            'canEdit' => !$historicalActionBlocked && $this->canUseAdminPage('update'),
             'canExport' => $this->canUseAdminPage('export'),
+            'historicalActionBlocked' => $historicalActionBlocked,
+            'historicalActionMessage' => $historicalActionBlocked ? $this->historicalApplicationActionMessage() : null,
         ];
 
         return view('main', $data);
@@ -1138,6 +1154,10 @@ class ChangeOfCourseController extends Controller
             return response()->json(['error' => 'Application not found'], 404);
         }
 
+        if ($this->isHistoricalUnfinishedApplication($application)) {
+            return response()->json(['error' => $this->historicalApplicationActionMessage()], 409);
+        }
+
         // Check authorization: Admin or HOD of the new department
         if (!$this->canApproveAsHOD($application->new_department)) {
             return response()->json(['error' => 'You are not authorized to approve this application'], 403);
@@ -1186,6 +1206,10 @@ class ChangeOfCourseController extends Controller
         $application = DB::table('change_of_course')->where('id', $id)->first();
         if (!$application) {
             return response()->json(['error' => 'Application not found'], 404);
+        }
+
+        if ($this->isHistoricalUnfinishedApplication($application)) {
+            return response()->json(['error' => $this->historicalApplicationActionMessage()], 409);
         }
 
         // Check authorization: Admin or Dean of the new faculty
@@ -1241,6 +1265,10 @@ class ChangeOfCourseController extends Controller
             return response()->json(['error' => 'Application not found'], 404);
         }
 
+        if ($this->isHistoricalUnfinishedApplication($application)) {
+            return response()->json(['error' => $this->historicalApplicationActionMessage()], 409);
+        }
+
         // Check authorization: Admin or HOD of the current department
         if (!$this->canApproveAsHOD($application->current_department)) {
             return response()->json(['error' => 'You are not authorized to approve this application'], 403);
@@ -1287,6 +1315,10 @@ class ChangeOfCourseController extends Controller
         $application = DB::table('change_of_course')->where('id', $id)->first();
         if (!$application) {
             return response()->json(['error' => 'Application not found'], 404);
+        }
+
+        if ($this->isHistoricalUnfinishedApplication($application)) {
+            return response()->json(['error' => $this->historicalApplicationActionMessage()], 409);
         }
 
         // Check authorization: Admin or Dean of the current faculty
@@ -1347,6 +1379,10 @@ class ChangeOfCourseController extends Controller
         $application = DB::table('change_of_course')->where('id', $id)->first();
         if (!$application) {
             return response()->json(['error' => 'Application not found'], 404);
+        }
+
+        if ($this->isHistoricalUnfinishedApplication($application)) {
+            return response()->json(['error' => $this->historicalApplicationActionMessage()], 409);
         }
 
         // Check authorization: Admin or Provost
@@ -1437,6 +1473,10 @@ class ChangeOfCourseController extends Controller
             return response()->json(['error' => 'Application not found'], 404);
         }
 
+        if ($this->isHistoricalUnfinishedApplication($application)) {
+            return response()->json(['error' => $this->historicalApplicationActionMessage()], 409);
+        }
+
         $approverName = $this->getApproverName();
 
         $updateData = [
@@ -1477,6 +1517,10 @@ class ChangeOfCourseController extends Controller
         $application = DB::table('change_of_course')->where('id', $id)->first();
         if (!$application) {
             return response()->json(['error' => 'Application not found'], 404);
+        }
+
+        if ($this->isHistoricalUnfinishedApplication($application)) {
+            return response()->json(['error' => $this->historicalApplicationActionMessage()], 409);
         }
 
         $approverName = $this->getApproverName();
@@ -1577,6 +1621,11 @@ class ChangeOfCourseController extends Controller
             return redirect()->back()->with('error', 'Application not found');
         }
 
+        if ($this->isHistoricalUnfinishedApplication($application)) {
+            return redirect()->route('change-of-course.show', $id)
+                ->with('error', $this->historicalApplicationActionMessage());
+        }
+
         // Get all faculties, departments, and programs for dropdowns
         $faculties = DB::table('faculty')->orderBy('title')->get();
         $departments = DB::table('department')->orderBy('title')->get();
@@ -1619,6 +1668,10 @@ class ChangeOfCourseController extends Controller
         $application = DB::table('change_of_course')->where('id', $id)->first();
         if (!$application) {
             return response()->json(['error' => 'Application not found'], 404);
+        }
+
+        if ($this->isHistoricalUnfinishedApplication($application)) {
+            return response()->json(['error' => $this->historicalApplicationActionMessage()], 409);
         }
 
         $request->validate([

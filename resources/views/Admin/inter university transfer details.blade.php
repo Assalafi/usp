@@ -56,6 +56,13 @@ $newFaculty = DB::table('faculty')->where('code', $application->new_faculty)->fi
 $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 @endphp
 
+@if (!empty($historicalActionBlocked))
+<div class="alert alert-warning d-flex align-items-start" role="alert">
+    <i class="fas fa-lock mr-2 mt-1"></i>
+    <div><strong>Previous-session application — read only.</strong><br>{{ $historicalActionMessage }}</div>
+</div>
+@endif
+
 <div class="row">
 <div class="col-lg-8">
 

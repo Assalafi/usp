@@ -71,6 +71,16 @@
                 $isCurrentProgramMedical = $isMedicalOrDentalProgram($application->current_program);
                 @endphp
 
+                @if (!empty($historicalActionBlocked))
+                <div class="alert alert-warning d-flex align-items-start shadow-sm" role="alert">
+                    <i class="fas fa-lock mr-2 mt-1"></i>
+                    <div>
+                        <strong>Previous-session application — read only.</strong><br>
+                        {{ $historicalActionMessage }}
+                    </div>
+                </div>
+                @endif
+
                 <!-- Application Information -->
                 <div class="card">
                     <div class="card-header bg-primary text-white">
