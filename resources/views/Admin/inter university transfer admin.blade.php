@@ -35,10 +35,11 @@
 
 <!-- Stats Row -->
 @php
+    $statsSession = trim((string) ($selectedSession ?? ''));
     $itCounts = [
-        'processing' => DB::table('inter_university_transfer')->whereNotIn('status',['Approved','Rejected'])->where('payment_status','Paid')->count(),
-        'approved' => DB::table('inter_university_transfer')->where('status','Approved')->count(),
-        'rejected' => DB::table('inter_university_transfer')->where('status','Rejected')->count(),
+        'processing' => DB::table('inter_university_transfer')->whereNotIn('status',['Approved','Rejected'])->where('payment_status','Paid')->when($statsSession !== '', function ($query) use ($statsSession) { return $query->where('session', $statsSession); })->count(),
+        'approved' => DB::table('inter_university_transfer')->where('status','Approved')->when($statsSession !== '', function ($query) use ($statsSession) { return $query->where('session', $statsSession); })->count(),
+        'rejected' => DB::table('inter_university_transfer')->where('status','Rejected')->when($statsSession !== '', function ($query) use ($statsSession) { return $query->where('session', $statsSession); })->count(),
     ];
 @endphp
 <div class="row mb-4">
@@ -86,7 +87,18 @@
             <div class="card-body">
                 <form method="GET">
                     <div class="row align-items-end">
-                        <div class="col-md-5 mb-2">
+                        <div class="col-lg-3 col-md-6 mb-2">
+                            <label class="mb-1"><strong>Academic session</strong></label>
+                            <select name="session" class="form-control">
+                                <option value="" {{ ($sessionFilterProvided ?? false) && ($selectedSession ?? '') === '' ? 'selected' : '' }}>All Sessions</option>
+                                @foreach (($sessions ?? collect()) as $sessionOption)
+                                    <option value="{{ $sessionOption->title }}" {{ ($selectedSession ?? '') === $sessionOption->title ? 'selected' : '' }}>
+                                        {{ $sessionOption->title }}{{ ($sessionOption->title ?? '') === ($currentSession ?? '') ? ' — current' : '' }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-lg-3 col-md-6 mb-2">
                             <label class="mb-1"><strong>Status</strong></label>
                             <select name="status" class="form-control">
                                 <option value="">All Statuses</option>
@@ -99,15 +111,40 @@
                                 <option value="Rejected" {{ request('status')=='Rejected'?'selected':'' }}>Rejected</option>
                             </select>
                         </div>
-                        <div class="col-md-3 mb-2">
+                        <div class="col-lg-4 col-md-8 mb-2">
+                            <label class="mb-1"><strong>Search applicant</strong></label>
+                            <input type="search" name="search" class="form-control" value="{{ $search ?? '' }}" placeholder="Name, application no, email or registration no">
+                        </div>
+                        <div class="col-lg-1 col-md-2 mb-2">
                             <button type="submit" class="btn btn-primary btn-block w-100">
-                                <i class="fas fa-search mr-1"></i> Filter
+                                <i class="fas fa-search mr-1"></i><span class="d-none d-xl-inline">Apply</span>
                             </button>
                         </div>
-                        <div class="col-md-3 mb-2">
+                        <div class="col-lg-1 col-md-2 mb-2">
                             <a href="/inter-university-transfer/admin" class="btn btn-outline-secondary btn-block w-100">
-                                <i class="fas fa-redo mr-1"></i> Reset
+                                <i class="fas fa-redo mr-1"></i><span class="d-none d-xl-inline">Reset</span>
                             </a>
+                        </div>
+                    </div>
+                    <div class="row align-items-end mt-1">
+                        <div class="col-lg-3 col-md-6 mb-2">
+                            <label class="mb-1"><strong>Transfer type</strong></label>
+                            <select name="transfer_type" class="form-control">
+                                <option value="">All transfer types</option>
+                                <option value="within_nigeria" {{ ($transferType ?? '') === 'within_nigeria' ? 'selected' : '' }}>Within Nigeria</option>
+                                <option value="abroad" {{ ($transferType ?? '') === 'abroad' ? 'selected' : '' }}>From abroad</option>
+                            </select>
+                        </div>
+                        <div class="col-lg-3 col-md-6 mb-2">
+                            <label class="mb-1"><strong>Payment</strong></label>
+                            <select name="payment_status" class="form-control">
+                                <option value="">All payment records</option>
+                                <option value="Paid" {{ ($paymentStatus ?? '') === 'Paid' ? 'selected' : '' }}>Paid</option>
+                                <option value="Pending" {{ ($paymentStatus ?? '') === 'Pending' ? 'selected' : '' }}>Pending</option>
+                            </select>
+                        </div>
+                        <div class="col-lg-6 mb-2">
+                            <small class="text-muted"><i class="fas fa-circle-info mr-1"></i>Use any combination of filters. The current session is selected automatically on a fresh page.</small>
                         </div>
                     </div>
                 </form>

@@ -22,6 +22,33 @@ class InterUniversityTransferController extends Controller
         $this->apiKey = config('services.remita.api_key');
     }
 
+    /**
+     * Resolve the configured academic session at request time. A session
+     * stored at login can become stale when administrators open a new session.
+     */
+    private function currentAcademicSession(): string
+    {
+        $current = trim((string) SystemSettingsController::getSystemSession());
+
+        return $current !== ''
+            ? $current
+            : trim((string) session('system_session'));
+    }
+
+    private function previousUnapprovedTransfer($userId, string $currentSession)
+    {
+        return DB::table('inter_university_transfer')
+            ->where('user_id', $userId)
+            ->whereNotNull('session')
+            ->where('session', '<>', $currentSession)
+            ->where(function ($query) {
+                $query->whereNull('status')
+                    ->orWhereNotIn('status', ['Approved', 'Completed']);
+            })
+            ->orderByDesc('id')
+            ->first();
+    }
+
     // ==========================================
     // REGISTRATION & AUTH (standalone pages)
     // ==========================================
@@ -79,21 +106,26 @@ class InterUniversityTransferController extends Controller
             return redirect('/')->with('error', 'Unauthorized access');
         }
 
+        $currentSession = $this->currentAcademicSession();
         $application = DB::table('inter_university_transfer')
             ->where('user_id', session('id'))
-            ->where('session', session('system_session'))
+            ->where('session', $currentSession)
             ->orderBy('id', 'desc')
             ->first();
 
         // Payment data can contain legacy spacing/casing differences. Use the
         // same normalized check everywhere so a verified invoice unlocks the
         // application consistently.
-        $hasPaid = $this->hasPaidTransferInvoice(session('system_session'));
+        $hasPaid = $this->hasPaidTransferInvoice($currentSession);
+        $previousUnapproved = $this->previousUnapprovedTransfer(session('id'), $currentSession);
 
         $data = [
             'page' => 'inter university transfer',
             'application' => $application,
             'hasPaid' => $hasPaid,
+            'currentSession' => $currentSession,
+            'sessionResetRequired' => $previousUnapproved !== null,
+            'previousApplicationSession' => $previousUnapproved->session ?? null,
         ];
 
         return view('main', $data);
@@ -116,14 +148,14 @@ class InterUniversityTransferController extends Controller
             ->orderByDesc('id')
             ->get();
 
-        $currentSession = trim((string) session('system_session'));
+        $currentSession = $this->currentAcademicSession();
         $currentPaid = $transferInvoices->contains(function ($invoice) use ($currentSession) {
             return trim((string) $invoice->session) === $currentSession
                 && in_array(strtolower(trim((string) $invoice->status)), ['paid', 'successful', 'completed'], true);
         });
         $currentPending = $transferInvoices
             ->first(function ($invoice) use ($currentSession) {
-                return (string) $invoice->session === $currentSession
+                return trim((string) $invoice->session) === $currentSession
                     && (string) $invoice->status === 'Pending'
                     && trim((string) $invoice->rrr) !== '';
             });
@@ -131,6 +163,7 @@ class InterUniversityTransferController extends Controller
         // Only prevent a new invoice for the current session when one is
         // already pending. Historical invoices remain visible and verifiable.
         $existingInvoice = $currentPending;
+        $previousUnapproved = $this->previousUnapprovedTransfer(session('id'), $currentSession);
 
         $withinNigeriaFee = (float) SystemSettingsController::get('inter_university_transfer_fee_nigeria', 150000);
         $abroadFee = (float) SystemSettingsController::get('inter_university_transfer_fee_abroad', 250000);
@@ -149,6 +182,8 @@ class InterUniversityTransferController extends Controller
             'pendingCount' => $pendingCount,
             'existingRrr' => $existingInvoice ? $existingInvoice->rrr : null,
             'existingAmount' => $existingInvoice ? (float) $existingInvoice->amount : null,
+            'sessionResetRequired' => $previousUnapproved !== null,
+            'previousApplicationSession' => $previousUnapproved->session ?? null,
         ];
 
         return view('main', $data);
@@ -161,7 +196,7 @@ class InterUniversityTransferController extends Controller
     private function currentPendingTransferInvoice()
     {
         return $this->transferInvoiceQuery()
-            ->whereRaw('TRIM(session) = ?', [trim((string) session('system_session'))])
+            ->whereRaw('TRIM(session) = ?', [$this->currentAcademicSession()])
             ->whereRaw("LOWER(TRIM(status)) = 'pending'")
             ->whereNotNull('rrr')
             ->first();
@@ -209,7 +244,8 @@ class InterUniversityTransferController extends Controller
         // A completed payment for the current session must remain the only
         // payable transfer fee. Older-session references are still displayed
         // and can be verified independently on the payment history page.
-        $currentPaid = $this->hasPaidTransferInvoice(session('system_session'));
+        $currentSession = $this->currentAcademicSession();
+        $currentPaid = $this->hasPaidTransferInvoice($currentSession);
 
         if ($currentPaid) {
             return response()->json([
@@ -270,7 +306,7 @@ class InterUniversityTransferController extends Controller
                     'rrr' => $rrr,
                     'orderId' => $orderId,
                     'serviceTypeId' => $serviceTypeId,
-                    'session' => session('system_session'),
+                    'session' => $currentSession,
                     'status' => 'Pending',
                     'base_amount' => $prepared['base_amount'],
                     'surcharge_amount' => $prepared['surcharge_amount'],
@@ -378,8 +414,10 @@ class InterUniversityTransferController extends Controller
             return redirect('/')->with('error', 'Unauthorized access');
         }
 
-        // Check payment
-        $hasPaid = $this->hasPaidTransferInvoice(session('system_session'));
+        $currentSession = $this->currentAcademicSession();
+
+        // Check payment for the current session only.
+        $hasPaid = $this->hasPaidTransferInvoice($currentSession);
 
         if (!$hasPaid) {
             return redirect('/inter-university-transfer/payment')->with('error', 'Please complete payment first.');
@@ -388,7 +426,7 @@ class InterUniversityTransferController extends Controller
         // Check if already submitted
         $application = DB::table('inter_university_transfer')
             ->where('user_id', session('id'))
-            ->where('session', session('system_session'))
+            ->where('session', $currentSession)
             ->first();
 
         if ($application && $application->status != 'Draft') {
@@ -401,7 +439,7 @@ class InterUniversityTransferController extends Controller
         $invoice = DB::table('invoices')
             ->where('username', session('id'))
             ->where('description', 'INTER-UNIVERSITY TRANSFER FEE')
-            ->where('session', session('system_session'))
+            ->where('session', $currentSession)
             ->where('status', 'Paid')
             ->first();
 
@@ -410,6 +448,7 @@ class InterUniversityTransferController extends Controller
             'application' => $application,
             'faculties' => $faculties,
             'invoice' => $invoice,
+            'currentSession' => $currentSession,
         ];
 
         return view('main', $data);
@@ -443,10 +482,11 @@ class InterUniversityTransferController extends Controller
             'jamb_result_file' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:2048',
         ]);
 
+        $currentSession = $this->currentAcademicSession();
         $invoice = DB::table('invoices')
             ->where('username', session('id'))
             ->where('description', 'INTER-UNIVERSITY TRANSFER FEE')
-            ->where('session', session('system_session'))
+            ->where('session', $currentSession)
             ->where('status', 'Paid')
             ->first();
 
@@ -455,6 +495,11 @@ class InterUniversityTransferController extends Controller
         }
 
         $applicationNo = 'UM/IUT/' . date('Y') . '/' . str_pad(rand(1, 9999), 4, '0', STR_PAD_LEFT);
+
+        $existing = DB::table('inter_university_transfer')
+            ->where('user_id', session('id'))
+            ->where('session', $currentSession)
+            ->first();
 
         // Handle JAMB result file upload
         $jambResultFile = $existing->jamb_result_file ?? null;
@@ -498,14 +543,9 @@ class InterUniversityTransferController extends Controller
             'amount' => $invoice->amount,
             'payment_date' => date('Y-m-d'),
             'status' => 'Awaiting Documents',
-            'session' => session('system_session'),
+            'session' => $currentSession,
             'updated_at' => now(),
         ];
-
-        $existing = DB::table('inter_university_transfer')
-            ->where('user_id', session('id'))
-            ->where('session', session('system_session'))
-            ->first();
 
         if ($existing) {
             DB::table('inter_university_transfer')->where('id', $existing->id)->update($applicationData);
@@ -528,7 +568,7 @@ class InterUniversityTransferController extends Controller
 
         $application = DB::table('inter_university_transfer')
             ->where('user_id', session('id'))
-            ->where('session', session('system_session'))
+            ->where('session', $this->currentAcademicSession())
             ->first();
 
         if (!$application) {
@@ -592,7 +632,7 @@ class InterUniversityTransferController extends Controller
 
         $application = DB::table('inter_university_transfer')
             ->where('user_id', session('id'))
-            ->where('session', session('system_session'))
+            ->where('session', $this->currentAcademicSession())
             ->first();
 
         if (!$application) {
@@ -752,15 +792,61 @@ class InterUniversityTransferController extends Controller
         if ($request->has('status') && $request->status != '') {
             $query->where('status', $request->status);
         }
-        if ($request->has('session') && $request->session != '') {
-            $query->where('session', $request->session);
+
+        $search = trim((string) $request->input('search', ''));
+        if ($search !== '') {
+            $like = '%' . $search . '%';
+            $query->where(function ($filter) use ($like) {
+                $filter->where('application_no', 'like', $like)
+                    ->orWhere('email', 'like', $like)
+                    ->orWhere('phone', 'like', $like)
+                    ->orWhere('present_institution', 'like', $like)
+                    ->orWhere('registration_number', 'like', $like)
+                    ->orWhere('first_name', 'like', $like)
+                    ->orWhere('middle_name', 'like', $like)
+                    ->orWhere('surname', 'like', $like)
+                    ->orWhereRaw("CONCAT_WS(' ', surname, first_name, middle_name) LIKE ?", [$like]);
+            });
         }
+
+        $transferType = trim((string) $request->input('transfer_type', ''));
+        if (in_array($transferType, ['within_nigeria', 'abroad'], true)) {
+            $query->where('transfer_type', $transferType);
+        } else {
+            $transferType = '';
+        }
+
+        $paymentStatus = trim((string) $request->input('payment_status', ''));
+        if (in_array($paymentStatus, ['Paid', 'Pending'], true)) {
+            $query->where('payment_status', $paymentStatus);
+        } else {
+            $paymentStatus = '';
+        }
+
+        $currentSession = $this->currentAcademicSession();
+        $sessionFilterProvided = $request->has('session');
+        $selectedSession = $sessionFilterProvided
+            ? trim((string) $request->input('session'))
+            : $currentSession;
+
+        if ($selectedSession !== '') {
+            $query->where('session', $selectedSession);
+        }
+
+        $sessions = DB::table('session')->select('title')->orderByDesc('title')->get();
 
         $applications = $query->orderBy('id', 'desc')->paginate(50);
 
         $data = [
             'page' => 'inter university transfer admin',
             'applications' => $applications,
+            'sessions' => $sessions,
+            'currentSession' => $currentSession,
+            'selectedSession' => $selectedSession,
+            'sessionFilterProvided' => $sessionFilterProvided,
+            'search' => $search,
+            'transferType' => $transferType,
+            'paymentStatus' => $paymentStatus,
             'userRole' => $isAdmin ? 'Admin' : ($isCOC ? 'COC' : ($isHOD ? 'HOD' : ($isDean ? 'Dean' : ($isRegistrar ? 'Registrar' : 'VC')))),
         ];
 

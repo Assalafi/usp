@@ -9,6 +9,12 @@
             @if (session('error'))<div class="transfer-pay-alert transfer-pay-alert-danger" role="alert"><i class="fas fa-exclamation-circle"></i><span>{{ session('error') }}</span></div>@endif
             @if (session('success'))<div class="transfer-pay-alert transfer-pay-alert-success" role="status"><i class="fas fa-check-circle"></i><span>{{ session('success') }}</span></div>@endif
             @if (session('info'))<div class="transfer-pay-alert transfer-pay-alert-info" role="status"><i class="fas fa-info-circle"></i><span>{{ session('info') }}</span></div>@endif
+            @if (!empty($sessionResetRequired))
+                <div class="transfer-pay-alert transfer-pay-alert-warning" role="alert" style="color:#7a5a08;background:#fff8e2;border:1px solid #f0dfa7">
+                    <i class="fas fa-info-circle"></i>
+                    <span><strong>New session payment required.</strong> Your previous application from {{ $previousApplicationSession ?? 'the previous session' }} was not approved before that session closed. Create a new payment for {{ $currentSession ?? 'the current session' }} to continue.</span>
+                </div>
+            @endif
             <section class="transfer-pay-stat-grid" aria-label="Payment summary">
                 <div class="transfer-pay-stat"><span class="transfer-pay-stat-icon transfer-pay-stat-blue"><i class="fas fa-layer-group"></i></span><div><strong>{{ $payments->count() }}</strong><small>All payments</small></div></div>
                 <div class="transfer-pay-stat"><span class="transfer-pay-stat-icon transfer-pay-stat-green"><i class="fas fa-check-circle"></i></span><div><strong>{{ $paidCount }}</strong><small>Verified</small></div></div>

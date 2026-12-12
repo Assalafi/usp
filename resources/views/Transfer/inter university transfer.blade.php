@@ -12,6 +12,15 @@
             </div>
         </div>
 
+        @if (!empty($sessionResetRequired))
+            <div class="alert alert-warning transfer-session-reset-notice" role="alert">
+                <i class="fas fa-info-circle mr-2"></i>
+                <strong>New session payment required:</strong>
+                your previous application from {{ $previousApplicationSession ?? 'the previous session' }} was not approved before that session closed.
+                Please make a new payment for {{ $currentSession ?? 'the current session' }} to continue.
+            </div>
+        @endif
+
         <div class="row transfer-app-content">
             <div class="col-lg-8">
                 @if (!$hasPaid && !$application)

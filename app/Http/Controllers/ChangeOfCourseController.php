@@ -21,6 +21,46 @@ class ChangeOfCourseController extends Controller
     }
 
     /**
+     * Return the academic session that is currently configured for the portal.
+     *
+     * The value stored in the login session is only a snapshot from sign-in;
+     * administrators can change the active session while a user remains
+     * logged in. Payment and application queries must therefore resolve the
+     * current value at the time of the request.
+     */
+    private function currentAcademicSession(): string
+    {
+        $current = trim((string) SystemSettingsController::getSystemSession());
+
+        return $current !== ''
+            ? $current
+            : trim((string) session('system_session'));
+    }
+
+    /**
+     * Approved applications remain historical records. Any other application
+     * from an earlier session must be started again with a new-session fee.
+     */
+    private function isApprovedApplicationStatus($status): bool
+    {
+        return in_array(strtolower(trim((string) $status)), ['approved', 'completed'], true);
+    }
+
+    private function previousUnapprovedApplication(string $username, string $currentSession)
+    {
+        return DB::table('change_of_course')
+            ->where('username', $username)
+            ->whereNotNull('session')
+            ->where('session', '<>', $currentSession)
+            ->where(function ($query) {
+                $query->whereNull('status')
+                    ->orWhereNotIn('status', ['Approved', 'Completed']);
+            })
+            ->orderByDesc('id')
+            ->first();
+    }
+
+    /**
      * Administrative Change of Course access is permission based. The old
      * implementation additionally required a hard-coded appointment, so a
      * staff member with the page permission could not open records or edit.
@@ -72,12 +112,19 @@ class ChangeOfCourseController extends Controller
             return redirect('/')->with('error', 'Student record not found');
         }
 
-        // Get ALL applications for this student in current session
+        $currentSession = $this->currentAcademicSession();
+
+        // Only applications for the current session can be continued.
         $applications = DB::table('change_of_course')
             ->where('username', session('id_number'))
-            ->where('session', session('system_session'))
+            ->where('session', $currentSession)
             ->orderBy('id', 'desc')
             ->get();
+
+        $previousUnapproved = $this->previousUnapprovedApplication(
+            (string) session('id_number'),
+            $currentSession
+        );
 
         // Get RRRs already used by applications
         $usedRrrs = $applications->whereNotNull('rrr')->pluck('rrr')->toArray();
@@ -86,7 +133,7 @@ class ChangeOfCourseController extends Controller
         $unusedPaidInvoice = DB::table('invoices')
             ->where('username', session('id'))
             ->where('description', 'CHANGE OF COURSE FEE')
-            ->where('session', session('system_session'))
+            ->where('session', $currentSession)
             ->where('status', 'Paid')
             ->when(!empty($usedRrrs), function ($q) use ($usedRrrs) {
                 return $q->whereNotIn('rrr', $usedRrrs);
@@ -101,7 +148,7 @@ class ChangeOfCourseController extends Controller
             $existingInvoice = DB::table('invoices')
                 ->where('username', session('id'))
                 ->where('description', 'CHANGE OF COURSE FEE')
-                ->where('session', session('system_session'))
+                ->where('session', $currentSession)
                 ->where('status', 'Pending')
                 ->whereNotNull('rrr')
                 ->first();
@@ -113,6 +160,9 @@ class ChangeOfCourseController extends Controller
                 'obligatoryFee' => (float) SystemSettingsController::get('change_of_course_fee_obligatory', 50000),
                 'existingRrr' => $existingInvoice ? $existingInvoice->rrr : null,
                 'existingInvoiceAmount' => $existingInvoice ? (float) $existingInvoice->amount : null,
+                'currentSession' => $currentSession,
+                'sessionResetRequired' => $previousUnapproved !== null,
+                'previousApplicationSession' => $previousUnapproved->session ?? null,
             ];
             return view('main', $data);
         }
@@ -130,6 +180,7 @@ class ChangeOfCourseController extends Controller
             'application' => $applications->first(), // latest for backward compat
             'faculties' => $faculties,
             'hasPaid' => $hasUnusedPayment,
+            'currentSession' => $currentSession,
         ];
 
         return view('main', $data);
@@ -152,10 +203,16 @@ class ChangeOfCourseController extends Controller
             return redirect('/')->with('error', 'Student record not found');
         }
 
+        $currentSession = $this->currentAcademicSession();
+        $previousUnapproved = $this->previousUnapprovedApplication(
+            (string) session('id_number'),
+            $currentSession
+        );
+
         // Get RRRs already used by existing applications
         $usedRrrs = DB::table('change_of_course')
             ->where('username', session('id_number'))
-            ->where('session', session('system_session'))
+            ->where('session', $currentSession)
             ->whereNotNull('rrr')
             ->pluck('rrr')
             ->toArray();
@@ -164,7 +221,7 @@ class ChangeOfCourseController extends Controller
         $unusedPaidInvoice = DB::table('invoices')
             ->where('username', session('id'))
             ->where('description', 'CHANGE OF COURSE FEE')
-            ->where('session', session('system_session'))
+            ->where('session', $currentSession)
             ->where('status', 'Paid')
             ->when(!empty($usedRrrs), function ($q) use ($usedRrrs) {
                 return $q->whereNotIn('rrr', $usedRrrs);
@@ -181,7 +238,7 @@ class ChangeOfCourseController extends Controller
         $existingInvoice = DB::table('invoices')
             ->where('username', session('id'))
             ->where('description', 'CHANGE OF COURSE FEE')
-            ->where('session', session('system_session'))
+            ->where('session', $currentSession)
             ->where('status', 'Pending')
             ->whereNotNull('rrr')
             ->first();
@@ -194,6 +251,9 @@ class ChangeOfCourseController extends Controller
             'existingRrr' => $existingInvoice ? $existingInvoice->rrr : null,
             'existingInvoiceAmount' => $existingInvoice ? (float) $existingInvoice->amount : null,
             'isNewApplication' => true,
+            'currentSession' => $currentSession,
+            'sessionResetRequired' => $previousUnapproved !== null,
+            'previousApplicationSession' => $previousUnapproved->session ?? null,
         ];
         return view('main', $data);
     }
@@ -243,7 +303,7 @@ class ChangeOfCourseController extends Controller
 
         $query = DB::table('change_of_course')
             ->where('username', session('id_number'))
-            ->where('session', session('system_session'));
+            ->where('session', $this->currentAcademicSession());
 
         if ($request->application_id) {
             $query->where('id', $request->application_id);
@@ -300,7 +360,7 @@ class ChangeOfCourseController extends Controller
         // Get RRRs already used by existing applications
         $usedRrrs = DB::table('change_of_course')
             ->where('username', session('id_number'))
-            ->where('session', session('system_session'))
+            ->where('session', $this->currentAcademicSession())
             ->whereNotNull('rrr')
             ->pluck('rrr')
             ->toArray();
@@ -309,7 +369,7 @@ class ChangeOfCourseController extends Controller
         $invoice = DB::table('invoices')
             ->where('username', session('id'))
             ->where('description', 'CHANGE OF COURSE FEE')
-            ->where('session', session('system_session'))
+            ->where('session', $this->currentAcademicSession())
             ->where('status', 'Paid')
             ->when(!empty($usedRrrs), function ($q) use ($usedRrrs) {
                 return $q->whereNotIn('rrr', $usedRrrs);
@@ -354,7 +414,7 @@ class ChangeOfCourseController extends Controller
         $jambNo = $student->jamb_no ?? 'UNKNOWN';
         $appCount = DB::table('change_of_course')
             ->where('username', session('id_number'))
-            ->where('session', session('system_session'))
+            ->where('session', $this->currentAcademicSession())
             ->count();
         $applicationNo = 'UM/COC/' . $jambNo . ($appCount > 0 ? '/' . ($appCount + 1) : '');
 
@@ -382,7 +442,7 @@ class ChangeOfCourseController extends Controller
             'payment_date' => date('Y-m-d'),
             'amount' => (float) ($invoice->amount ?? 0),
             'status' => $this->isMedicalOrDentalProgram($request->new_program) ? 'Awaiting Provost' : 'Awaiting New HOD',
-            'session' => session('system_session'),
+            'session' => $this->currentAcademicSession(),
             'created_at' => date('Y-m-d'),
             'updated_at' => date('Y-m-d'),
         ]);
@@ -410,6 +470,14 @@ class ChangeOfCourseController extends Controller
                 ->with('error', 'Application not found');
         }
 
+        $currentSession = $this->currentAcademicSession();
+
+        if ((string) $application->session !== $currentSession
+            && !$this->isApprovedApplicationStatus($application->status)) {
+            return redirect()->route('change-of-course.index')
+                ->with('error', 'This application belongs to a previous academic session and was not approved. Please make a new payment for the current session.');
+        }
+
         // Check if already paid
         if ($application->payment_status == 'Paid') {
             return redirect()->route('change-of-course.index')
@@ -424,7 +492,7 @@ class ChangeOfCourseController extends Controller
         $existingInvoice = DB::table('invoices')
             ->where('username', session('id'))
             ->where('description', 'CHANGE OF COURSE FEE')
-            ->where('session', session('system_session'))
+            ->where('session', $currentSession)
             ->where('status', 'Pending')
             ->whereNotNull('rrr')
             ->first();
@@ -434,6 +502,7 @@ class ChangeOfCourseController extends Controller
             'application' => $application,
             'student' => $student,
             'existingRrr' => $existingInvoice ? $existingInvoice->rrr : null,
+            'currentSession' => $currentSession,
         ];
 
         return view('main', $data);
@@ -465,7 +534,7 @@ class ChangeOfCourseController extends Controller
         // Get RRRs already used by existing applications
         $usedRrrs = DB::table('change_of_course')
             ->where('username', session('id_number'))
-            ->where('session', session('system_session'))
+            ->where('session', $this->currentAcademicSession())
             ->whereNotNull('rrr')
             ->pluck('rrr')
             ->toArray();
@@ -474,7 +543,7 @@ class ChangeOfCourseController extends Controller
         $unusedPaidInvoice = DB::table('invoices')
             ->where('username', session('id'))
             ->where('description', 'CHANGE OF COURSE FEE')
-            ->where('session', session('system_session'))
+            ->where('session', $this->currentAcademicSession())
             ->where('status', 'Paid')
             ->when(!empty($usedRrrs), function ($q) use ($usedRrrs) {
                 return $q->whereNotIn('rrr', $usedRrrs);
@@ -489,7 +558,7 @@ class ChangeOfCourseController extends Controller
         $existingPendingInvoices = DB::table('invoices')
             ->where('username', session('id'))
             ->where('description', 'CHANGE OF COURSE FEE')
-            ->where('session', session('system_session'))
+            ->where('session', $this->currentAcademicSession())
             ->where('status', 'Pending')
             ->whereNotNull('rrr')
             ->get();
@@ -514,7 +583,7 @@ class ChangeOfCourseController extends Controller
             DB::table('invoices')
                 ->where('username', session('id'))
                 ->where('description', 'CHANGE OF COURSE FEE')
-                ->where('session', session('system_session'))
+                ->where('session', $this->currentAcademicSession())
                 ->where('status', 'Pending')
                 ->update(['status' => 'Cancelled', 'updated_at' => date('Y-m-d')]);
         }
@@ -564,7 +633,7 @@ class ChangeOfCourseController extends Controller
                     'faculty' => $student->faculty,
                     'department' => $student->department,
                     'program' => $student->program,
-                    'session' => session('system_session'),
+                    'session' => $this->currentAcademicSession(),
                     'status' => 'Pending',
                     'base_amount' => $prepared['base_amount'],
                     'surcharge_amount' => $prepared['surcharge_amount'],
@@ -605,6 +674,14 @@ class ChangeOfCourseController extends Controller
 
         if (!$application || $application->payment_status == 'Paid') {
             return response()->json(['error' => 'Invalid application'], 400);
+        }
+
+        $currentSession = $this->currentAcademicSession();
+        if ((string) $application->session !== $currentSession
+            && !$this->isApprovedApplicationStatus($application->status)) {
+            return response()->json([
+                'error' => 'This application belongs to a previous academic session. Please start a new application and payment for the current session.',
+            ], 409);
         }
 
         $student = DB::table('students')
@@ -662,7 +739,7 @@ class ChangeOfCourseController extends Controller
                     'faculty' => $student->faculty,
                     'department' => $student->department,
                     'program' => $student->program,
-                    'session' => session('system_session'),
+                    'session' => $this->currentAcademicSession(),
                     'status' => 'Pending',
                     'base_amount' => $prepared['base_amount'],
                     'surcharge_amount' => $prepared['surcharge_amount'],
@@ -703,6 +780,22 @@ class ChangeOfCourseController extends Controller
                 ->with('error', 'Invalid payment reference');
         }
 
+        $currentSession = $this->currentAcademicSession();
+        $invoice = DB::table('invoices')
+            ->where('rrr', $rrr)
+            ->where('username', session('id'))
+            ->first();
+
+        if (!$invoice) {
+            return redirect()->route('change-of-course.index')
+                ->with('error', 'This payment reference does not belong to your Change of Course payment.');
+        }
+
+        if (trim((string) $invoice->session) !== $currentSession) {
+            return redirect()->route('change-of-course.index')
+                ->with('error', 'This payment belongs to a previous academic session. Please create a new payment for the current session.');
+        }
+
         // Verify payment with Remita
         $apiHash = hash('sha512', $rrr . $this->apiKey . $this->merchantId);
         $remitaBaseUrl = \App\Http\Controllers\SystemSettingsController::getRemitaBaseUrl();
@@ -737,7 +830,7 @@ class ChangeOfCourseController extends Controller
         if (isset($result['status']) && in_array($result['status'], ['00', '01'])) {
             // Payment successful - update invoice
             DB::table('invoices')
-                ->where('rrr', $rrr)
+                ->where('id', $invoice->id)
                 ->update([
                     'status' => 'Paid',
                     'updated_at' => date('Y-m-d'),
@@ -746,6 +839,7 @@ class ChangeOfCourseController extends Controller
             // Check if this is for an existing application or initial payment
             $application = DB::table('change_of_course')
                 ->where('rrr', $rrr)
+                ->where('username', session('id_number'))
                 ->first();
 
             if ($application) {

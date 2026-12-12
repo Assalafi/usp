@@ -31,6 +31,23 @@
                     </div>
                 </div>
 
+                @if (!empty($sessionResetRequired))
+                    <div class="alert alert-warning shadow-sm mb-4" role="alert">
+                        <div class="d-flex align-items-start">
+                            <i class="fas fa-info-circle me-2 mt-1"></i>
+                            <div>
+                                <strong>New academic session payment required</strong>
+                                <div class="mt-1">
+                                    Your previous application from
+                                    <strong>{{ $previousApplicationSession ?? 'the previous session' }}</strong>
+                                    was not approved before that session closed. To continue, create a new payment for
+                                    <strong>{{ $currentSession ?? 'the current session' }}</strong>.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                @endif
+
                 @if (isset($application))
                     <!-- Application Summary -->
                     <div class="card shadow-sm mb-4">
