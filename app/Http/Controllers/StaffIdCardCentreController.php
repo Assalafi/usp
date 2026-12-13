@@ -29,7 +29,7 @@ class StaffIdCardCentreController extends Controller
             'category' => 'nullable|string|max:100',
             'department' => 'nullable|string|max:100',
             'unit' => 'nullable|integer|min:1',
-            'status' => ['nullable', Rule::in(['all', 'awaiting', 'generated', 'collected', 'issues'])],
+            'status' => ['nullable', Rule::in(['all', 'awaiting', 'verified', 'approved', 'rejected', 'generated', 'collected', 'issues'])],
             'page' => 'nullable|integer|min:1',
             'per_page' => ['nullable', Rule::in([25, 50, 100])],
         ]);
@@ -72,7 +72,10 @@ class StaffIdCardCentreController extends Controller
                 OR s.signiture IS NULL OR TRIM(s.signiture) = ''
                 OR s.name IS NULL OR TRIM(s.name) = '' OR s.username IS NULL OR TRIM(s.username) = '')";
             $summary = (clone $base)->selectRaw("COUNT(*) AS total,
-                COALESCE(SUM(CASE WHEN g.id IS NOT NULL THEN 1 ELSE 0 END), 0) AS generated_count,
+                COALESCE(SUM(CASE WHEN g.generated_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS generated_count,
+                COALESCE(SUM(CASE WHEN g.verification_status = 'verified' THEN 1 ELSE 0 END), 0) AS verified_count,
+                COALESCE(SUM(CASE WHEN g.approval_status = 'approved' THEN 1 ELSE 0 END), 0) AS approved_count,
+                COALESCE(SUM(CASE WHEN g.verification_status = 'rejected' OR g.approval_status = 'rejected' THEN 1 ELSE 0 END), 0) AS rejected_count,
                 COALESCE(SUM(CASE WHEN g.collected_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS collected,
                 COALESCE(SUM(CASE WHEN {$incomplete} THEN 1 ELSE 0 END), 0) AS issues")->first();
             $summaryTotal = (int) $summary->total;
@@ -80,13 +83,19 @@ class StaffIdCardCentreController extends Controller
             $summaryCollected = (int) $summary->collected;
             $summary = ['total' => $summaryTotal, 'generated' => $summaryGenerated,
                 'collected' => $summaryCollected,
+                'verified' => (int) $summary->verified_count,
+                'approved' => (int) $summary->approved_count,
+                'rejected' => (int) $summary->rejected_count,
                 'ready_for_collection' => max(0, $summaryGenerated - $summaryCollected),
                 'awaiting' => max(0, $summaryTotal - $summaryGenerated), 'issues' => (int) $summary->issues];
             $status = $filters['status'] ?? 'all';
-            if ($status === 'generated') $base->whereNotNull('g.id');
+            if ($status === 'generated') $base->whereNotNull('g.generated_at');
             if ($status === 'generated') $base->whereNull('g.collected_at');
             if ($status === 'collected') $base->whereNotNull('g.collected_at');
-            if ($status === 'awaiting') $base->whereNull('g.id');
+            if ($status === 'awaiting') $base->where(function ($query) { $query->whereNull('g.id')->orWhereNull('g.verification_status')->orWhere('g.verification_status', 'pending'); });
+            if ($status === 'verified') $base->where('g.verification_status', 'verified')->where(function ($query) { $query->whereNull('g.approval_status')->orWhere('g.approval_status', 'pending'); });
+            if ($status === 'approved') $base->where('g.approval_status', 'approved')->whereNull('g.generated_at');
+            if ($status === 'rejected') $base->where(function ($query) { $query->where('g.verification_status', 'rejected')->orWhere('g.approval_status', 'rejected'); });
             if ($status === 'issues') $base->whereRaw($incomplete);
             $total = (clone $base)->count();
             $perPage = (int) ($filters['per_page'] ?? 25);
@@ -96,7 +105,7 @@ class StaffIdCardCentreController extends Controller
             if ($status === 'generated') $base->orderByDesc('g.generated_at');
             $rows = $base->select('s.id', 's.username', 's.name', 's.staff_category', 's.department', 's.unit',
                 's.unit_id', 's.current_rank', 's.designation_id', 's.picture', 's.phone', 's.state',
-                's.nationality', 's.kin_name', 's.kin_phone', 's.signiture', 'g.generated_at', 'g.generated_by', 'g.collected_at', 'g.collected_by')
+                's.nationality', 's.kin_name', 's.kin_phone', 's.signiture', 'g.generated_at', 'g.generated_by', 'g.collected_at', 'g.collected_by', 'g.verification_status', 'g.verification_comment', 'g.approval_status', 'g.approval_comment')
                 ->orderBy('s.name')->orderBy('s.id')->forPage($page, $perPage)->get();
             $departments = DB::table('department')->whereIn('code', $rows->pluck('department')->filter()->unique())->pluck('title', 'code');
             $units = DB::table('units')->whereIn('id', $rows->pluck('unit_id')->filter()->unique())->pluck('name', 'id');
@@ -117,7 +126,12 @@ class StaffIdCardCentreController extends Controller
                 if (!$row->signature_url) $row->missing[] = 'Signature';
                 if (!trim((string) $row->name)) $row->missing[] = 'Full name';
                 if (!trim((string) $row->username)) $row->missing[] = 'Staff number';
-                $row->can_generate = $canIssue && !$row->missing && !(session('accType') === 'Staff' && strcasecmp((string) session('username'), (string) $row->username) === 0);
+                $row->can_generate = $canIssue && !$row->missing && !$row->generated_at && (string) ($row->approval_status ?? 'pending') === 'approved' && (string) ($row->verification_status ?? 'pending') === 'verified' && !(session('accType') === 'Staff' && strcasecmp((string) session('username'), (string) $row->username) === 0);
+                $row->verification_status = (string) ($row->verification_status ?: 'pending');
+                $row->approval_status = (string) ($row->approval_status ?: 'pending');
+                $row->workflow_status = $this->workflowStatus($row);
+                $row->can_verify = PortalPermission::allows('/student id card', 'verify') && !$row->generated_at && in_array($row->verification_status, ['pending', 'rejected'], true);
+                $row->can_approve = PortalPermission::allows('/student id card', 'approve') && !$row->generated_at && $row->verification_status === 'verified' && in_array($row->approval_status, ['pending', 'rejected'], true);
                 $row->collected = (bool) $row->collected_at;
                 $row->can_collect = PortalPermission::allows('/student id card', 'collect')
                     && (bool) $row->generated_at && !$row->collected;
@@ -260,6 +274,60 @@ class StaffIdCardCentreController extends Controller
         }
     }
 
+    private function workflowStatus($row): string
+    {
+        if ($row->generated_at) return $row->collected_at ? 'collected' : 'ready';
+        if (($row->verification_status ?? 'pending') === 'rejected' || ($row->approval_status ?? 'pending') === 'rejected') return 'rejected';
+        if (($row->approval_status ?? 'pending') === 'approved') return 'approved';
+        if (($row->verification_status ?? 'pending') === 'verified') return 'verified';
+        return 'awaiting';
+    }
+
+    /** Verify or reject a paid staff card before production. */
+    public function review(Request $request, string $stage)
+    {
+        $this->authorizeAction($stage === 'verify' ? 'verify' : 'approve');
+        abort_unless(in_array($stage, ['verify', 'approve'], true), 404);
+        $decisionRule = $stage === 'verify' ? 'verified,rejected' : 'approved,rejected';
+        $validator = Validator::make($request->all(), [
+            'staff_id' => ['required', 'integer'],
+            'decision' => ['required', 'in:' . $decisionRule],
+            'comment' => ['nullable', 'string', 'max:2000', 'required_if:decision,rejected'],
+        ]);
+        if ($validator->fails()) return response()->json(['message' => $validator->errors()->first()], 422);
+
+        try {
+            DB::transaction(function () use ($request, $stage): void {
+                $staff = DB::table('staff')->where('id', (int) $request->staff_id)->lockForUpdate()->first();
+                if (!$staff) throw new \RuntimeException('Staff record was not found.');
+                $payment = DB::table('invoices')->whereRaw('CAST(username AS UNSIGNED) = ?', [(int) $staff->user_id])
+                    ->where('description', 'ID CARDS')->where('status', 'Paid')->orderByDesc('updated_at')->orderByDesc('id')->first();
+                if (!$payment) throw new \RuntimeException('A confirmed ID-card payment is required before review.');
+                $existing = DB::table('staff_id_card_generations')->where('staff_id', $staff->id)->lockForUpdate()->first();
+                if ($existing && $existing->generated_at) throw new \RuntimeException('This card has already been generated.');
+                if ($stage === 'approve' && (!$existing || (string) $existing->verification_status !== 'verified')) throw new \RuntimeException('Verify the card documents before approving production.');
+                $decision = (string) $request->decision;
+                $values = [
+                    'generated_by' => $existing->generated_by ?? null,
+                    'generated_at' => $existing->generated_at ?? null,
+                    'updated_at' => now(),
+                ];
+                if ($stage === 'verify') {
+                    $values += ['verification_status' => $decision, 'verification_comment' => $decision === 'rejected' ? trim((string) $request->comment) : null, 'verified_by' => session('id'), 'verified_at' => now(), 'approval_status' => 'pending', 'approval_comment' => null, 'approved_by' => null, 'approved_at' => null];
+                } else {
+                    $values += ['approval_status' => $decision, 'approval_comment' => $decision === 'rejected' ? trim((string) $request->comment) : null, 'approved_by' => session('id'), 'approved_at' => now()];
+                }
+                DB::table('staff_id_card_generations')->updateOrInsert(
+                    ['staff_id' => $staff->id],
+                    $values + ['created_at' => $existing->created_at ?? now()]
+                );
+            });
+            return response()->json(['message' => $request->decision === 'rejected' ? 'The staff card was returned with your correction note.' : ($stage === 'verify' ? 'The staff card documents were verified.' : 'The staff card was approved for production.')]);
+        } catch (\Throwable $exception) {
+            return response()->json(['message' => $exception->getMessage() ?: 'The staff card review could not be completed.'], 422);
+        }
+    }
+
     public function card($id, StaffController $staffController)
     {
         $this->authorizeAction('idcard');
@@ -271,6 +339,8 @@ class StaffIdCardCentreController extends Controller
             ->where('description', 'ID CARDS')
             ->where('status', 'Paid')
             ->exists(), 422, 'This staff member must complete the ID-card payment before a card can be generated.');
+        $workflow = DB::table('staff_id_card_generations')->where('staff_id', $id)->first();
+        abort_unless($workflow && $workflow->verification_status === 'verified' && $workflow->approval_status === 'approved', 422, 'The card must be verified and approved before it can be generated.');
         abort_if(session('accType') === 'Staff' && strcasecmp((string) session('username'), (string) $staff->username) === 0,
             403, 'Please ask another authorised officer to prepare your card.');
         abort_unless($this->photoUrl($staff->picture) && $this->signatureUrl($staff->signiture) && trim((string) $staff->name) && trim((string) $staff->username),

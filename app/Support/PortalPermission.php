@@ -570,6 +570,10 @@ final class PortalPermission
             if (preg_match('#^student-id-card/inventory/[^/]+/[^/]+/cancel$#', $path)) return 'inventory_cancel';
             if ($path === 'student-id-card/inventory') return 'inventory';
             if ($path === 'student-id-card/issues/resolve') return 'resolve_issue';
+            if ($path === 'student-id-card/review/verify') return 'verify';
+            if ($path === 'student-id-card/review/approve') return 'approve';
+            if ($path === 'student-id-card/staff/review/verify') return 'verify';
+            if ($path === 'student-id-card/staff/review/approve') return 'approve';
             if ($path === 'student-id-card/issues' && $httpMethod !== 'GET') return 'issue';
             if ($path === 'student-id-card/media' && $httpMethod !== 'GET') return 'media';
             if (str_starts_with($path, 'student-id-card/staff/card/')) return 'idcard';

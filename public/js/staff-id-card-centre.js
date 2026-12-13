@@ -12,7 +12,7 @@
     const display = value => escape(value || 'Not recorded');
     const state = {page:1, status:'all', perPage:25, rows:[], filters:{}, selected:new Set(), loaded:false, optionsLoaded:false, request:0, controller:null, generating:false, cards:[], cardIndex:0, current:null};
     let returnFocus, previousOverflow;
-    const headings = {all:'All staff', awaiting:'Awaiting generation', generated:'Ready for collection', collected:'Collected cards', issues:'Needs attention'};
+    const headings = {all:'All staff', awaiting:'Awaiting verification', verified:'Verified cards', approved:'Approved for production', rejected:'Rejected cards', generated:'Ready for collection', collected:'Collected cards', issues:'Needs attention'};
 
     function switchType(type) {
         const staff = type === 'staff';
@@ -141,6 +141,12 @@
             <td class="sic-action"><button type="button" class="sic-button" data-sic-view="${row.id}">View details <i class="fas fa-arrow-right"></i></button></td></tr>`).join('') : '<tr><td colspan="5"><div class="sic-empty"><i class="far fa-id-card"></i><h3>No staff match this view</h3><p>Try another name, category or department, or clear the filters.</p><button type="button" class="sic-button" data-sic-clear>Clear filters</button></div></td></tr>';
         updateSelection();
     }
+    function enhanceReviewRows() {
+        const label={awaiting:'Awaiting verification',verified:'Verified',approved:'Approved for production',rejected:'Rejected',ready:'Ready for collection',collected:'Collected'};
+        root.querySelectorAll('#sicRows tr').forEach((tr,index)=>{const row=state.rows[index];if(!row||!tr.children[3])return;const cell=tr.children[3];cell.querySelector('.sic-badge')?.remove();const badge=document.createElement('span');badge.className='sic-badge '+(row.workflow_status==='rejected'?'red':row.workflow_status==='approved'||row.workflow_status==='ready'?'green':row.workflow_status==='verified'?'blue':'amber');badge.textContent=label[row.workflow_status]||'Awaiting verification';cell.insertBefore(badge,cell.firstChild);if(row.verification_comment||row.approval_comment){const note=document.createElement('small');note.className='sic-missing';note.textContent=row.verification_comment||row.approval_comment;cell.appendChild(note);}const actions=tr.children[4];if(!actions)return;actions.querySelectorAll('[data-sic-review]').forEach(b=>b.remove());const add=(stage,decision,text,kind)=>{const b=document.createElement('button');b.type='button';b.className='sic-button '+kind;b.dataset.sicReview=stage;b.dataset.decision=decision;b.innerHTML=text;actions.appendChild(b);};if(root.dataset.canVerify==='1'&&row.can_verify){add('verify','verified','<i class="fas fa-check"></i> Verify','primary');add('verify','rejected','<i class="fas fa-xmark"></i> Reject','danger');}if(root.dataset.canApprove==='1'&&row.can_approve){add('approve','approved','<i class="fas fa-stamp"></i> Approve','primary');add('approve','rejected','<i class="fas fa-xmark"></i> Reject','danger');}});
+    }
+    const reviewRowsObserver=new MutationObserver(()=>setTimeout(enhanceReviewRows,0));
+    reviewRowsObserver.observe($('sicRows'),{childList:true});
     document.addEventListener('error', event => {
         if (!event.target.matches?.('[data-sic-photo]')) return;
         event.target.hidden = true;
@@ -187,6 +193,7 @@
         if (button.dataset.sicTab) selectTab(button.dataset.sicTab);
         if (button.dataset.sicPage) {state.page=Number(button.dataset.sicPage);load();}
         if (button.dataset.sicView) showDetails(state.rows.find(row=>String(row.id)===button.dataset.sicView));
+        if (button.dataset.sicReview) { const tr=button.closest('tr'); const username=tr?.querySelector('.sic-person span')?.textContent?.trim(); const row=state.rows.find(item=>String(item.username)===String(username)); if(row) reviewStaff(row,button.dataset.sicReview,button.dataset.decision,button); }
         if (button.hasAttribute('data-sic-retry')) load();
         if (button.hasAttribute('data-sic-clear')) {form.reset();selectTab('all');}
     });
@@ -249,15 +256,33 @@
         $('sicGenerateHelp').textContent=row.can_generate?'Check the photo and details before generating.':(row.missing||[]).length?'Complete the missing details using Update photo & signature first.':root.dataset.canIssue==='1'?'Ask another authorised officer to prepare your own card.':'You can review this record. Card generation is not available to your account.';
         $('sicMediaToggle').hidden=root.dataset.canMedia!=='1'; resetMediaEditor(row);
     }
+    function reviewComment(title) {
+        if (window.Swal?.fire) return window.Swal.fire({title, input:'textarea', inputLabel:'Comment for the staff member', inputPlaceholder:'Explain what needs to be corrected…', inputAttributes:{maxlength:2000}, showCancelButton:true, confirmButtonText:'Continue', inputValidator:value=>!String(value||'').trim()?'A comment is required.':undefined}).then(result=>result.isConfirmed?String(result.value||'').trim():null);
+        const value=window.prompt(title+'\\n\\nEnter the comment that will be shown to the staff member:'); return Promise.resolve(value&&value.trim()?value.trim():null);
+    }
+    async function reviewStaff(row, stage, decision, button) {
+        let comment=null; if(decision==='rejected'){comment=await reviewComment(stage==='verify'?'Reject document verification':'Reject production approval');if(!comment)return;}
+        const original=button.innerHTML;button.disabled=true;button.innerHTML='<span class="sic-spinner small"></span> Saving…';
+        try{const response=await fetch(root.dataset[stage+'Url'],{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json','X-CSRF-TOKEN':root.dataset.csrf},body:JSON.stringify({staff_id:row.id,decision,comment})});const data=await readResponse(response);if(window.Swal?.fire)await window.Swal.fire({icon:'success',title:'Saved',text:data.message||'The review was saved.',timer:1700,showConfirmButton:false});else window.alert(data.message||'The review was saved.');await load();const fresh=state.rows.find(item=>String(item.id)===String(row.id));if(fresh)showDetails(fresh);}catch(error){window.alert(error.message);button.disabled=false;button.innerHTML=original;}
+    }
+    function attachReviewActions(row) {
+        const footer=document.querySelector('#sicDetails footer > div:last-child'); if(!footer)return;
+        footer.querySelectorAll('.sic-review-actions').forEach(el=>el.remove());
+        const wrap=document.createElement('span');wrap.className='sic-review-actions';
+        const add=(id,label,icon,stage,decision,kind)=>{const button=document.createElement('button');button.type='button';button.id=id;button.className='sic-button '+kind;button.innerHTML='<i class="fas '+icon+'"></i> '+label;button.addEventListener('click',()=>reviewStaff(row,stage,decision,button));wrap.appendChild(button);};
+        if(root.dataset.canVerify==='1'&&row.can_verify){add('sicVerify','Verify','fa-check','verify','verified','primary');add('sicRejectVerify','Reject','fa-xmark','verify','rejected','danger');}
+        if(root.dataset.canApprove==='1'&&row.can_approve){add('sicApprove','Approve production','fa-stamp','approve','approved','primary');add('sicRejectApprove','Reject','fa-xmark','approve','rejected','danger');}
+        if(wrap.children.length)footer.insertBefore(wrap,footer.firstChild);
+    }
     async function showDetails(row) {
         if (!row) return;
-        renderDetails(row); openDialog('sicDetails');
+        renderDetails(row); attachReviewActions(row); openDialog('sicDetails');
         try {
             const response=await fetch(root.dataset.previewUrl.replace('__ID__',encodeURIComponent(row.id)),{credentials:'same-origin',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}});
             const payload=await readResponse(response); const detail=payload.staff||{};
             const merged={...row,...detail,missing:detail.missing_media||row.missing||[]};
             merged.can_generate=row.can_generate && merged.missing.length===0;
-            renderDetails(merged);
+            renderDetails(merged); attachReviewActions(merged);
         } catch(error) { mediaStatus('The latest staff details could not be loaded. The list values are still shown.','error'); }
     }
     function setupMediaEditor() {

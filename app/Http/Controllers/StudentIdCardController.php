@@ -15,6 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Schema;
 
 class StudentIdCardController extends Controller
 {
@@ -77,7 +78,19 @@ class StudentIdCardController extends Controller
             // student's payment eligibility changes after the card was issued.
             $records = $status === 'collected' ? $this->collectedRecordsQuery($request) : clone $baseRecords;
             if ($status === 'awaiting') {
-                $records->whereNull('g.generated_at');
+                $records->where(function ($query): void {
+                    $query->whereNull('g.id')->orWhereNull('g.verification_status')->orWhere('g.verification_status', 'pending');
+                });
+            } elseif ($status === 'verified') {
+                $records->where('g.verification_status', 'verified')->where(function ($query): void {
+                    $query->whereNull('g.approval_status')->orWhere('g.approval_status', 'pending');
+                });
+            } elseif ($status === 'approved') {
+                $records->where('g.approval_status', 'approved')->whereNull('g.generated_at');
+            } elseif ($status === 'rejected') {
+                $records->where(function ($query): void {
+                    $query->where('g.verification_status', 'rejected')->orWhere('g.approval_status', 'rejected');
+                });
             } elseif ($status === 'generated') {
                 $records->whereNotNull('g.generated_at')->whereNull('g.collected_at');
             } elseif ($status === 'collected') {
@@ -99,7 +112,7 @@ class StudentIdCardController extends Controller
                 $summaryRow = Cache::remember('student-id-card:summary:' . md5($filterKey), now()->addSeconds(60), function () use ($baseRecords) {
                     return (clone $baseRecords)
                         ->select([])
-                        ->selectRaw("COUNT(*) as total, SUM(CASE WHEN eligible.source = 'id_card' THEN 1 ELSE 0 END) as paid_count, SUM(CASE WHEN eligible.source = 'school_fee' THEN 1 ELSE 0 END) as covered_count, SUM(CASE WHEN g.generated_at IS NOT NULL THEN 1 ELSE 0 END) as generated_count, SUM(CASE WHEN oi.issue_id IS NOT NULL THEN 1 ELSE 0 END) as issue_count")
+                        ->selectRaw("COUNT(*) as total, SUM(CASE WHEN eligible.source = 'id_card' THEN 1 ELSE 0 END) as paid_count, SUM(CASE WHEN eligible.source = 'school_fee' THEN 1 ELSE 0 END) as covered_count, SUM(CASE WHEN g.generated_at IS NOT NULL THEN 1 ELSE 0 END) as generated_count, SUM(CASE WHEN g.verification_status = 'verified' AND COALESCE(g.approval_status, 'pending') = 'pending' THEN 1 ELSE 0 END) as verified_count, SUM(CASE WHEN g.approval_status = 'approved' AND g.generated_at IS NULL THEN 1 ELSE 0 END) as approved_count, SUM(CASE WHEN g.verification_status = 'rejected' OR g.approval_status = 'rejected' THEN 1 ELSE 0 END) as rejected_count, SUM(CASE WHEN COALESCE(g.verification_status, 'pending') = 'pending' THEN 1 ELSE 0 END) as verification_pending_count, SUM(CASE WHEN oi.issue_id IS NOT NULL THEN 1 ELSE 0 END) as issue_count")
                         ->first();
                 });
                 $total = (int) ($summaryRow->total ?? 0);
@@ -109,10 +122,13 @@ class StudentIdCardController extends Controller
                 });
                 $paid = (int) ($summaryRow->paid_count ?? 0);
                 $covered = (int) ($summaryRow->covered_count ?? 0);
+                $verified = (int) ($summaryRow->verified_count ?? 0);
+                $approved = (int) ($summaryRow->approved_count ?? 0);
+                $rejected = (int) ($summaryRow->rejected_count ?? 0);
                 $issueCount = (int) ($summaryRow->issue_count ?? 0);
-                $filteredTotal = $status === 'generated' ? max(0, $generated - $collected)
-                    : ($status === 'awaiting' ? max(0, $total - $generated)
-                    : ($status === 'issues' ? $issueCount : $total));
+                $filteredTotal = Cache::remember('student-id-card:filtered-count:' . md5($filterKey . ':' . $status), now()->addSeconds(60), function () use ($records) {
+                    return (clone $records)->count();
+                });
             }
 
             $perPage = max(10, min(100, (int) $request->input('per_page', 25)));
@@ -143,6 +159,14 @@ class StudentIdCardController extends Controller
                     'payment_id' => $row->payment_id ? (int) $row->payment_id : null,
                     'generated_at' => $row->generation_generated_at ? (string) $row->generation_generated_at : null,
                     'generated' => (bool) $row->generation_generated_at,
+                    'verification_status' => (string) ($row->verification_status ?: 'pending'),
+                    'verification_comment' => $row->verification_comment ? (string) $row->verification_comment : null,
+                    'approval_status' => (string) ($row->approval_status ?: 'pending'),
+                    'approval_comment' => $row->approval_comment ? (string) $row->approval_comment : null,
+                    'workflow_status' => $this->workflowStatus($row),
+                    'can_verify' => $this->allowsAction('verify') && !$row->generation_generated_at && in_array((string) ($row->verification_status ?: 'pending'), ['pending', 'rejected'], true),
+                    'can_approve' => $this->allowsAction('approve') && !$row->generation_generated_at && (string) $row->verification_status === 'verified' && in_array((string) ($row->approval_status ?: 'pending'), ['pending', 'rejected'], true),
+                    'can_generate' => $this->allowsAction('idcard') && !$row->generation_generated_at && (string) ($row->verification_status ?: 'pending') === 'verified' && (string) ($row->approval_status ?: 'pending') === 'approved' && !$row->issue_id && $this->studentMediaReady($row),
                     'collected_at' => $row->generation_collected_at ? (string) $row->generation_collected_at : null,
                     'collected' => (bool) $row->generation_collected_at,
                     'collected_by' => $row->generation_collected_by ? (string) $row->generation_collected_by : null,
@@ -166,6 +190,10 @@ class StudentIdCardController extends Controller
                     'paid' => $paid,
                     'school_fee_covered' => $covered,
                     'issues' => $issueCount,
+                    'verified' => $verified,
+                    'approved' => $approved,
+                    'rejected' => $rejected,
+                    'verification_pending' => (int) ($summaryRow->verification_pending_count ?? 0),
                 ],
                 'pagination' => [
                     'page' => $page,
@@ -478,6 +506,198 @@ class StudentIdCardController extends Controller
         return response()->json($rows);
     }
 
+    /**
+     * Return the current workflow status for a student's paid ID-card request.
+     * This is intentionally a small array so the dashboard and payment page
+     * can present the same status without exposing an admin queue endpoint.
+     */
+    public function studentStatusForUser($userId, ?string $session = null): ?array
+    {
+        if (!Schema::hasTable('student_id_card_generations')) {
+            return null;
+        }
+
+        $student = Student::query()->where('user_id', $userId)->first();
+        if (!$student || !trim((string) $student->id_no) || trim((string) $student->id_no) === '0') {
+            return null;
+        }
+
+        $currentSession = (string) (DB::table('session')->where('status', '1')->value('title') ?: '');
+        $payment = DB::table('invoices')
+            ->where('username', $userId)
+            ->where('description', 'ID CARDS')
+            ->where('status', 'Paid')
+            ->when($session, fn ($query) => $query->where('session', $session))
+            ->orderByDesc('updated_at')->orderByDesc('id')->first();
+        $covered = !$payment && $currentSession !== ''
+            && (string) $student->session_of_entry === $currentSession
+            && DB::table('invoices')->where('username', $userId)
+                ->where('serviceTypeId', '365039916')->where('session', $currentSession)
+                ->where('status', 'Paid')->exists();
+
+        if (!$payment && !$covered) {
+            return null;
+        }
+
+        $requestSession = (string) ($payment->session ?? $currentSession);
+        $generation = DB::table('student_id_card_generations')
+            ->where('student_id', $student->id)->where('session', $requestSession)->first();
+        $verification = (string) ($generation->verification_status ?? 'pending');
+        $approval = (string) ($generation->approval_status ?? 'pending');
+        if ($generation && $generation->generated_at) {
+            $stage = $generation->collected_at ? 'collected' : 'ready';
+            $label = $generation->collected_at ? 'Collected' : 'Ready for collection';
+        } elseif ($verification === 'rejected' || $approval === 'rejected') {
+            $stage = 'rejected';
+            $label = 'Action required';
+        } elseif ($approval === 'approved') {
+            $stage = 'approved';
+            $label = 'Approved — awaiting production';
+        } elseif ($verification === 'verified') {
+            $stage = 'verified';
+            $label = 'Verified — awaiting approval';
+        } else {
+            $stage = 'awaiting';
+            $label = 'Awaiting verification';
+        }
+
+        $comment = $approval === 'rejected'
+            ? ($generation->approval_comment ?? null)
+            : ($generation->verification_comment ?? null);
+
+        return [
+            'student_id' => (int) $student->id,
+            'session' => $requestSession,
+            'stage' => $stage,
+            'label' => $label,
+            'comment' => $comment ? (string) $comment : null,
+            'can_resubmit' => $stage === 'rejected',
+            'payment_reference' => $payment?->rrr,
+            'paid_at' => $payment?->updated_at,
+            'verification_status' => $verification,
+            'approval_status' => $approval,
+        ];
+    }
+
+    public function studentStatus(Request $request)
+    {
+        if (!session()->has('log') || session('accType') !== 'Student') {
+            return response()->json(['message' => 'Please sign in as a student.'], 403);
+        }
+        return response()->json(['status' => $this->studentStatusForUser(session('id'), $request->input('session'))]);
+    }
+
+    private function workflowStatus($row): string
+    {
+        if ($row->generation_generated_at) {
+            return $row->generation_collected_at ? 'collected' : 'ready';
+        }
+        if (($row->verification_status ?? 'pending') === 'rejected' || ($row->approval_status ?? 'pending') === 'rejected') return 'rejected';
+        if (($row->approval_status ?? 'pending') === 'approved') return 'approved';
+        if (($row->verification_status ?? 'pending') === 'verified') return 'verified';
+        return 'awaiting';
+    }
+
+    /** Verify or reject a paid student card before production. */
+    public function review(Request $request, string $stage)
+    {
+        if (!session()->has('log')) return response()->json(['message' => 'Please sign in again.'], 401);
+        $stage = strtolower(trim($stage));
+        abort_unless(in_array($stage, ['verify', 'approve'], true), 404);
+        abort_unless($this->allowsAction($stage), 403, 'You do not have permission to review ID-card production.');
+
+        $decisionRule = $stage === 'verify' ? 'verified,rejected' : 'approved,rejected';
+        $validator = Validator::make($request->all(), [
+            'student_id' => ['required', 'integer'],
+            'session' => ['required', 'string', 'max:30'],
+            'decision' => ['required', 'in:' . $decisionRule],
+            'comment' => ['nullable', 'string', 'max:2000', 'required_if:decision,rejected'],
+        ]);
+        if ($validator->fails()) return response()->json(['message' => $validator->errors()->first()], 422);
+
+        try {
+            $result = DB::transaction(function () use ($request, $stage): array {
+                $student = Student::query()->whereKey((int) $request->student_id)->lockForUpdate()->first();
+                if (!$student) throw new \RuntimeException('Student record was not found.');
+                if (!trim((string) $student->id_no) || trim((string) $student->id_no) === '0') throw new \RuntimeException('A student ID number must be assigned before card review.');
+                $session = (string) $request->session;
+                $payment = DB::table('invoices')->where('username', $student->user_id)
+                    ->where('description', 'ID CARDS')->where('status', 'Paid')->where('session', $session)
+                    ->orderByDesc('updated_at')->orderByDesc('id')->first();
+                $current = (string) (DB::table('session')->where('status', '1')->value('title') ?: '');
+                $covered = !$payment && $current !== '' && $session === $current
+                    && (string) $student->session_of_entry === $current
+                    && DB::table('invoices')->where('username', $student->user_id)->where('serviceTypeId', '365039916')
+                        ->where('session', $current)->where('status', 'Paid')->exists();
+                if (!$payment && !$covered) throw new \RuntimeException('A confirmed ID-card payment is required before review.');
+
+                $existing = DB::table('student_id_card_generations')->where('student_id', $student->id)->where('session', $session)->lockForUpdate()->first();
+                if ($existing && $existing->generated_at) throw new \RuntimeException('This card has already been generated.');
+                if ($stage === 'approve' && (!$existing || (string) $existing->verification_status !== 'verified')) {
+                    throw new \RuntimeException('Verify the card documents before approving production.');
+                }
+
+                $decision = (string) $request->decision;
+                $values = [
+                    'username' => $student->username,
+                    'source' => $payment ? 'id_card' : 'school_fee',
+                    'invoice_id' => $payment?->id,
+                    'updated_at' => now(),
+                ];
+                if ($stage === 'verify') {
+                    $values += [
+                        'verification_status' => $decision,
+                        'verification_comment' => $decision === 'rejected' ? trim((string) $request->comment) : null,
+                        'verified_by' => session('id'),
+                        'verified_at' => now(),
+                        'approval_status' => 'pending',
+                        'approval_comment' => null,
+                        'approved_by' => null,
+                        'approved_at' => null,
+                    ];
+                } else {
+                    $values += [
+                        'approval_status' => $decision,
+                        'approval_comment' => $decision === 'rejected' ? trim((string) $request->comment) : null,
+                        'approved_by' => session('id'),
+                        'approved_at' => now(),
+                    ];
+                }
+                DB::table('student_id_card_generations')->updateOrInsert(
+                    ['student_id' => $student->id, 'session' => $session],
+                    $values + ['created_at' => $existing->created_at ?? now()]
+                );
+                return ['student_id' => $student->id, 'session' => $session, 'decision' => $decision];
+            });
+            $this->bumpQueueVersion();
+            return response()->json(['message' => $result['decision'] === 'rejected' ? 'The card was returned with your correction note.' : ($stage === 'verify' ? 'The card documents were verified.' : 'The card was approved for production.'), 'result' => $result]);
+        } catch (\Throwable $exception) {
+            return response()->json(['message' => $exception->getMessage() ?: 'The card review could not be completed.'], 422);
+        }
+    }
+
+    /** Return a rejected paid request to the administrator's verification queue. */
+    public function resubmit(Request $request)
+    {
+        if (!session()->has('log') || session('accType') !== 'Student') return response()->json(['message' => 'Please sign in as a student.'], 403);
+        $student = Student::query()->where('user_id', session('id'))->first();
+        if (!$student) return response()->json(['message' => 'Student record was not found.'], 404);
+        $status = $this->studentStatusForUser(session('id'));
+        if (!$status || !$status['can_resubmit']) return response()->json(['message' => 'There is no rejected card waiting to be resubmitted.'], 422);
+        $updated = DB::table('student_id_card_generations')->where('student_id', $student->id)->where('session', $status['session'])
+            ->whereNull('generated_at')->where(function ($query) {
+                $query->where('verification_status', 'rejected')->orWhere('approval_status', 'rejected');
+            })->update([
+            'verification_status' => 'pending', 'verification_comment' => null,
+            'approval_status' => 'pending', 'approval_comment' => null,
+            'verified_by' => null, 'verified_at' => null, 'approved_by' => null, 'approved_at' => null,
+            'resubmitted_at' => now(), 'updated_at' => now(),
+        ]);
+        if (!$updated) return response()->json(['message' => 'The card could not be returned to review. Please try again.'], 422);
+        $this->bumpQueueVersion();
+        return response()->json(['message' => 'Your ID-card request has been submitted again for review.']);
+    }
+
     public function generate(Request $request)
     {
         if (!session()->has('log')) {
@@ -537,6 +757,9 @@ class StudentIdCardController extends Controller
 
                 $existing = DB::table('student_id_card_generations')
                     ->where('student_id', $student->id)->where('session', $session)->first();
+                if (!$existing || (string) $existing->verification_status !== 'verified' || (string) $existing->approval_status !== 'approved') {
+                    throw new \RuntimeException('Generation is available only after the card documents are verified and production is approved.');
+                }
                 $values = [
                     'username' => $student->username,
                     'source' => $source,
@@ -790,6 +1013,7 @@ class StudentIdCardController extends Controller
                     AND g.session = ? THEN 'school_fee' ELSE 'id_card' END as source,
                 NULL as payment_id, NULL as paid_at, g.generated_at as generation_generated_at,
                 g.collected_at as generation_collected_at, g.collected_by as generation_collected_by,
+                g.verification_status, g.verification_comment, g.approval_status, g.approval_comment,
                 NULL as issue_id, NULL as issue_description", [$currentSession]);
 
         $session = (string) $request->input('session', '');
@@ -925,7 +1149,7 @@ class StudentIdCardController extends Controller
                 'oi',
                 'oi.student_id', '=', 'eligible.student_id'
             )
-            ->select('eligible.*', 'g.generated_at as generation_generated_at', 'g.collected_at as generation_collected_at', 'g.collected_by as generation_collected_by', 'oi.issue_id as issue_id')
+            ->select('eligible.*', 'g.id as generation_id', 'g.generated_at as generation_generated_at', 'g.collected_at as generation_collected_at', 'g.collected_by as generation_collected_by', 'g.verification_status', 'g.verification_comment', 'g.approval_status', 'g.approval_comment', 'oi.issue_id as issue_id')
             ->addSelect(DB::raw("(SELECT issue_latest.description FROM student_id_card_issues AS issue_latest WHERE issue_latest.student_id = eligible.student_id AND issue_latest.status = 'open' ORDER BY issue_latest.id DESC LIMIT 1) AS issue_description"));
 
         if ($selectedSession) {
@@ -1048,10 +1272,11 @@ class StudentIdCardController extends Controller
                 'expiryDate' => \Carbon\Carbon::parse($expiryDate)->format('Y'),
                 'frontCorner' => $this->toDataUri(public_path('card/ug-corner-front.svg')),
                 'backCorner' => $this->toDataUri(public_path('card/ug-corner-back.svg')),
-                'photo' => $this->cardImage($photoPath, 30, 28.5),
+                'photo' => $this->cardImage($photoPath, 27, 27),
                 'signature' => $this->cardImage($signaturePath, 20, 7),
                 'registrarSignature' => $this->cardImage($registrarSignaturePath, 20, 7),
-                'logo' => $this->cardImage($logoPath, 11, 13),
+                'logo' => $this->cardImage($logoPath, 14, 15),
+                'watermark' => $this->cardImage($logoPath, 36, 38),
                 'qrData' => $this->makeQrDataUri($qrData),
                 'nameText' => $this->fitCardText($dompdf, $fullName, 50.5, 2, 7.2, 5),
                 'matricText' => $this->fitCardText($dompdf, $matric, 36, 1, 8, 5),

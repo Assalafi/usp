@@ -606,6 +606,7 @@ Route::get('/student-id-card/staff/options', [\App\Http\Controllers\StaffIdCardC
 Route::get('/student-id-card/staff/preview/{id}', [\App\Http\Controllers\StaffIdCardCentreController::class, 'preview'])->name('staff-id-card.preview')->middleware('role');
 Route::post('/student-id-card/staff/media', [\App\Http\Controllers\StaffIdCardCentreController::class, 'media'])->name('staff-id-card.media')->middleware('role');
 Route::post('/student-id-card/staff/generate/{id}', [\App\Http\Controllers\StaffIdCardCentreController::class, 'card'])->name('staff-id-card.generate')->middleware('role');
+Route::post('/student-id-card/staff/review/{stage}', [\App\Http\Controllers\StaffIdCardCentreController::class, 'review'])->where('stage', 'verify|approve')->name('staff-id-card.review')->middleware('role');
 Route::post('/student-id-card/staff/collect/{id}', [\App\Http\Controllers\StaffIdCardCentreController::class, 'collect'])->name('staff-id-card.collect')->middleware('role');
 Route::post('/student-id-card/staff/collect-bulk', [\App\Http\Controllers\StaffIdCardCentreController::class, 'collectBulk'])->name('staff-id-card.collect-bulk')->middleware('role');
 Route::get('/student-id-card/staff/card/{id}', [\App\Http\Controllers\StaffIdCardCentreController::class, 'card'])->name('staff-id-card.card')->middleware('role');
@@ -620,6 +621,9 @@ Route::post('/student-id-card/generate-bulk', [StudentIdCardController::class, '
 Route::post('/student-id-card/collect', [StudentIdCardController::class, 'collect'])->name('student-id-card.collect')->middleware('role');
 Route::post('/student-id-card/collect-bulk', [StudentIdCardController::class, 'collectBulk'])->name('student-id-card.collect-bulk')->middleware('role');
 Route::post('/student-id-card/reset', [StudentIdCardController::class, 'reset'])->name('student-id-card.reset')->middleware('role');
+Route::post('/student-id-card/review/{stage}', [StudentIdCardController::class, 'review'])->where('stage', 'verify|approve')->name('student-id-card.review')->middleware('role');
+Route::get('/student-id-card/status', [StudentIdCardController::class, 'studentStatus'])->name('student-id-card.status');
+Route::post('/student-id-card/resubmit', [StudentIdCardController::class, 'resubmit'])->name('student-id-card.resubmit');
 Route::get('/student-id-card/inventory', [\App\Http\Controllers\IdCardInventoryController::class, 'data'])->name('student-id-card.inventory')->middleware('role');
 Route::post('/student-id-card/inventory/items', [\App\Http\Controllers\IdCardInventoryController::class, 'storeItem'])->name('student-id-card.inventory.items')->middleware('role');
 Route::post('/student-id-card/inventory/damage', [\App\Http\Controllers\IdCardInventoryController::class, 'storeDamage'])->name('student-id-card.inventory.damage')->middleware('role');
@@ -1134,11 +1138,13 @@ Route::get('dash', function () {
         $noo = Student::where(['user_id' => session('id'), 'session_of_entry' => session('system_session')])->select('id_no')->value('id_no');
         // dd($noo);
         if ($noo > 0) {
-            return view('main', ['page' => 'dashboard']);
+            $idCardStatus = app(\App\Http\Controllers\StudentIdCardController::class)->studentStatusForUser(session('id'));
+            return view('main', ['page' => 'dashboard', 'idCardStatus' => $idCardStatus]);
         } else if ($noo == 0 && (session('system_session') == session('student_session'))) {
             return redirect('/make-payment');
         }
-        return view('main', ['page' => 'dashboard']);
+        $idCardStatus = app(\App\Http\Controllers\StudentIdCardController::class)->studentStatusForUser(session('id'));
+        return view('main', ['page' => 'dashboard', 'idCardStatus' => $idCardStatus]);
     } elseif (session('accType') == 'Applicant') {
         if (!session()->has('log')) {
             return redirect('/');

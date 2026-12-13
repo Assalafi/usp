@@ -78,7 +78,7 @@
     <button type="button" role="tab" aria-selected="false" aria-controls="staffCardCentre" id="idcShowStaff"><i class="fas fa-user-tie"></i> Staff</button>
     @if ($canViewInventory)<button type="button" role="tab" aria-selected="false" aria-controls="idCardInventory" id="idcShowInventory"><i class="fas fa-boxes-stacked"></i> Inventory</button>@endif
 </nav>
-<div class="idc-page" id="studentIdCardApp" data-csrf-token="{{ csrf_token() }}" data-can-issue="{{ $canIssueIdCards ? '1' : '0' }}" data-can-collect="{{ $canCollectIdCards ? '1' : '0' }}" data-can-reset="{{ $canResetIdCards ? '1' : '0' }}" data-can-media="{{ ($isIdCardAdmin || \App\Support\PortalPermission::allows('/student id card', 'media')) ? '1' : '0' }}" data-can-mark-issue="{{ ($isIdCardAdmin || \App\Support\PortalPermission::allows('/student id card', 'issue')) ? '1' : '0' }}" data-can-resolve-issue="{{ ($isIdCardAdmin || \App\Support\PortalPermission::allows('/student id card', 'resolve_issue')) ? '1' : '0' }}" data-data-url="{{ route('student-id-card.data') }}" data-options-url="{{ route('student-id-card.options') }}" data-preview-url="{{ url('/student-id-card/preview') }}" data-media-url="{{ route('student-id-card.media') }}" data-media-preview-url="{{ route('student-id-card.media') }}" data-issue-url="{{ route('student-id-card.issue') }}" data-issues-url="{{ route('student-id-card.issues') }}" data-resolve-issue-url="{{ route('student-id-card.issue.resolve') }}" data-generate-url="{{ route('student-id-card.generate') }}" data-bulk-url="{{ route('student-id-card.generate-bulk') }}" data-collect-url="{{ route('student-id-card.collect') }}" data-collect-bulk-url="{{ route('student-id-card.collect-bulk') }}" data-reset-url="{{ route('student-id-card.reset') }}">
+<div class="idc-page" id="studentIdCardApp" data-csrf-token="{{ csrf_token() }}" data-can-issue="{{ $canIssueIdCards ? '1' : '0' }}" data-can-collect="{{ $canCollectIdCards ? '1' : '0' }}" data-can-reset="{{ $canResetIdCards ? '1' : '0' }}" data-can-verify="{{ \App\Support\PortalPermission::allows('/student id card', 'verify') ? '1' : '0' }}" data-can-approve="{{ \App\Support\PortalPermission::allows('/student id card', 'approve') ? '1' : '0' }}" data-can-media="{{ ($isIdCardAdmin || \App\Support\PortalPermission::allows('/student id card', 'media')) ? '1' : '0' }}" data-can-mark-issue="{{ ($isIdCardAdmin || \App\Support\PortalPermission::allows('/student id card', 'issue')) ? '1' : '0' }}" data-can-resolve-issue="{{ ($isIdCardAdmin || \App\Support\PortalPermission::allows('/student id card', 'resolve_issue')) ? '1' : '0' }}" data-data-url="{{ route('student-id-card.data') }}" data-options-url="{{ route('student-id-card.options') }}" data-preview-url="{{ url('/student-id-card/preview') }}" data-media-url="{{ route('student-id-card.media') }}" data-media-preview-url="{{ route('student-id-card.media') }}" data-issue-url="{{ route('student-id-card.issue') }}" data-issues-url="{{ route('student-id-card.issues') }}" data-resolve-issue-url="{{ route('student-id-card.issue.resolve') }}" data-generate-url="{{ route('student-id-card.generate') }}" data-bulk-url="{{ route('student-id-card.generate-bulk') }}" data-collect-url="{{ route('student-id-card.collect') }}" data-collect-bulk-url="{{ route('student-id-card.collect-bulk') }}" data-reset-url="{{ route('student-id-card.reset') }}" data-verify-url="{{ url('/student-id-card/review/verify') }}" data-approve-url="{{ url('/student-id-card/review/approve') }}">
     <div class="idc-shell">
         <section class="idc-hero">
             <div class="idc-hero-main">
@@ -111,7 +111,10 @@
         </section>
 
         <nav class="idc-tabs" aria-label="ID card records">
-            <button class="idc-tab active" type="button" data-status="awaiting"><i class="fas fa-hourglass-half"></i><span>Awaiting generation</span><b class="badge" id="idcAwaitingTab">—</b></button>
+            <button class="idc-tab" type="button" data-status="verified"><i class="fas fa-clipboard-check"></i><span>Verified</span><b class="badge" id="idcVerifiedTab">0</b></button>
+            <button class="idc-tab" type="button" data-status="approved"><i class="fas fa-stamp"></i><span>Approved</span><b class="badge" id="idcApprovedTab">0</b></button>
+            <button class="idc-tab" type="button" data-status="rejected"><i class="fas fa-rotate-left"></i><span>Rejected</span><b class="badge" id="idcRejectedTab">0</b></button>
+            <button class="idc-tab active" type="button" data-status="awaiting"><i class="fas fa-hourglass-half"></i><span>Awaiting verification</span><b class="badge" id="idcAwaitingTab">—</b></button>
             <button class="idc-tab" type="button" data-status="all"><i class="fas fa-layer-group"></i><span>All eligible</span><b class="badge" id="idcAllTab">—</b></button>
             <button class="idc-tab" type="button" data-status="generated"><i class="fas fa-check-circle"></i><span>Generation history</span><b class="badge" id="idcGeneratedTab">—</b></button>
             <button class="idc-tab" type="button" data-status="issues"><i class="fas fa-triangle-exclamation"></i><span>Needs attention</span><b class="badge" id="idcIssuesTab">—</b></button>
@@ -147,6 +150,8 @@
 (() => {
     const app = document.getElementById('studentIdCardApp');
     if (!app) return;
+    app.dataset.collectUrl = '{{ route('student-id-card.collect') }}';
+    app.dataset.collectBulkUrl = '{{ route('student-id-card.collect-bulk') }}';
     const $ = id => document.getElementById(id);
     const state = {status:'awaiting', page:1, perPage:25, loading:false, rows:[], lastPage:1, request:0, controller:null};
     const esc = value => String(value ?? '').replace(/[&<>'"]/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[char]));
@@ -154,7 +159,7 @@
     const toast = (message, error=false) => { const el=$('idcToast'); el.textContent=message; el.className='idc-toast show'+(error?' error':''); clearTimeout(toast.timer); toast.timer=setTimeout(()=>el.className='idc-toast',4200); };
     const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.content || app.dataset.csrfToken || '';
     const setLoading = value => { state.loading=value; $('idcLiveText').textContent=value?'Updating records…':'Updated just now'; $('idcApply').disabled=value; $('idcClear').disabled=value; $('idcPerPage').disabled=value; $('idcBulkGenerate').disabled=value; $('idcSelectAll').disabled=value; $('idcTableBusy').hidden=!value; $('idcTable').setAttribute('aria-busy',value?'true':'false'); if(value)$('idcRange').textContent='Loading the selected records…'; app.querySelector('.idc-tabs')?.classList.toggle('is-loading',value); app.querySelectorAll('.idc-tab[data-status]').forEach(tab=>tab.classList.toggle('is-loading',value&&tab.classList.contains('active'))); document.querySelectorAll('#idcPages button').forEach(button=>button.disabled=value); };
-    const updateSummary = summary => { $('idcTotal').textContent=summary.total ?? 0; $('idcGenerated').textContent=summary.generated ?? 0; $('idcAwaiting').textContent=summary.awaiting ?? 0; $('idcPaid').textContent=summary.paid ?? 0; $('idcCovered').textContent=summary.school_fee_covered ?? 0; $('idcAwaitingTab').textContent=summary.awaiting ?? 0; $('idcAllTab').textContent=summary.total ?? 0; $('idcGeneratedTab').textContent=summary.ready_for_collection ?? summary.generated ?? 0; $('idcIssuesTab').textContent=summary.issues ?? 0; if($('idcCollectedTab'))$('idcCollectedTab').textContent=summary.collected ?? 0; if($('idcCollected'))$('idcCollected').textContent=summary.collected ?? 0; };
+    const updateSummary = summary => { $('idcTotal').textContent=summary.total ?? 0; $('idcGenerated').textContent=summary.generated ?? 0; $('idcAwaiting').textContent=summary.awaiting ?? 0; $('idcPaid').textContent=summary.paid ?? 0; $('idcCovered').textContent=summary.school_fee_covered ?? 0; $('idcAwaitingTab').textContent=summary.verification_pending ?? 0; $('idcAllTab').textContent=summary.total ?? 0; $('idcGeneratedTab').textContent=summary.ready_for_collection ?? summary.generated ?? 0; $('idcIssuesTab').textContent=summary.issues ?? 0; if($('idcCollectedTab'))$('idcCollectedTab').textContent=summary.collected ?? 0; if($('idcCollected'))$('idcCollected').textContent=summary.collected ?? 0; ['verified','approved','rejected'].forEach(stage => { const target=$('idc'+stage.charAt(0).toUpperCase()+stage.slice(1)+'Tab'); if(target)target.textContent=summary[stage] ?? 0; }); };
     const renderRows = rows => { state.rows=rows||[]; app.idCardRows=state.rows; const body=$('idcRows'); if(!state.rows.length){body.innerHTML='<tr><td colspan="7"><div class="idc-empty"><i class="fas fa-id-card"></i><strong>No matching records</strong><span>Try a different session, filter, or search term.</span></div></td></tr>'; $('idcBulkGenerate').disabled=true; return;} body.innerHTML=state.rows.map((r,i)=>`<tr><td><input type="checkbox" class="idc-row-check" data-student="${r.student_id}" data-session="${esc(r.session)}" ${r.generated?'disabled':''} aria-label="Select ${esc(r.fullname)}"></td><td><div class="idc-name">${esc(r.fullname)}</div><div class="idc-sub">${esc(r.username)} · ${esc(r.phone)}</div></td><td><div>${esc(r.program)}</div><div class="idc-sub">${esc(r.department)} · ${esc(r.faculty)} · Level ${esc(r.level)}</div></td><td>${esc(r.session)}</td><td><span class="idc-status ${r.source_key==='school_fee'?'covered':'generated'}"><i class="fas ${r.source_key==='school_fee'?'fa-graduation-cap':'fa-receipt'}"></i>${esc(r.source)}</span><div class="idc-sub">${r.paid_at?'Paid '+esc(r.paid_at):'Entry-session coverage'}</div></td><td><span class="idc-status ${r.generated?'generated':'awaiting'}"><i class="fas ${r.generated?'fa-check':'fa-hourglass-half'}"></i>${r.generated?'Generated':'Awaiting'}</span>${r.generated_at?`<div class="idc-sub">${esc(r.generated_at)}</div>`:''}</td><td><div class="idc-action-group"><button type="button" class="idc-btn soft idc-preview" data-id="${r.student_id}"><i class="fas fa-eye"></i> View details</button>${!r.generated?`<button type="button" class="idc-btn primary idc-generate" data-id="${r.student_id}" data-session="${esc(r.session)}"><i class="fas fa-print"></i> Generate</button>`:`<a class="idc-btn" href="${esc(r.card_url)}" target="_blank" rel="noopener"><i class="fas fa-file-pdf"></i> Open card</a>`}</div></td></tr>`).join(''); if(app.dataset.canIssue!=='1')body.querySelectorAll('.idc-generate,.idc-action-group a').forEach(x=>x.remove()); $('idcBulkGenerate').style.display=app.dataset.canIssue==='1'?'':'none'; $('idcBulkGenerate').disabled=app.dataset.canIssue!=='1'||!state.rows.some(r=>!r.generated); $('idcSelectAll').checked=false; };
     const renderPages = pagination => { state.lastPage=pagination.last_page||1; const pages=$('idcPages'); pages.innerHTML=''; const prev=document.createElement('button'); prev.innerHTML='<i class="fas fa-chevron-left"></i>'; prev.disabled=state.page<=1; prev.onclick=()=>{state.page--;load();}; pages.appendChild(prev); const start=Math.max(1,state.page-2),end=Math.min(state.lastPage,start+4); for(let n=start;n<=end;n++){const b=document.createElement('button');b.textContent=n;b.className=n===state.page?'active':'';b.onclick=()=>{state.page=n;load();};pages.appendChild(b);} const next=document.createElement('button');next.innerHTML='<i class="fas fa-chevron-right"></i>';next.disabled=state.page>=state.lastPage;next.onclick=()=>{state.page++;load();};pages.appendChild(next); const from=pagination.total?((state.page-1)*state.perPage)+1:0; const to=Math.min(pagination.total,state.page*state.perPage); $('idcRange').textContent=`Showing ${from}–${to} of ${pagination.total||0} record(s)`; };
     const load = async () => { state.controller?.abort(); const controller=new AbortController(); state.controller=controller; const request=++state.request; const timeout=setTimeout(()=>controller.abort(),30000); setLoading(true); try { const res=await fetch(app.dataset.dataUrl+'?'+params().toString(),{signal:controller.signal,credentials:'same-origin',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}}); const json=await res.json(); if(request!==state.request)return; if(!res.ok)throw new Error(json.message||'Unable to load records.'); if(state.status==='collected'){const count=json.summary?.collected??json.pagination?.total??0;$('idcCollectedTab').textContent=count;if($('idcCollected'))$('idcCollected').textContent=count;}else{updateSummary(json.summary||{});} renderRows(json.rows||[]); renderPages(json.pagination||{}); $('idcTableTitle').textContent=state.status==='awaiting'?'Awaiting generation':state.status==='generated'?'Ready for collection':state.status==='collected'?'Collected cards':state.status==='issues'?'Needs attention':'All eligible records'; $('idcTableSubtitle').textContent=state.status==='awaiting'?'Students ready for review and issue.':state.status==='generated'?'Cards printed and waiting to be handed to students.':state.status==='collected'?'Cards already handed to students. Keep this list as your collection record.':state.status==='issues'?'Resolve the listed record issue before preparing a card.':'Every eligible paid or covered record matching the filters.'; } catch(e){if(request!==state.request)return;const message=e.name==='AbortError'?'This list is taking longer than expected. Please try again.':e.message;$('idcRange').textContent=message;toast(message,true);} finally{clearTimeout(timeout);if(request===state.request){state.controller=null;setLoading(false);}} };
@@ -196,6 +201,72 @@
 })();
 </script>
 
+<script>
+// Review workflow controls. The main queue remains unchanged, while this
+// layer adds verification, approval and rejection actions to each live row.
+(() => {
+    const app = document.getElementById('studentIdCardApp');
+    if (!app) return;
+    const esc = value => String(value ?? '').replace(/[&<>\"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c]));
+    const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || app.dataset.csrfToken || '';
+    const statusText = row => ({awaiting:'Awaiting verification', verified:'Verified', approved:'Approved for production', rejected:'Rejected', ready:'Ready for collection', collected:'Collected'})[row.workflow_status] || 'Awaiting verification';
+    const askComment = async title => {
+        if (window.Swal?.fire) {
+            const result = await window.Swal.fire({title, input:'textarea', inputLabel:'Comment for the student', inputPlaceholder:'Explain what needs to be corrected…', inputAttributes:{maxlength:2000}, showCancelButton:true, confirmButtonText:'Continue', inputValidator:value => !String(value || '').trim() ? 'A comment is required.' : undefined});
+            return result.isConfirmed ? String(result.value || '').trim() : null;
+        }
+        const value = window.prompt(title + '\\n\\nEnter the comment that will be shown to the student:');
+        return value && value.trim() ? value.trim() : null;
+    };
+    const review = async (row, stage, decision, button) => {
+        let comment = null;
+        if (decision === 'rejected') {
+            comment = await askComment(stage === 'verify' ? 'Reject document verification' : 'Reject production approval');
+            if (!comment) return;
+        }
+        const original = button.innerHTML;
+        button.disabled = true; button.innerHTML = '<span class="idc-loader">Saving…</span>';
+        try {
+            const response = await fetch(app.dataset[stage + 'Url'], {method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json',Accept:'application/json','X-CSRF-TOKEN':csrf()}, body:JSON.stringify({student_id:row.student_id, session:row.session, decision, comment})});
+            const json = await response.json();
+            if (!response.ok) throw new Error(json.message || 'The review could not be saved.');
+            if (window.Swal?.fire) await window.Swal.fire({icon:'success', title:'Saved', text:json.message || 'The card review was saved.', timer:1800, showConfirmButton:false});
+            else window.alert(json.message || 'The card review was saved.');
+            app.querySelector('.idc-tab.active')?.click();
+        } catch (error) { window.alert(error.message); button.disabled = false; button.innerHTML = original; }
+    };
+    const enhance = () => {
+        const rows = app.idCardRows || [];
+        app.querySelectorAll('#idcRows tr').forEach((tr, index) => {
+            const row = rows[index];
+            if (!row || !tr.children[5]) return;
+            const statusCell = tr.children[5];
+            const checkbox = tr.querySelector('.idc-row-check'); if (checkbox) checkbox.disabled = !row.can_generate;
+            statusCell.innerHTML = '<span class="idc-status ' + esc(row.workflow_status) + '"><i class="fas fa-circle"></i>' + esc(statusText(row)) + '</span>' + (row.verification_comment || row.approval_comment ? '<div class="idc-sub">' + esc(row.verification_comment || row.approval_comment) + '</div>' : '');
+            const actions = tr.querySelector('.idc-action-group');
+            if (!actions) return;
+            actions.querySelectorAll('.idc-generate').forEach(button => { if (!row.can_generate) { button.disabled = true; button.title = 'Verification and production approval are required first.'; button.classList.remove('primary'); button.classList.add('soft'); } });
+            if (row.can_verify && app.dataset.canVerify === '1') {
+                if (!actions.querySelector('[data-review="verify"]')) {
+                    const verify = document.createElement('button'); verify.type='button'; verify.className='idc-btn primary'; verify.dataset.review='verify'; verify.dataset.decision='verified'; verify.innerHTML='<i class="fas fa-check"></i> Verify'; actions.appendChild(verify);
+                    const reject = document.createElement('button'); reject.type='button'; reject.className='idc-btn danger'; reject.dataset.review='verify'; reject.dataset.decision='rejected'; reject.innerHTML='<i class="fas fa-xmark"></i> Reject'; actions.appendChild(reject);
+                }
+            }
+            if (row.can_approve && app.dataset.canApprove === '1') {
+                if (!actions.querySelector('[data-review="approve"]')) {
+                    const approve = document.createElement('button'); approve.type='button'; approve.className='idc-btn primary'; approve.dataset.review='approve'; approve.dataset.decision='approved'; approve.innerHTML='<i class="fas fa-stamp"></i> Approve'; actions.appendChild(approve);
+                    const reject = document.createElement('button'); reject.type='button'; reject.className='idc-btn danger'; reject.dataset.review='approve'; reject.dataset.decision='rejected'; reject.innerHTML='<i class="fas fa-xmark"></i> Reject'; actions.appendChild(reject);
+                }
+            }
+        });
+    };
+    const rows = document.getElementById('idcRows');
+    rows?.addEventListener('click', event => { const button = event.target.closest('[data-review]'); if (!button) return; const index = [...rows.children].indexOf(button.closest('tr')); const row = (app.idCardRows || [])[index]; if (row) review(row, button.dataset.review, button.dataset.decision, button); });
+    if (rows) new MutationObserver(() => setTimeout(enhance, 0)).observe(rows, {childList:true});
+    const style = document.createElement('style'); style.textContent = '.idc-status.verified{background:#e8f5ff;color:#1769aa}.idc-status.approved{background:#e8f8ee;color:#157447}.idc-status.rejected{background:#fff0f0;color:#b43c4a}.idc-status.ready{background:#e7f8ef;color:#147a5d}.idc-status.collected{background:#edf1ff;color:#4b56a9}'; document.head.appendChild(style);
+    setTimeout(enhance, 50);
+})();
+</script>
 <script>
 // Existing-photo preparation: allow authorised staff to run the same image
 // preparation on the photo already stored on a student record. The save is

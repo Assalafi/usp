@@ -22,6 +22,9 @@
     </form>
     <section class="sic-records">
         <nav class="sic-tabs" aria-label="Staff card records">
+            <button type="button" data-sic-tab="verified" aria-pressed="false">Verified <b data-sic-count="verified">0</b></button>
+            <button type="button" data-sic-tab="approved" aria-pressed="false">Approved <b data-sic-count="approved">0</b></button>
+            <button type="button" data-sic-tab="rejected" aria-pressed="false">Rejected <b data-sic-count="rejected">0</b></button>
             <button type="button" data-sic-tab="all" class="active" aria-pressed="true">All staff <b data-sic-count="total">—</b></button>
             <button type="button" data-sic-tab="awaiting" aria-pressed="false">Awaiting generation <b data-sic-count="awaiting">—</b></button>
             <button type="button" data-sic-tab="generated" aria-pressed="false">Generation history <b data-sic-count="generated">—</b></button>
@@ -50,4 +53,7 @@
 <style>
     .sic-media-card.is-dragging { border-color:#0879b4; background:#eef8ff; box-shadow:0 0 0 3px #d9effc; }
 </style>
+<script>
+(() => { const root=document.getElementById('staffCardCentre'); if (!root) return; root.dataset.verifyUrl='{{ url('/student-id-card/staff/review/verify') }}'; root.dataset.approveUrl='{{ url('/student-id-card/staff/review/approve') }}'; root.dataset.canVerify='{{ \App\Support\PortalPermission::allows('/student id card', 'verify') ? '1' : '0' }}'; root.dataset.canApprove='{{ \App\Support\PortalPermission::allows('/student id card', 'approve') ? '1' : '0' }}'; })();
+</script>
 <script src="{{ asset('js/staff-id-card-centre.js') }}?v={{ filemtime(public_path('js/staff-id-card-centre.js')) }}" defer></script>
