@@ -40,7 +40,6 @@ class CollegeResultsController extends Controller
             'stageLabels' => self::STAGES,
             'faculties' => $this->faculties(),
             'departments' => $this->departments(),
-            'lecturers' => $this->lecturers(),
             'academicSessions' => $this->sessions(),
         ];
 
@@ -223,31 +222,35 @@ class CollegeResultsController extends Controller
 
     private function courseCodesForFilters(array $filters): ?array
     {
-        if ($filters['faculty'] === '' && $filters['department'] === '') return null;
+        $collegeFacultyKeys = DB::table('faculty')->where('college', 1)
+            ->select('code', 'title')->get()->flatMap(fn ($faculty) => [$faculty->code, $faculty->title])
+            ->filter()->unique()->values()->all();
+        if (!$collegeFacultyKeys) return ['__none__'];
 
-        $departmentCodes = DB::table('department')
-            ->when($filters['faculty'] !== '', fn ($q) => $q->where('faculty', $filters['faculty']))
-            ->when($filters['department'] !== '', fn ($q) => $q->where('code', $filters['department']))
-            ->pluck('code')->all();
-
-        $courseCodes = DB::table('course')->where(function ($q) use ($filters, $departmentCodes) {
-            if ($filters['faculty'] !== '') $q->where('faculty', $filters['faculty']);
-            if ($departmentCodes) $q->orWhereIn('department', $departmentCodes);
-            if ($filters['department'] !== '') $q->orWhere('department', $filters['department']);
+        $collegeFacultyCodes = DB::table('faculty')->where('college', 1)->pluck('code')->all();
+        $selectedFacultyKeys = $filters['faculty'] !== ''
+            ? DB::table('faculty')->where('college', 1)->where('code', $filters['faculty'])
+                ->select('code', 'title')->first()
+            : null;
+        $selectedFacultyKeys = $selectedFacultyKeys
+            ? [$selectedFacultyKeys->code, $selectedFacultyKeys->title]
+            : $collegeFacultyKeys;
+        $selectedFaculty = collect($selectedFacultyKeys)->filter(fn ($value) => in_array($value, $collegeFacultyCodes, true))->values()->all();
+        $departmentCodes = DB::table('department')->whereIn('faculty', $selectedFacultyKeys)->pluck('code')->all();
+        $selectedDepartmentCodes = $filters['department'] !== '' ? [$filters['department']] : $departmentCodes;
+        $programCodes = DB::table('program')->where(function ($q) use ($selectedFaculty, $selectedDepartmentCodes) {
+            $q->whereIn('faculty', $selectedFaculty)->orWhereIn('department', $selectedDepartmentCodes);
         })->pluck('code')->all();
 
-        // A few historic result batches have no matching course-catalogue
-        // row. Include their course codes through the programme placement so
-        // a college filter remains complete for those legacy records too.
-        $programCodes = DB::table('program')
-            ->when($filters['faculty'] !== '', fn ($q) => $q->where('faculty', $filters['faculty']))
-            ->when($filters['department'] !== '', fn ($q) => $q->where('department', $filters['department']))
-            ->when($departmentCodes, fn ($q) => $q->orWhereIn('department', $departmentCodes))
-            ->pluck('code')->all();
-        if ($programCodes) {
-            $courseCodes = array_merge($courseCodes, DB::table('results')->whereIn('program', $programCodes)->distinct()->pluck('code')->all());
-        }
+        $courseCodes = DB::table('course')->where(function ($q) use ($selectedFaculty, $selectedDepartmentCodes, $programCodes) {
+            $q->whereIn('faculty', $selectedFaculty)->orWhereIn('department', $selectedDepartmentCodes);
+            if ($programCodes) $q->orWhereIn('program', $programCodes);
+        })->pluck('code')->all();
 
+        // Keep the scope catalogue-backed. Scanning the full results table to
+        // discover legacy orphan codes makes a college report unnecessarily
+        // expensive; an orphan with no academic catalogue placement cannot be
+        // reliably attributed to a college anyway.
         return collect($courseCodes)->filter()->unique()->values()->all();
     }
 
@@ -269,25 +272,22 @@ class CollegeResultsController extends Controller
 
     private function faculties()
     {
-        return Cache::remember('college_results_faculties', now()->addMinutes(10), fn () => DB::table('faculty')->select('code', 'title')->orderBy('title')->get());
+        return Cache::remember('college_results_faculties', now()->addMinutes(10), fn () => DB::table('faculty')->where('college', 1)->select('code', 'title')->orderBy('title')->get());
     }
 
     private function departments()
     {
-        return Cache::remember('college_results_departments', now()->addMinutes(10), fn () => DB::table('department')->select('code', 'title', 'faculty')->orderBy('title')->get());
+        return Cache::remember('college_results_departments', now()->addMinutes(10), function () {
+            $facultyKeys = DB::table('faculty')->where('college', 1)->select('code', 'title')->get()
+                ->flatMap(fn ($faculty) => [$faculty->code, $faculty->title])->filter()->unique()->values()->all();
+            return DB::table('department')->when($facultyKeys, fn ($q) => $q->whereIn('faculty', $facultyKeys))
+                ->select('code', 'title', 'faculty')->orderBy('title')->get();
+        });
     }
 
     private function sessions()
     {
         return Cache::remember('college_results_sessions', now()->addMinutes(10), fn () => DB::table('session')->orderByDesc('title')->pluck('title'));
-    }
-
-    private function lecturers()
-    {
-        return Cache::remember('college_results_lecturers', now()->addMinutes(10), function () {
-            return DB::table('results')->whereNotNull('lecturer')->where('lecturer', '!=', '')
-                ->distinct()->orderBy('lecturer')->pluck('lecturer')->values();
-        });
     }
 
     private function staffNames(): array

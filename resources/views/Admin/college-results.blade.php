@@ -32,7 +32,7 @@
             <label>Semester<select name="semester"><option value="">All semesters</option>@foreach (['FIRST','SECOND','THIRD','RESIT'] as $semester)<option value="{{ $semester }}">{{ ucfirst(strtolower($semester)) }}</option>@endforeach</select></label>
             <label>Faculty / college<select name="faculty" id="cr-faculty"><option value="">All faculties</option>@foreach ($faculties as $faculty)<option value="{{ $faculty->code }}">{{ $faculty->title }}</option>@endforeach</select></label>
             <label>Department<select name="department" id="cr-department"><option value="">All departments</option>@foreach ($departments as $department)<option data-faculty="{{ $department->faculty }}" value="{{ $department->code }}">{{ $department->title }}</option>@endforeach</select></label>
-            <label>Lecturer<select name="lecturer"><option value="">All lecturers</option>@foreach ($lecturers as $lecturer)<option value="{{ $lecturer }}">{{ $lecturer }}</option>@endforeach</select></label>
+            <label>Lecturer<input type="search" name="lecturer" placeholder="Search lecturer username" autocomplete="off"></label>
             <label>Status<select name="status"><option value="all">All stages</option>@foreach ($stageLabels as $stage => $label)<option value="{{ $stage }}">{{ $label }}</option>@endforeach</select></label>
             <div class="cr-filter-actions"><button type="button" id="cr-reset" class="cr-button cr-button-light">Reset</button><button type="submit" class="cr-button cr-button-primary"><i class="fas fa-search" aria-hidden="true"></i> Apply filters</button></div>
         </form>
