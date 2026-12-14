@@ -957,6 +957,16 @@ class ChangeOfCourseController extends Controller
             ->orderByDesc('title')
             ->get();
 
+        // Keep the summary cards tied to exactly the same role, session and
+        // status scope as the table. Previously the cards queried the whole
+        // change_of_course table, so their numbers did not change when a
+        // user filtered the list.
+        $statusCounts = [
+            'processing' => (clone $query)->whereNotIn('status', ['Payment Pending', 'Approved', 'Rejected'])->count(),
+            'approved' => (clone $query)->where('status', 'Approved')->count(),
+            'rejected' => (clone $query)->where('status', 'Rejected')->count(),
+        ];
+
         $applications = $query->orderBy('id', 'desc')->paginate(50);
 
         $data = [
@@ -966,6 +976,7 @@ class ChangeOfCourseController extends Controller
             'currentSession' => $currentSession,
             'selectedSession' => $selectedSession,
             'sessionFilterProvided' => $sessionFilterProvided,
+            'statusCounts' => $statusCounts,
             'userRole' => $isAdmin ? 'Admin' : ($isCOC ? 'COC' : ($isHOD ? 'HOD' : ($isDean ? 'Dean' : ($isProvost ? 'Provost' : ($isRegistrar ? 'Registrar' : ($isVC ? 'VC' : 'Staff')))))),
             'canEdit' => $this->canUseAdminPage('update'),
             'canExport' => $this->canUseAdminPage('export'),

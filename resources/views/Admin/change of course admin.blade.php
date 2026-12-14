@@ -44,13 +44,6 @@
         </div>
 
         <!-- Stats Row -->
-        @php
-            $statusCounts = [
-                'processing' => DB::table('change_of_course')->whereNotIn('status',['Payment Pending','Approved','Rejected'])->count(),
-                'approved' => DB::table('change_of_course')->where('status','Approved')->count(),
-                'rejected' => DB::table('change_of_course')->where('status','Rejected')->count(),
-            ];
-        @endphp
         <div class="row mb-4">
             <div class="col-md-3 col-6 mb-2">
                 <div class="card coc-stat">
