@@ -82,10 +82,20 @@
                         <span class="pcoded-mtext">Approve Results</span>
                     </a>
                 </li>
+                @if (\App\Support\PortalPermission::hasPageAccess('/college results'))
+                    <li class="nav-item">
+                        <a href="/college-results" class="nav-link">
+                            <span class="pcoded-micon"><i class="fas fa-building-columns"></i></span>
+                            <span class="pcoded-mtext">College Results</span>
+                        </a>
+                    </li>
+                @endif
 
                 @php
                     $skiplinks = [
                         '/approve results',
+                        '/college results',
+                        '/college-results',
                         '/results',
                         '/corrigenda',
                         '/course allocation',
@@ -486,6 +496,7 @@
             <li class="nav-item pcoded-hasmenu @if (
                 $page == 'results' ||
                     $page == 'approve results' ||
+                    $page == 'college results' ||
                     $page == 'grades by courses' ||
                     $page == 'corrigenda' ||
                     $page == 'status' ||
@@ -516,6 +527,10 @@
                             class="">Result Summary (VC)</a></li>
                     <li class="@if ($page == 'approve results') active @endif"><a href="/approve results"
                             class="">Approve Results</a></li>
+                    @if (\App\Support\PortalPermission::hasPageAccess('/college results'))
+                        <li class="@if ($page == 'college results') active @endif"><a href="/college-results"
+                                class="">College Results</a></li>
+                    @endif
                     <li class="@if ($page == 'grades by courses') active @endif"><a href="/grades by courses"
                             class="">Grades by Courses</a></li>
                     <li class="@if ($page == 'status') active @endif"><a href="/status"

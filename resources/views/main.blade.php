@@ -504,6 +504,8 @@
                         @include('Admin.student-id-card-modern')
                     @elseif ($page == 'student id card summary' && in_array(session('accType'), ['Admin', 'Staff'], true))
                         @include('Admin.id-card-summary-modern')
+                    @elseif ($page == 'college results' && in_array(session('accType'), ['Admin', 'Staff'], true))
+                        @include('Admin.college-results')
                     @elseif ($page == 'mis head dashboard' && session('accType') == 'Staff')
                         @include('Admin.mis-head-dashboard')
                     @elseif ($page == 'mis head staff' && session('accType') == 'Staff')

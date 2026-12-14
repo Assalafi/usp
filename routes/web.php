@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ApproveResultsController;
+use App\Http\Controllers\CollegeResultsController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\CaTimebleController;
 use App\Http\Controllers\CommitteeController;
@@ -1405,6 +1406,7 @@ $allPages = [
     'status',
     'results',
     'approve results',
+    'college results',
     'summary of graduation',
     'press release',
     'computation record',
@@ -1715,6 +1717,11 @@ Route::get('/admin/siwes', [RegistrationController::class, 'adminSiwes'])->name(
 Route::get('/admin/siwes/export', [RegistrationController::class, 'adminSiwesExport'])->name('admin.siwes.export')->middleware('role');
 Route::get('/admin/siwes/view/{id}', [RegistrationController::class, 'adminSiwesView'])->name('admin.siwes.view')->middleware('role');
 
+// College-wide read-only result monitoring. The catalogue permission is
+// `/college results`; this friendly hyphenated URL keeps bookmarks readable.
+Route::get('/college-results', [CollegeResultsController::class, 'index'])->middleware('role');
+Route::get('/college-results/data', [CollegeResultsController::class, 'data'])->middleware('role');
+
 // Admin routes
 Route::get('/change-of-course/admin', [ChangeOfCourseController::class, 'adminIndex'])->name('change-of-course.admin')->middleware('role');
 Route::get('/change-of-course/show/{id}', [ChangeOfCourseController::class, 'show'])->name('change-of-course.show')->middleware('role');
@@ -1856,6 +1863,7 @@ $links = [
     'status',
     'results',
     'approve results',
+    'college results',
     'program course registration',
     'student course registration',
     'summary of graduation',

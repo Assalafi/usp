@@ -217,6 +217,8 @@ final class PortalPermission
         'pg-admission' => '/pg-admission',
         'program/sync-duration' => '/program',
         'results' => '/results',
+        'college-results' => '/college results',
+        'college-results/data' => '/college results',
         'election-results' => '/election results',
         'election live' => '/election live',
         'program-course-registration' => '/program course registration',
