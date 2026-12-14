@@ -24,7 +24,9 @@
     function renderRows(rows, page) {
         tbody.replaceChildren(...rows.map((row, index) => {
             const tr = document.createElement('tr');
-            tr.innerHTML = `<td>${((page.current_page - 1) * page.per_page) + index + 1}</td><td><span class="cr-code">${esc(row.code)}</span></td><td class="cr-title"><strong>${esc(row.title || row.code)}</strong><small>${esc(row.session || 'Not uploaded')} ${row.semester ? '· ' + esc(String(row.semester).toLowerCase()) : ''}<span class="cr-stage">${esc(row.status || stageLabels[row.approve] || 'Under review')}</span></small></td><td>${esc(row.lecturer_name || row.lecturer || '—')}</td><td>${esc(row.department || '—')}</td><td>${esc(row.faculty || '—')}</td>`;
+            const lecturerId = row.lecturer && row.lecturer !== '—' ? `<small class="cr-person-id">${esc(row.lecturer)}</small>` : '';
+            const lecturerName = row.lecturer_name && row.lecturer_name !== row.lecturer ? `<strong>${esc(row.lecturer_name)}</strong>` : `<strong>${esc(row.lecturer || '—')}</strong>`;
+            tr.innerHTML = `<td>${((page.current_page - 1) * page.per_page) + index + 1}</td><td><span class="cr-code">${esc(row.code)}</span></td><td class="cr-title"><strong>${esc(row.title || row.code)}</strong><small>${esc(row.session || 'Not uploaded')} ${row.semester ? '· ' + esc(String(row.semester).toLowerCase()) : ''}<span class="cr-stage">${esc(row.status || stageLabels[row.approve] || 'Under review')}</span></small></td><td class="cr-person">${lecturerName}${lecturerId}</td><td>${esc(row.department || '—')}</td><td>${esc(row.faculty || '—')}</td>`;
             return tr;
         }));
     }
