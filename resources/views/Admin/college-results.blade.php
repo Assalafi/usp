@@ -22,6 +22,11 @@
                 <i class="fas fa-arrow-up-right-from-square cr-card-arrow" aria-hidden="true"></i>
             </button>
         @endforeach
+        <button type="button" class="cr-card cr-card-total" data-stage="all" aria-pressed="false">
+            <span class="cr-card-icon" aria-hidden="true"><i class="fas fa-chart-pie"></i></span>
+            <span class="cr-card-copy"><small>Total</small><strong data-summary="total">—</strong><em>All college course batches</em></span>
+            <i class="fas fa-arrow-up-right-from-square cr-card-arrow" aria-hidden="true"></i>
+        </button>
     </section>
 
     <section class="cr-toolbar cr-panel" aria-label="Report controls">

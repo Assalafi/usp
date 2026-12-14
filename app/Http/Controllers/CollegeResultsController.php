@@ -151,6 +151,7 @@ class CollegeResultsController extends Controller
 
         $summary = $batches->groupBy('approve')->map->count()->map(fn ($value) => (int) $value)->all();
         $summary['yet_to_upload'] = $missing->count();
+        $summary['total'] = $missing->count() + $batches->count();
         $visible = $filters['status'] === 'yet_to_upload'
             ? $missing
             : ($filters['status'] === 'all' ? $batches : $batches->where('approve', $filters['status'])->values());
