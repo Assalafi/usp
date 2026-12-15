@@ -32,6 +32,9 @@ final class PortalPermission
         'verify' => 'Verify',
         'cancel' => 'Cancel',
         'assign' => 'Assign',
+        'remove' => 'Remove responsibility',
+        'bulk_assign' => 'Bulk assign',
+        'bulk_remove' => 'Bulk remove',
         'flag' => 'Flag',
         'unflag' => 'Unflag',
         'idcard' => 'Generate or open ID cards',
@@ -113,6 +116,7 @@ final class PortalPermission
         'student-id-card' => '/student id card',
         'student-id-card/summary' => '/student id card',
         'id card' => '/student id card',
+        'mis-head/staff' => '/mis-head/staff',
         // Alumni management is one permission page.  Every nested action
         // must resolve back to it so an authorised staff member does not
         // lose access simply because a form posts to a legacy endpoint.
@@ -559,6 +563,14 @@ final class PortalPermission
 
     private static function actionForPath(string $path, string $name, string $uri, string $method): string
     {
+        if (str_starts_with($path, 'mis-head/staff')) {
+            if (str_contains($path, 'bulk-assign')) return 'bulk_assign';
+            if (str_contains($path, 'bulk-remove')) return 'bulk_remove';
+            if (str_ends_with($path, '/assign')) return 'assign';
+            if (str_ends_with($path, '/remove')) return 'remove';
+            return 'view';
+        }
+
         // The ID-card centre has one page permission plus independent action
         // permissions for every state-changing or reporting endpoint. Keep
         // this explicit: the generic path heuristics below must never turn a
