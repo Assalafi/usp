@@ -74,7 +74,7 @@ class CheckRoleAccess
         // to a broad staff permission. The controller repeats this guard so
         // direct requests and stale navigation entries remain safe.
         if ($accountType === 'staff'
-            && ($page === 'mis-head' || str_starts_with($page, 'mis-head/staff'))
+            && ($page === 'mis-head' || str_starts_with($page, 'mis-head/staff') || str_starts_with($page, 'mis-head/records'))
             && \App\Support\PortalPermission::hasRole('MIS HEAD')
             && (int) \Illuminate\Support\Facades\DB::table('staff')->where('username', session('username'))->value('unit_id') === 35) {
             return $next($request);

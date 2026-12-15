@@ -189,6 +189,15 @@
                         </a>
                     </li>
                 @endif
+                @if (!in_array('/mis-head/records', $skiplinks, true))
+                    @php $skiplinks[] = '/mis-head/records'; @endphp
+                    <li class="nav-item @if ($page == 'mis head records') active @endif">
+                        <a href="/mis-head/records" class="nav-link">
+                            <span class="pcoded-micon"><i class="fas fa-address-book"></i></span>
+                            <span class="pcoded-mtext">Students / Staff</span>
+                        </a>
+                    </li>
+                @endif
             @endif
 
             @if (!in_array('/election general', $skiplinks, true))

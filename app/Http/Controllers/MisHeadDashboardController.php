@@ -52,6 +52,56 @@ class MisHeadDashboardController extends Controller
         ]);
     }
 
+    public function records()
+    {
+        $this->currentMisHead();
+        $unitName = DB::table('units')->where('id', self::UNIT_ID)->value('name') ?: 'Unit 35';
+
+        return view('main', [
+            'page' => 'mis head records',
+            'title' => 'MIS STUDENTS AND STAFF',
+            'misUnitName' => $unitName,
+            'misRecordFaculties' => DB::table('faculty')->where('status', '1')->select('code', 'title')->orderBy('title')->get(),
+            'misRecordDepartments' => DB::table('department')->select('code', 'title')->orderBy('title')->get(),
+            'misRecordPrograms' => DB::table('program')->select('code', 'title')->orderBy('title')->get(),
+            'misRecordUnits' => DB::table('units')->where('status', '1')->select('id', 'name')->orderBy('name')->get(),
+            'misRecordSessions' => DB::table('session')->select('title', 'status')->orderByDesc('title')->get(),
+            'misRecordCurrentSession' => DB::table('session')->where('status', '1')->value('title'),
+        ]);
+    }
+
+    public function recordsData(Request $request)
+    {
+        $this->currentMisHead();
+        $type = $request->input('type', 'all');
+        $payload = ['students' => null, 'staff' => null];
+        if ($type !== 'staff') {
+            $studentRequest = Request::create('/student-id-card/data', 'GET', array_merge($request->query(), [
+                'status' => $request->input('status', 'all'),
+                'per_page' => (int) $request->input('per_page', 25),
+            ]));
+            $studentResponse = app(StudentIdCardController::class)->data($studentRequest);
+            if ($studentResponse->getStatusCode() >= 400) {
+                return response($studentResponse->getContent(), $studentResponse->getStatusCode())
+                    ->header('Content-Type', 'application/json');
+            }
+            $payload['students'] = json_decode($studentResponse->getContent(), true);
+        }
+        if ($type !== 'students') {
+            $staffRequest = Request::create('/student-id-card/staff/data', 'GET', array_merge($request->query(), [
+                'status' => $request->input('status', 'all'),
+                'per_page' => min(100, max(25, (int) $request->input('per_page', 25))),
+            ]));
+            $staffResponse = app(StaffIdCardCentreController::class)->data($staffRequest);
+            if ($staffResponse->getStatusCode() >= 400) {
+                return response($staffResponse->getContent(), $staffResponse->getStatusCode())
+                    ->header('Content-Type', 'application/json');
+            }
+            $payload['staff'] = json_decode($staffResponse->getContent(), true);
+        }
+        return response()->json($payload);
+    }
+
     public function assignSupport(Request $request)
     {
         $this->currentMisHead();

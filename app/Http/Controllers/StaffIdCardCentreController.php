@@ -17,7 +17,11 @@ class StaffIdCardCentreController extends Controller
 {
     private function authorizeAction(string $action = 'view'): void
     {
+        $isMisHead = session('accType') === 'Staff'
+            && PortalPermission::hasRole('MIS HEAD')
+            && (int) DB::table('staff')->where('username', session('username'))->value('unit_id') === 35;
         abort_unless(session()->has('log') && (session('accType') === 'Admin'
+            || ($isMisHead && $action === 'view')
             || (session('accType') === 'Staff' && PortalPermission::allows('/student id card', $action))), 403);
     }
 
