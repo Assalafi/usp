@@ -10,9 +10,16 @@
     $newFac = DB::table('faculty')->where('code', $application->new_faculty)->first();
     $newProgram = DB::table('program')->where('code', $application->new_program)->first();
 
-    // Determine level/part from year_of_study
-    $yearNum = intval($application->year_of_study ?? 1);
-    if ($yearNum >= 100) $yearNum = intval($yearNum / 100);
+    // Determine the admitted level from the approved workflow value. Older
+    // applications may not have one, so safely fall back to the applicant's
+    // Year of Study value instead of treating "Year 3" as zero.
+    $levelValue = $application->new_hod_recommended_level ?? null;
+    $yearNum = intval($levelValue);
+    if ($yearNum < 1) {
+        preg_match('/(\d+)/', (string) ($application->year_of_study ?? ''), $levelMatch);
+        $yearNum = intval($levelMatch[1] ?? 1);
+    }
+    if ($yearNum >= 100) $yearNum = intdiv($yearNum, 100);
     $yearNum = max(1, min(6, $yearNum));
     $partRoman = $romanNumerals[$yearNum] ?? 'I';
     $partWord = $numberWords[$yearNum] ?? 'One';

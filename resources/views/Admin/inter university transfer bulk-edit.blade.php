@@ -1,4 +1,8 @@
 <!-- Start Content-->
+@php
+    $isMedicalTransfer = in_array($application->new_program, ['MBBS', 'DBS']);
+    $transferLevelOptions = $isMedicalTransfer ? [200, 400] : [100, 200, 300];
+@endphp
 <div class="main-body">
 <div class="page-wrapper">
 <div class="page-header"><div class="page-block"><div class="row align-items-center"><div class="col-md-12">
@@ -43,6 +47,11 @@
 <input type="text" name="registration_number" class="form-control" value="{{ $application->registration_number }}" required></div></div>
 <div class="col-md-4"><div class="form-group"><label class="form-label">Year of Study</label>
 <input type="text" name="year_of_study" class="form-control" value="{{ $application->year_of_study }}" required></div></div>
+<div class="col-md-4"><div class="form-group"><label class="form-label">Approved Level</label>
+<select name="new_hod_recommended_level" class="form-control">
+<option value="">Select level</option>
+@foreach($transferLevelOptions as $level)<option value="{{ $level }}" {{ (string) ($application->new_hod_recommended_level ?? '') === (string) $level ? 'selected' : '' }}>{{ $level }} Level</option>@endforeach
+</select></div></div>
 <div class="col-md-4"><div class="form-group"><label class="form-label">Transfer Type</label>
 <select name="transfer_type" class="form-control" required>
 <option value="within_nigeria" {{ $application->transfer_type == 'within_nigeria' ? 'selected' : '' }}>Within Nigeria</option>

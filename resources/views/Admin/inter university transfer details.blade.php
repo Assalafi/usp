@@ -47,6 +47,7 @@
 @php
 $sc = ['Awaiting UNIMAID HOD'=>'warning','Awaiting UNIMAID Dean'=>'warning','Awaiting Provost'=>'purple','Awaiting Registrar'=>'info','Awaiting VC'=>'info','Approved'=>'success','Rejected'=>'danger'];
 $isMedical = in_array($application->new_program, ['MBBS', 'DBS']);
+$levelOptions = $isMedical ? [200, 400] : [100, 200, 300];
 $hodDone = $application->unimaid_hod_recommendation != 'Pending';
 $deanDone = $application->unimaid_dean_recommendation != 'Pending';
 $provostDone = $application->provost_recommendation != 'Pending';
@@ -202,12 +203,16 @@ $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 <div class="row mb-3"><div class="col-md-6">
 <label class="form-label fw-semibold">Decision *</label>
 <select class="form-control" name="decision" required><option value="">Select</option><option value="Yes">Recommend</option><option value="No">Do Not Recommend</option></select>
+</div><div class="col-md-6">
+<label class="form-label fw-semibold">Recommended Level *</label>
+<select class="form-control" name="recommended_level"><option value="">Select Level</option>@foreach($levelOptions as $level)<option value="{{ $level }}">{{ $level }} Level</option>@endforeach</select>
 </div></div>
 <div class="mb-3"><label class="form-label fw-semibold">Remarks</label><textarea class="form-control" name="remarks" rows="2" placeholder="Optional remarks..."></textarea></div>
 <button type="submit" class="btn btn-approve"><i class="fas fa-paper-plane me-2"></i>Submit</button>
 </form>
 @elseif($hodDone)
 <table class="table table-sm officer-info mb-0">
+@if($application->new_hod_recommended_level)<tr><th>Recommended Level</th><td><strong>{{ $application->new_hod_recommended_level }} Level</strong></td></tr>@endif
 <tr><th>Officer</th><td>{{ $application->unimaid_hod_name ?? '-' }}</td></tr>
 <tr><th>Date</th><td>{{ $application->unimaid_hod_date ? date('d M Y', strtotime($application->unimaid_hod_date)) : '-' }}</td></tr>
 @if($application->unimaid_hod_remarks)<tr><th>Remarks</th><td>{{ $application->unimaid_hod_remarks }}</td></tr>@endif
@@ -277,12 +282,16 @@ $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 <div class="row mb-3"><div class="col-md-6">
 <label class="form-label fw-semibold">Decision *</label>
 <select class="form-control" name="decision" required><option value="">Select</option><option value="Yes">Recommend</option><option value="No">Do Not Recommend</option></select>
-</div></div>
+</div>@if($isMedical)<div class="col-md-6">
+<label class="form-label fw-semibold">Recommended Level *</label>
+<select class="form-control" name="recommended_level"><option value="">Select Level</option>@foreach($levelOptions as $level)<option value="{{ $level }}">{{ $level }} Level</option>@endforeach</select>
+</div>@endif</div>
 <div class="mb-3"><label class="form-label fw-semibold">Remarks</label><textarea class="form-control" name="remarks" rows="2" placeholder="Optional remarks..."></textarea></div>
 <button type="submit" class="btn btn-provost"><i class="fas fa-paper-plane me-2"></i>Submit</button>
 </form>
 @elseif($provostDone)
 <table class="table table-sm officer-info mb-0">
+@if($application->new_hod_recommended_level)<tr><th>Recommended Level</th><td><strong>{{ $application->new_hod_recommended_level }} Level</strong></td></tr>@endif
 <tr><th>Officer</th><td>{{ $application->provost_name ?? '-' }}</td></tr>
 <tr><th>Date</th><td>{{ $application->provost_date ? date('d M Y', strtotime($application->provost_date)) : '-' }}</td></tr>
 @if($application->provost_remarks)<tr><th>Remarks</th><td>{{ $application->provost_remarks }}</td></tr>@endif
@@ -310,12 +319,16 @@ $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 <div class="row mb-3"><div class="col-md-6">
 <label class="form-label fw-semibold">Decision *</label>
 <select class="form-control" name="decision" required><option value="">Select</option><option value="Approved">Approve</option><option value="Rejected">Reject</option></select>
+</div><div class="col-md-6">
+<label class="form-label fw-semibold">Approved Level *</label>
+<select class="form-control" name="recommended_level"><option value="">Select Level</option>@foreach($levelOptions as $level)<option value="{{ $level }}">{{ $level }} Level</option>@endforeach</select>
 </div></div>
 <div class="mb-3"><label class="form-label fw-semibold">Remarks</label><textarea class="form-control" name="remarks" rows="2" placeholder="Optional remarks..."></textarea></div>
 <button type="submit" class="btn btn-approve"><i class="fas fa-paper-plane me-2"></i>Submit</button>
 </form>
 @elseif($regDone)
 <table class="table table-sm officer-info mb-0">
+@if($application->new_hod_recommended_level)<tr><th>Approved Level</th><td><strong>{{ $application->new_hod_recommended_level }} Level</strong></td></tr>@endif
 <tr><th>Officer</th><td>{{ $application->registrar_name ?? '-' }}</td></tr>
 <tr><th>Date</th><td>{{ $application->registrar_date ? date('d M Y', strtotime($application->registrar_date)) : '-' }}</td></tr>
 @if($application->registrar_remarks)<tr><th>Remarks</th><td>{{ $application->registrar_remarks }}</td></tr>@endif
@@ -395,6 +408,20 @@ $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 </div></div>
 
 <script>
+['#hodForm', '#provostForm', '#registrarForm'].forEach(function(selector) {
+    var form = $(selector);
+    if (!form.length) return;
+    var decision = form.find('select[name="decision"]');
+    var level = form.find('select[name="recommended_level"]');
+    var syncLevel = function() {
+        var approval = decision.val() === 'Yes' || decision.val() === 'Approved';
+        level.prop('required', approval);
+        if (!approval) level.val('');
+    };
+    decision.on('change', syncLevel);
+    syncLevel();
+});
+
 $('#hodForm').on('submit', function(e){
     e.preventDefault();
     var fd = new FormData(this);fd.append('_token','{{ csrf_token() }}');

@@ -756,6 +756,17 @@ class InterUniversityTransferController extends Controller
         return in_array($programCode, $medicalPrograms);
     }
 
+    /**
+     * Transfer admission levels follow the Change-of-Course workflow. MBBS
+     * and DBS are restricted to the approved 200/400 entry points.
+     */
+    private function transferLevelOptions($programCode): array
+    {
+        return $this->isMedicalOrDentalProgram($programCode)
+            ? ['200', '400']
+            : ['100', '200', '300'];
+    }
+
     private function canApproveAsVC()
     {
         if (session('accType') == 'Admin') return true;
@@ -944,9 +955,11 @@ class InterUniversityTransferController extends Controller
             return response()->json(['error' => 'You are not authorized to approve this application'], 403);
         }
 
+        $levelRule = 'in:' . implode(',', $this->transferLevelOptions($application->new_program));
         $request->validate([
             'decision' => 'required|in:Yes,No',
             'remarks' => 'nullable',
+            'recommended_level' => 'required_if:decision,Yes|' . $levelRule,
         ]);
 
         $approverName = $this->getApproverName();
@@ -960,6 +973,7 @@ class InterUniversityTransferController extends Controller
         ];
 
         if ($request->decision == 'Yes') {
+            $updateData['new_hod_recommended_level'] = $request->recommended_level;
             $updateData['status'] = 'Awaiting UNIMAID Dean';
         } else {
             $updateData['status'] = 'Rejected';
@@ -1046,10 +1060,14 @@ class InterUniversityTransferController extends Controller
             return response()->json(['error' => 'You are not authorized to approve this application'], 403);
         }
 
-        $request->validate([
+        $rules = [
             'decision' => 'required|in:Yes,No',
             'remarks' => 'nullable',
-        ]);
+        ];
+        if ($this->isMedicalOrDentalProgram($application->new_program)) {
+            $rules['recommended_level'] = 'required_if:decision,Yes|in:200,400';
+        }
+        $request->validate($rules);
 
         $approverName = $this->getApproverName();
 
@@ -1064,6 +1082,7 @@ class InterUniversityTransferController extends Controller
         if ($request->decision == 'Yes') {
             // Auto-fill MBBS/DBS HOD/Dean fields that Provost is handling
             if ($this->isMedicalOrDentalProgram($application->new_program)) {
+                $updateData['new_hod_recommended_level'] = $request->recommended_level;
                 $updateData['unimaid_hod_recommendation'] = 'Yes';
                 $updateData['unimaid_hod_name'] = $approverName . ' (Provost)';
                 $updateData['unimaid_hod_date'] = date('Y-m-d');
@@ -1094,11 +1113,6 @@ class InterUniversityTransferController extends Controller
             return response()->json(['error' => 'You are not authorized to approve this application'], 403);
         }
 
-        $request->validate([
-            'decision' => 'required|in:Approved,Rejected',
-            'remarks' => 'nullable',
-        ]);
-
         $application = DB::table('inter_university_transfer')->where('id', $id)->first();
         if (!$application) {
             return response()->json(['error' => 'Application not found'], 404);
@@ -1107,6 +1121,13 @@ class InterUniversityTransferController extends Controller
         if ($this->isHistoricalUnfinishedTransfer($application)) {
             return response()->json(['error' => $this->historicalTransferActionMessage()], 409);
         }
+
+        $levelRule = 'in:' . implode(',', $this->transferLevelOptions($application->new_program));
+        $request->validate([
+            'decision' => 'required|in:Approved,Rejected',
+            'remarks' => 'nullable',
+            'recommended_level' => 'required_if:decision,Approved|' . $levelRule,
+        ]);
 
         $approverName = $this->getApproverName();
 
@@ -1118,6 +1139,10 @@ class InterUniversityTransferController extends Controller
             'status' => $request->decision == 'Approved' ? 'Awaiting VC' : 'Rejected',
             'updated_at' => now(),
         ];
+
+        if ($request->decision == 'Approved') {
+            $updateData['new_hod_recommended_level'] = $request->recommended_level;
+        }
 
         DB::table('inter_university_transfer')->where('id', $id)->update($updateData);
 
@@ -1149,6 +1174,10 @@ class InterUniversityTransferController extends Controller
 
         if ($this->isHistoricalUnfinishedTransfer($application)) {
             return response()->json(['error' => $this->historicalTransferActionMessage()], 409);
+        }
+
+        if ($request->decision == 'Approved' && empty($application->new_hod_recommended_level)) {
+            return response()->json(['error' => 'An approved entry level is required before this transfer can be finalised. Please have the Registrar assign the level first.'], 422);
         }
 
         $approverName = $this->getApproverName();
@@ -1194,8 +1223,8 @@ class InterUniversityTransferController extends Controller
                 'faculty' => $application->new_faculty,
                 'id_format' => $newIdFormat,
                 'session_of_entry' => $application->session,
-                'level_of_entry' => '100',
-                'level' => '100',
+                'level_of_entry' => $application->new_hod_recommended_level,
+                'level' => $application->new_hod_recommended_level,
                 'mode_of_entry' => 'TRANSFER',
                 'transfer_from' => $application->present_institution,
                 'country' => $application->nationality,
@@ -1294,7 +1323,12 @@ class InterUniversityTransferController extends Controller
             'registration_number' => 'required|string',
             'year_of_study' => 'required|string',
             'transfer_type' => 'required|string|in:within_nigeria,from_abroad',
+            'new_hod_recommended_level' => 'nullable|string',
         ]);
+
+        if ($request->filled('new_hod_recommended_level') && !in_array((string) $request->new_hod_recommended_level, $this->transferLevelOptions($request->new_program), true)) {
+            return response()->json(['error' => 'The selected level is not valid for this programme.'], 422);
+        }
 
         $updateData = [
             'surname' => $request->surname,
@@ -1317,6 +1351,7 @@ class InterUniversityTransferController extends Controller
         // Update officer actions if provided
         if ($request->has('unimaid_hod_recommendation')) {
             $updateData['unimaid_hod_recommendation'] = $request->unimaid_hod_recommendation ?: 'Pending';
+            $updateData['new_hod_recommended_level'] = $request->new_hod_recommended_level ?: null;
             $updateData['unimaid_hod_remarks'] = $request->unimaid_hod_remarks;
             $updateData['unimaid_hod_name'] = $request->unimaid_hod_name ?: 'Admin Override';
             $updateData['unimaid_hod_date'] = $request->unimaid_hod_date ?: date('Y-m-d');
