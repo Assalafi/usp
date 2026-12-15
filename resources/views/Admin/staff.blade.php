@@ -134,6 +134,9 @@
                                         @foreach ($appointment as $roww)
                                             <option value="{{ $roww->appointment }}">{{ $roww->appointment }}</option>
                                         @endforeach
+                                        @if (!$appointment->contains(function ($roww) { return strtoupper(trim((string) ($roww->appointment ?? ''))) === 'MIS SUPPORT'; }))
+                                            <option value="MIS SUPPORT">MIS Support</option>
+                                        @endif
                                     </select>
                                 </div>
                                 <div class="form-group col-md-2">
