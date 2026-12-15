@@ -21,9 +21,14 @@
     $programTitle = DB::table('program')->where('code', $student->program ?? '')->value('title') ?: ($student->program ?? '—');
     $facultyTitle = DB::table('faculty')->where('code', $student->faculty ?? '')->value('title') ?: ($student->faculty ?? '—');
     $departmentTitle = DB::table('department')->where('code', $student->department ?? '')->value('title') ?: ($student->department ?? '—');
-    $logo = is_file(public_path('uploads/setting/pic.jpg'))
-        ? asset('uploads/setting/pic.jpg')
-        : (is_file(public_path('uploads/logo2.png')) ? asset('uploads/logo2.png') : asset('card/logo.png'));
+    // Keep the payment centre in sync with the logo configured in General Settings.
+    // The version query prevents browsers from retaining the previous logo after an
+    // administrator replaces the settings image. The standard portal logo remains a
+    // safe fallback for local installations that have not uploaded a custom logo yet.
+    $systemLogoPath = public_path('uploads/setting/pic.jpg');
+    $logo = is_file($systemLogoPath)
+        ? asset('uploads/setting/pic.jpg') . '?v=' . filemtime($systemLogoPath)
+        : asset('uploads/logo.png');
     $money = static fn ($value) => '₦' . number_format((float) $value, 2);
 @endphp
 <!doctype html>
