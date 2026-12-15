@@ -518,7 +518,11 @@ class StudentIdCardController extends Controller
         }
 
         $student = Student::query()->where('user_id', $userId)->first();
-        if (!$student || !trim((string) $student->id_no) || trim((string) $student->id_no) === '0') {
+        // Former students may legitimately have no generated ID number yet.
+        // They must still be able to track a paid card request, including its
+        // review comments and resubmission state. ID-number validation remains
+        // enforced by the review and generation actions themselves.
+        if (!$student) {
             return null;
         }
 
