@@ -130,6 +130,83 @@ class MisHeadDashboardController extends Controller
         }
     }
 
+    public function bulkAssignSupport(Request $request)
+    {
+        $this->currentMisHead();
+        $validated = $request->validate([
+            'staff_ids' => ['required', 'array', 'min:1'],
+            'staff_ids.*' => ['integer', 'distinct', 'min:1'],
+        ]);
+
+        try {
+            $result = DB::transaction(function () use ($validated) {
+                $staff = DB::table('staff')
+                    ->whereIn('id', $validated['staff_ids'])
+                    ->where('unit_id', self::UNIT_ID)
+                    ->where('status', '1')
+                    ->lockForUpdate()
+                    ->get(['id', 'name', 'appointment']);
+
+                $assigned = 0;
+                $already = 0;
+                $skipped = 0;
+                foreach ($staff as $member) {
+                    $current = strtoupper(trim((string) ($member->appointment ?? '')));
+                    if ($current === self::SUPPORT_APPOINTMENT) {
+                        $already++;
+                    } elseif (in_array($current, ['', 'STAFF'], true)) {
+                        DB::table('staff')->where('id', $member->id)->update([
+                            'appointment' => self::SUPPORT_APPOINTMENT,
+                            'updated_at' => now(),
+                        ]);
+                        $assigned++;
+                    } else {
+                        $skipped++;
+                    }
+                }
+
+                return compact('assigned', 'already', 'skipped');
+            }, 3);
+
+            $message = $result['assigned'] . ' staff member(s) assigned to MIS Support.';
+            if ($result['already']) $message .= ' ' . $result['already'] . ' already had MIS Support.';
+            if ($result['skipped']) $message .= ' ' . $result['skipped'] . ' skipped because they have another responsibility.';
+            return redirect()->back()->with('success', $message);
+        } catch (\Throwable $exception) {
+            report($exception);
+            return redirect()->back()->with('error', 'The bulk MIS Support assignment could not be saved. No changes were made.');
+        }
+    }
+
+    public function bulkRemoveSupport(Request $request)
+    {
+        $this->currentMisHead();
+        $validated = $request->validate([
+            'staff_ids' => ['required', 'array', 'min:1'],
+            'staff_ids.*' => ['integer', 'distinct', 'min:1'],
+        ]);
+
+        try {
+            $removed = DB::transaction(function () use ($validated) {
+                return DB::table('staff')
+                    ->whereIn('id', $validated['staff_ids'])
+                    ->where('unit_id', self::UNIT_ID)
+                    ->where('status', '1')
+                    ->whereRaw("UPPER(TRIM(COALESCE(appointment, ''))) = ?", [self::SUPPORT_APPOINTMENT])
+                    ->lockForUpdate()
+                    ->update([
+                        'appointment' => 'STAFF',
+                        'updated_at' => now(),
+                    ]);
+            }, 3);
+
+            return redirect()->back()->with('success', $removed . ' MIS Support responsibility(ies) removed.');
+        } catch (\Throwable $exception) {
+            report($exception);
+            return redirect()->back()->with('error', 'The bulk MIS Support removal could not be completed. No changes were made.');
+        }
+    }
+
     private function currentMisHead(): object
     {
         abort_unless(session()->has('log') && strtolower(trim((string) session('accType'))) === 'staff', 403);
