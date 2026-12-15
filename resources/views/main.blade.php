@@ -509,7 +509,7 @@
                     @elseif ($page == 'mis head dashboard' && session('accType') == 'Staff')
                         @include('Admin.mis-head-dashboard')
                     @elseif ($page == 'mis head staff' && session('accType') == 'Staff')
-                        @include('Admin.mis-head-staff')
+                        @include('Admin.mis-head-staff-modern')
                      @elseif ($page == 'payment' && session('accType') == 'Staff')
                          @include('Student.payment')
                     @elseif ($page == 'hostel bulk revoke' && in_array(session('accType'), ['Admin', 'Staff'], true))

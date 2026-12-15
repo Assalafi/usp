@@ -10,6 +10,7 @@ class MisHeadDashboardController extends Controller
 {
     private const UNIT_ID = 35;
     private const APPOINTMENT = 'MIS HEAD';
+    private const SUPPORT_APPOINTMENT = 'MIS SUPPORT';
 
     public function index()
     {
@@ -36,13 +37,97 @@ class MisHeadDashboardController extends Controller
         $this->currentMisHead();
         $unitName = DB::table('units')->where('id', self::UNIT_ID)->value('name') ?: 'Unit 35';
         $staff = $this->unitStaffQuery()->orderBy('s.name')->get();
+        $supportCount = $staff->filter(fn ($member) => strtoupper(trim((string) ($member->appointment ?? ''))) === self::SUPPORT_APPOINTMENT)->count();
+        $availableCount = $staff->filter(function ($member) {
+            return in_array(strtoupper(trim((string) ($member->appointment ?? ''))), ['', 'STAFF'], true);
+        })->count();
 
         return view('main', [
             'page' => 'mis head staff',
             'title' => 'MIS UNIT STAFF',
             'misUnitName' => $unitName,
             'misStaff' => $staff,
+            'misSupportCount' => $supportCount,
+            'misAvailableCount' => $availableCount,
         ]);
+    }
+
+    public function assignSupport(Request $request)
+    {
+        $this->currentMisHead();
+        $validated = $request->validate([
+            'staff_id' => ['required', 'integer', 'min:1'],
+        ]);
+
+        try {
+            $result = DB::transaction(function () use ($validated) {
+                $staff = DB::table('staff')
+                    ->where('id', $validated['staff_id'])
+                    ->where('unit_id', self::UNIT_ID)
+                    ->where('status', '1')
+                    ->lockForUpdate()
+                    ->first(['id', 'name', 'appointment']);
+
+                if (!$staff) {
+                    return ['ok' => false, 'message' => 'That staff member is not an active member of the MIS unit.'];
+                }
+
+                $current = strtoupper(trim((string) ($staff->appointment ?? '')));
+                if ($current === self::SUPPORT_APPOINTMENT) {
+                    return ['ok' => true, 'message' => ($staff->name ?: 'This staff member') . ' is already MIS Support.'];
+                }
+
+                if (!in_array($current, ['', 'STAFF'], true)) {
+                    return [
+                        'ok' => false,
+                        'message' => 'This staff member already has another responsibility (' . $staff->appointment . '). Remove it before assigning MIS Support.',
+                    ];
+                }
+
+                DB::table('staff')->where('id', $staff->id)->update([
+                    'appointment' => self::SUPPORT_APPOINTMENT,
+                    'updated_at' => now(),
+                ]);
+
+                return ['ok' => true, 'message' => ($staff->name ?: 'Staff member') . ' is now MIS Support.'];
+            }, 3);
+
+            return redirect()->back()->with($result['ok'] ? 'success' : 'error', $result['message']);
+        } catch (\Throwable $exception) {
+            report($exception);
+            return redirect()->back()->with('error', 'The MIS Support assignment could not be saved. No changes were made.');
+        }
+    }
+
+    public function removeSupport(Request $request)
+    {
+        $this->currentMisHead();
+        $validated = $request->validate([
+            'staff_id' => ['required', 'integer', 'min:1'],
+        ]);
+
+        try {
+            $updated = DB::transaction(function () use ($validated) {
+                return DB::table('staff')
+                    ->where('id', $validated['staff_id'])
+                    ->where('unit_id', self::UNIT_ID)
+                    ->where('status', '1')
+                    ->whereRaw("UPPER(TRIM(COALESCE(appointment, ''))) = ?", [self::SUPPORT_APPOINTMENT])
+                    ->lockForUpdate()
+                    ->update([
+                        'appointment' => 'STAFF',
+                        'updated_at' => now(),
+                    ]);
+            }, 3);
+
+            return redirect()->back()->with(
+                $updated ? 'success' : 'error',
+                $updated ? 'MIS Support responsibility removed.' : 'No current MIS Support responsibility was found for that staff member.'
+            );
+        } catch (\Throwable $exception) {
+            report($exception);
+            return redirect()->back()->with('error', 'The MIS Support responsibility could not be removed. No changes were made.');
+        }
     }
 
     private function currentMisHead(): object

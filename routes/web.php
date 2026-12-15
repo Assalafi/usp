@@ -936,6 +936,8 @@ Route::post('/update-staff', [StaffController::class, 'update'])->middleware('ro
 // The main dashboard selects the dedicated MIS view for the MIS Head appointment.
 Route::get('/mis-head', fn () => redirect('/dash'))->name('mis-head.dashboard')->middleware('role');
 Route::get('/mis-head/staff', [MisHeadDashboardController::class, 'staff'])->name('mis-head.staff')->middleware('role');
+Route::post('/mis-head/staff/assign', [MisHeadDashboardController::class, 'assignSupport'])->name('mis-head.staff.assign')->middleware('role');
+Route::post('/mis-head/staff/remove', [MisHeadDashboardController::class, 'removeSupport'])->name('mis-head.staff.remove')->middleware('role');
 Route::get('/hod staff roles', [HodStaffRoleController::class, 'index'])->name('hod.staff.roles')->middleware('role');
 Route::post('/hod staff roles/assign', [HodStaffRoleController::class, 'assign'])->name('hod.staff.roles.assign')->middleware('role');
 Route::post('/hod staff roles/remove', [HodStaffRoleController::class, 'remove'])->name('hod.staff.roles.remove')->middleware('role');
