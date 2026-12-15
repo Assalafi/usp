@@ -37,10 +37,10 @@
         <section class="ms-panel">
             <div class="ms-panel-head">
                 <div><span class="ms-section-label">Staff directory</span><h2>Assign MIS Support</h2><p>Several staff members can hold MIS Support at the same time. Existing responsibilities remain protected.</p></div>
-                <span class="ms-unit-chip"><i class="fas fa-building"></i> Unit 35</span>
+                <div class="ms-panel-tools"><button type="button" class="ms-filter-toggle" id="msToggleFilters" aria-expanded="false"><i class="fas fa-sliders-h"></i> Show filters</button><span class="ms-unit-chip"><i class="fas fa-building"></i> Unit 35</span></div>
             </div>
 
-            <div class="ms-filter-box" aria-label="Filter unit staff">
+            <div class="ms-filter-box" id="msFilterBox" aria-label="Filter unit staff" hidden>
                 <div class="ms-filter-title"><span><i class="fas fa-sliders-h"></i> Find a staff member</span><button type="button" class="ms-reset" id="msResetFilters">Reset filters</button></div>
                 <div class="ms-filter-grid">
                     <label class="ms-field ms-field-search"><span>Search</span><div class="ms-input-wrap"><i class="fas fa-search"></i><input id="msSearch" type="search" placeholder="Name or staff number" autocomplete="off"></div></label>
@@ -99,9 +99,11 @@
 .mis-staff-page .ms-hero h1{color:#fff!important;text-shadow:0 1px 1px rgba(0,0,0,.12)}
 .mis-staff-page .ms-hero p{color:#eaf7ff!important}
 .mis-staff-page .ms-hero-meta,.mis-staff-page .ms-hero-meta span{color:#dff3ff!important}
+.ms-panel-tools{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}.ms-filter-toggle{border:1px solid #c9deed;background:#f5fbff;color:#126d9d;border-radius:9px;padding:8px 11px;font-size:.7rem;font-weight:800;cursor:pointer}.ms-filter-toggle:hover{background:#e8f5fc}
 .ms-bulk-bar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:16px 25px 0;padding:13px 15px;border:1px solid #dce8f3;border-radius:13px;background:#fbfdff}.ms-bulk-bar strong{display:block;color:#294969;font-size:.78rem}.ms-bulk-bar small{display:block;color:#8495a8;font-size:.68rem;margin-top:4px}.ms-bulk-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ms-bulk-form{margin:0}.ms-bulk-inputs{display:none}.ms-btn-bulk-assign,.ms-btn-bulk-remove{padding:9px 11px;font-size:.7rem}.ms-btn-bulk-assign{background:#087ab6;color:#fff}.ms-btn-bulk-remove{background:#fff0f1;color:#b72b43}.ms-bulk-form button:disabled{opacity:.45;cursor:not-allowed;transform:none}.ms-select-col{width:42px!important;text-align:center!important}.ms-select-col input{width:16px;height:16px;accent-color:#087ab6;cursor:pointer}.ms-check-disabled{color:#b4c0cc;font-size:.65rem}
 @media(max-width:600px){
     .mis-staff-wrap{padding:0 10px}
+    .ms-panel-tools{width:100%;justify-content:space-between}
     .ms-hero{padding:20px 17px;gap:18px}
     .ms-hero h1{font-size:1.48rem;line-height:1.18}
     .ms-hero-actions{grid-template-columns:1fr;gap:8px}
@@ -149,6 +151,8 @@
     const resultLabel = document.getElementById('msResultLabel');
     const noResults = document.getElementById('msNoResults');
     const reset = document.getElementById('msResetFilters');
+    const filterBox = document.getElementById('msFilterBox');
+    const filterToggle = document.getElementById('msToggleFilters');
     const checks = Array.from(document.querySelectorAll('.ms-row-check'));
     const selectAll = document.getElementById('msSelectAll');
     const selectedCount = document.getElementById('msSelectedCount');
@@ -203,6 +207,13 @@
         if (responsibility) responsibility.value = 'all';
         if (category) category.value = 'all';
         applyFilters();
+    });
+    filterToggle?.addEventListener('click', function () {
+        const isHidden = filterBox?.hasAttribute('hidden');
+        if (!filterBox) return;
+        filterBox.toggleAttribute('hidden', !isHidden);
+        filterToggle.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
+        filterToggle.innerHTML = isHidden ? '<i class="fas fa-chevron-up"></i> Hide filters' : '<i class="fas fa-sliders-h"></i> Show filters';
     });
 
     checks.forEach(function (check) { check.addEventListener('change', syncBulkActions); });
