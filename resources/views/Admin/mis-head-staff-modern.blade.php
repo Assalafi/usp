@@ -4,6 +4,8 @@
     $availableCount = (int) ($misAvailableCount ?? $staffList->filter(fn ($member) => in_array(strtoupper(trim((string) ($member->appointment ?? ''))), ['', 'STAFF'], true))->count());
 @endphp
 
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
+
 <div class="main-body mis-staff-page" id="misSupportWorkspace">
     <div class="mis-staff-wrap">
         <header class="ms-hero">
@@ -84,6 +86,7 @@
 @media(max-width:600px){.mis-staff-page{padding:10px 0 28px}.ms-hero{border-radius:18px;padding:20px}.ms-hero h1{font-size:1.55rem}.ms-hero p{font-size:.82rem}.ms-hero-meta{gap:8px 14px;font-size:.69rem}.ms-hero-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}.ms-btn{font-size:.7rem;padding:10px 9px}.ms-stats{gap:9px;margin:12px 0}.ms-stat{padding:12px 10px;gap:8px}.ms-stat-icon{width:34px;height:34px;font-size:.8rem}.ms-stat strong{font-size:1.18rem}.ms-stat span:not(.ms-stat-icon){font-size:.62rem}.ms-panel-head{padding:17px 15px;flex-direction:column}.ms-panel-head h2{font-size:1.1rem}.ms-panel-head p{font-size:.72rem}.ms-unit-chip{font-size:.65rem}.ms-filter-box{margin:14px 15px 0;padding:13px}.ms-filter-grid{grid-template-columns:1fr}.ms-field-search{grid-column:auto}.ms-table-head{padding:17px 15px 11px}.ms-table th,.ms-table td{padding-left:15px;padding-right:15px}.ms-action-col{width:128px}.ms-table td[data-label="Action"]{text-align:left!important}.ms-btn-assign,.ms-btn-remove{width:100%;justify-content:center}.ms-no-action{white-space:normal}}
 </style>
 
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script>
 (function () {
     const rows = Array.from(document.querySelectorAll('#msRows .ms-row'));
@@ -132,10 +135,10 @@
             };
             if (!message) return;
             event.preventDefault();
-            if (window.Swal) {
-                Swal.fire({ title: 'Please confirm', text: message, icon: 'question', showCancelButton: true, confirmButtonText: 'Continue', cancelButtonText: 'Cancel', confirmButtonColor: '#087ab6' }).then(function (result) { if (result.isConfirmed) submit(); });
-            } else if (window.confirm(message)) {
-                submit();
+            if (window.Swal?.fire) {
+                Swal.fire({ title: 'Please confirm', text: message, icon: 'question', showCancelButton: true, reverseButtons: true, focusCancel: true, confirmButtonText: 'Continue', cancelButtonText: 'Cancel', confirmButtonColor: '#087ab6', cancelButtonColor: '#64748b' }).then(function (result) { if (result.isConfirmed) submit(); });
+            } else if (window.swal) {
+                window.swal({ title: 'Please confirm', text: message, icon: 'warning', buttons: ['Cancel', 'Continue'], dangerMode: false }).then(function (confirmed) { if (confirmed) submit(); });
             }
         });
     });
