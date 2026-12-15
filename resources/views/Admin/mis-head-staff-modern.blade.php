@@ -85,6 +85,44 @@
 @media(max-width:900px){.mis-staff-wrap{padding:0 14px}.ms-hero{align-items:flex-start;flex-direction:column;padding:24px}.ms-hero-actions{justify-content:flex-start}.ms-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.ms-filter-grid{grid-template-columns:1fr 1fr}.ms-field-search{grid-column:1/-1}}
 @media(max-width:600px){.mis-staff-page{padding:10px 0 28px}.ms-hero{border-radius:18px;padding:20px}.ms-hero h1{font-size:1.55rem}.ms-hero p{font-size:.82rem}.ms-hero-meta{gap:8px 14px;font-size:.69rem}.ms-hero-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}.ms-btn{font-size:.7rem;padding:10px 9px}.ms-stats{gap:9px;margin:12px 0}.ms-stat{padding:12px 10px;gap:8px}.ms-stat-icon{width:34px;height:34px;font-size:.8rem}.ms-stat strong{font-size:1.18rem}.ms-stat span:not(.ms-stat-icon){font-size:.62rem}.ms-panel-head{padding:17px 15px;flex-direction:column}.ms-panel-head h2{font-size:1.1rem}.ms-panel-head p{font-size:.72rem}.ms-unit-chip{font-size:.65rem}.ms-filter-box{margin:14px 15px 0;padding:13px}.ms-filter-grid{grid-template-columns:1fr}.ms-field-search{grid-column:auto}.ms-table-head{padding:17px 15px 11px}.ms-table th,.ms-table td{padding-left:15px;padding-right:15px}.ms-action-col{width:128px}.ms-table td[data-label="Action"]{text-align:left!important}.ms-btn-assign,.ms-btn-remove{width:100%;justify-content:center}.ms-no-action{white-space:normal}}
 </style>
+<style>
+/* Keep the hero readable even when the portal theme applies broad heading rules. */
+.mis-staff-page .ms-hero h1{color:#fff!important;text-shadow:0 1px 1px rgba(0,0,0,.12)}
+.mis-staff-page .ms-hero p{color:#eaf7ff!important}
+.mis-staff-page .ms-hero-meta,.mis-staff-page .ms-hero-meta span{color:#dff3ff!important}
+@media(max-width:600px){
+    .mis-staff-wrap{padding:0 10px}
+    .ms-hero{padding:20px 17px;gap:18px}
+    .ms-hero h1{font-size:1.48rem;line-height:1.18}
+    .ms-hero-actions{grid-template-columns:1fr;gap:8px}
+    .ms-hero-actions .ms-btn{width:100%;min-height:40px}
+    .ms-stats{grid-template-columns:1fr 1fr}
+    .ms-panel{border-radius:16px}
+    .ms-panel-head{padding:16px 14px}
+    .ms-filter-title{align-items:flex-start;flex-direction:column;gap:7px}
+    .ms-filter-title .ms-reset{padding:0}
+    .ms-table-wrap{overflow:visible}
+    .ms-table{display:block;min-width:0}
+    .ms-table thead{display:none}
+    .ms-table tbody,.ms-table tr,.ms-table td{display:block;width:100%}
+    .ms-table tr.ms-row{margin:0 12px 12px;border:1px solid #e2eaf2;border-radius:14px;overflow:hidden;background:#fff;box-shadow:0 5px 14px rgba(32,65,99,.05)}
+    .ms-table tr.ms-row:hover{background:#fff}
+    .ms-table td{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;align-items:center;padding:11px 13px;border-top:1px solid #edf2f7;font-size:.74rem}
+    .ms-table td:first-child{border-top:0;display:block;padding:14px 13px}
+    .ms-table td:before{content:attr(data-label);color:#8495a8;font-size:.63rem;font-weight:800;text-transform:uppercase;letter-spacing:.05em}
+    .ms-table td:first-child:before{display:none}
+    .ms-table td[data-label="Action"]{display:block;text-align:left!important}
+    .ms-table td[data-label="Action"]:before{display:block;margin-bottom:8px}
+    .ms-person{min-width:0}
+    .ms-person strong{font-size:.77rem;overflow-wrap:anywhere}
+    .ms-person small{overflow-wrap:anywhere}
+    .ms-status{white-space:normal;justify-self:start}
+    .ms-contact span,.ms-contact small{overflow-wrap:anywhere}
+    .ms-action-col{width:auto}
+    .ms-btn-assign,.ms-btn-remove{width:100%;min-height:38px}
+    .ms-no-action{display:block}
+}
+</style>
 
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script>
