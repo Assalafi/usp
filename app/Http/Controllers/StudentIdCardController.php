@@ -523,25 +523,68 @@ class StudentIdCardController extends Controller
         }
 
         $currentSession = (string) (DB::table('session')->where('status', '1')->value('title') ?: '');
-        $payment = DB::table('invoices')
+
+        // A card remains an active student request until it is collected. Do
+        // not restrict this lookup to the current academic session: students
+        // may still need to collect a card generated or reviewed in an older
+        // session. The latest active generation is the authoritative record.
+        $generation = DB::table('student_id_card_generations')
+            ->where('student_id', $student->id)
+            ->whereNull('collected_at')
+            ->when($session, fn ($query) => $query->where('session', $session))
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
+            ->first();
+
+        // If a payment exists but its generation row has not been created yet,
+        // use that payment as the pending request. Skip payments whose card was
+        // already collected so a completed request does not reappear.
+        $payment = null;
+        $paidInvoices = DB::table('invoices')
             ->where('username', $userId)
             ->where('description', 'ID CARDS')
             ->where('status', 'Paid')
             ->when($session, fn ($query) => $query->where('session', $session))
-            ->orderByDesc('updated_at')->orderByDesc('id')->first();
-        $covered = !$payment && $currentSession !== ''
+            ->orderByDesc('updated_at')->orderByDesc('id')->get();
+
+        if ($generation) {
+            $payment = $paidInvoices->first(function ($invoice) use ($generation) {
+                return ($generation->invoice_id && (int) $invoice->id === (int) $generation->invoice_id)
+                    || (string) $invoice->session === (string) $generation->session;
+            });
+        } else {
+            foreach ($paidInvoices as $invoice) {
+                $invoiceGeneration = DB::table('student_id_card_generations')
+                    ->where('student_id', $student->id)
+                    ->where('session', (string) $invoice->session)
+                    ->first();
+                if (!$invoiceGeneration || !$invoiceGeneration->collected_at) {
+                    $payment = $invoice;
+                    $generation = $invoiceGeneration;
+                    break;
+                }
+            }
+        }
+
+        // New students are covered by the current-session school-fee payment.
+        // This is intentionally limited to the current entry session; unlike
+        // paid ID-card requests, old school-fee coverage is not a new-card
+        // entitlement.
+        $covered = !$payment && !$generation && $currentSession !== ''
             && (string) $student->session_of_entry === $currentSession
             && DB::table('invoices')->where('username', $userId)
                 ->where('serviceTypeId', '365039916')->where('session', $currentSession)
                 ->where('status', 'Paid')->exists();
 
-        if (!$payment && !$covered) {
+        if (!$payment && !$generation && !$covered) {
             return null;
         }
 
-        $requestSession = (string) ($payment->session ?? $currentSession);
-        $generation = DB::table('student_id_card_generations')
-            ->where('student_id', $student->id)->where('session', $requestSession)->first();
+        $requestSession = (string) ($generation->session ?? $payment->session ?? $currentSession);
+        if (!$generation && $requestSession !== '') {
+            $generation = DB::table('student_id_card_generations')
+                ->where('student_id', $student->id)->where('session', $requestSession)->first();
+        }
         $verification = (string) ($generation->verification_status ?? 'pending');
         $approval = (string) ($generation->approval_status ?? 'pending');
         if ($generation && $generation->generated_at) {
