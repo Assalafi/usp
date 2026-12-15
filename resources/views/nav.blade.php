@@ -198,6 +198,15 @@
                         </a>
                     </li>
                 @endif
+                @if (!in_array('/student id card', $skiplinks, true))
+                    @php $skiplinks[] = '/student id card'; @endphp
+                    <li class="nav-item @if ($page == 'student id card') active @endif">
+                        <a href="/student id card" class="nav-link">
+                            <span class="pcoded-micon"><i class="fas fa-id-card"></i></span>
+                            <span class="pcoded-mtext">Card Production</span>
+                        </a>
+                    </li>
+                @endif
             @endif
 
             @if (!in_array('/election general', $skiplinks, true))

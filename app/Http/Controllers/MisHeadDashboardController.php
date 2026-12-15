@@ -73,33 +73,96 @@ class MisHeadDashboardController extends Controller
     public function recordsData(Request $request)
     {
         $this->currentMisHead();
-        $type = $request->input('type', 'all');
-        $payload = ['students' => null, 'staff' => null];
-        if ($type !== 'staff') {
-            $studentRequest = Request::create('/student-id-card/data', 'GET', array_merge($request->query(), [
-                'status' => $request->input('status', 'all'),
-                'per_page' => (int) $request->input('per_page', 25),
-            ]));
-            $studentResponse = app(StudentIdCardController::class)->data($studentRequest);
-            if ($studentResponse->getStatusCode() >= 400) {
-                return response($studentResponse->getContent(), $studentResponse->getStatusCode())
-                    ->header('Content-Type', 'application/json');
-            }
-            $payload['students'] = json_decode($studentResponse->getContent(), true);
+        $type = $request->input('type', 'students') === 'staff' ? 'staff' : 'students';
+        $perPage = min(100, max(10, (int) $request->input('per_page', 25)));
+        $search = trim((string) $request->input('search', ''));
+        $session = (string) $request->input('session', '');
+        $faculty = (string) $request->input('faculty', '');
+        $department = (string) $request->input('department', '');
+        $program = (string) $request->input('program', '');
+        $level = (string) $request->input('level', '');
+        $unit = (int) $request->input('unit', 0);
+
+        if ($type === 'students') {
+            $query = DB::table('students as s')
+                ->leftJoin('faculty as f', 'f.code', '=', 's.faculty')
+                ->leftJoin('department as d', 'd.code', '=', 's.department')
+                ->leftJoin('program as p', 'p.code', '=', 's.program')
+                ->where('s.status', 1)
+                ->select([
+                    's.id', 's.id_no', 's.username', 's.fullname', 's.faculty', 's.department', 's.program',
+                    's.level', 's.level_of_entry', 's.session_of_entry', 's.contact_phone', 's.contact_email',
+                    's.home_phone', 's.home_email', 's.picture', 's.signiture', 's.kin_name', 's.kin_phone',
+                    'f.title as faculty_title', 'd.title as department_title', 'p.title as program_title',
+                ])
+                ->when($search !== '', function ($q) use ($search) {
+                    $term = '%' . $search . '%';
+                    $q->where(function ($inner) use ($term) {
+                        $inner->where('s.fullname', 'like', $term)
+                            ->orWhere('s.username', 'like', $term)
+                            ->orWhere('s.id_no', 'like', $term);
+                    });
+                })
+                ->when($session !== '' && $session !== 'all', fn ($q) => $q->where('s.session_of_entry', $session))
+                ->when($faculty !== '' && $faculty !== 'all', fn ($q) => $q->where('s.faculty', $faculty))
+                ->when($department !== '' && $department !== 'all', fn ($q) => $q->where('s.department', $department))
+                ->when($program !== '' && $program !== 'all', fn ($q) => $q->where('s.program', $program))
+                ->when($level !== '' && $level !== 'all', fn ($q) => $q->where('s.level', $level))
+                ->orderBy('s.fullname');
+        } else {
+            $query = DB::table('staff as s')
+                ->leftJoin('faculty as f', 'f.code', '=', 's.faculty')
+                ->leftJoin('department as d', 'd.code', '=', 's.department')
+                ->leftJoin('program as p', 'p.code', '=', 's.program')
+                ->leftJoin('units as u', 'u.id', '=', 's.unit_id')
+                ->where('s.status', 1)
+                ->select([
+                    's.id', 's.username', 's.name', 's.phone', 's.email', 's.staff_category', 's.unit', 's.unit_id',
+                    's.faculty', 's.department', 's.program', 's.current_rank', 's.appointment', 's.picture', 's.signiture',
+                    'f.title as faculty_title', 'd.title as department_title', 'p.title as program_title', 'u.name as unit_title',
+                ])
+                ->when($search !== '', function ($q) use ($search) {
+                    $term = '%' . $search . '%';
+                    $q->where(function ($inner) use ($term) {
+                        $inner->where('s.name', 'like', $term)->orWhere('s.username', 'like', $term);
+                    });
+                })
+                ->when($faculty !== '' && $faculty !== 'all', fn ($q) => $q->where('s.faculty', $faculty))
+                ->when($department !== '' && $department !== 'all', fn ($q) => $q->where('s.department', $department))
+                ->when($program !== '' && $program !== 'all', fn ($q) => $q->where('s.program', $program))
+                ->when($unit > 0, fn ($q) => $q->where('s.unit_id', $unit))
+                ->orderBy('s.name');
         }
-        if ($type !== 'students') {
-            $staffRequest = Request::create('/student-id-card/staff/data', 'GET', array_merge($request->query(), [
-                'status' => $request->input('status', 'all'),
-                'per_page' => min(100, max(25, (int) $request->input('per_page', 25))),
-            ]));
-            $staffResponse = app(StaffIdCardCentreController::class)->data($staffRequest);
-            if ($staffResponse->getStatusCode() >= 400) {
-                return response($staffResponse->getContent(), $staffResponse->getStatusCode())
-                    ->header('Content-Type', 'application/json');
+
+        $paginator = $query->paginate($perPage)->withQueryString();
+        $rows = collect($paginator->items())->map(function ($row) use ($type) {
+            if ($type === 'staff') {
+                return [
+                    'kind' => 'staff', 'record_id' => (int) $row->id, 'name' => (string) ($row->name ?: 'Staff member'),
+                    'id_number' => (string) ($row->username ?: 'Not assigned'), 'faculty' => (string) ($row->faculty_title ?: ($row->faculty ?: 'Not recorded')),
+                    'department' => (string) ($row->department_title ?: ($row->department ?: 'Not recorded')), 'program' => (string) ($row->program_title ?: ($row->program ?: 'Not recorded')),
+                    'level' => (string) ($row->staff_category ?: 'Staff'), 'unit' => (string) ($row->unit_title ?: ($row->unit ?: 'Not recorded')),
+                    'role' => (string) ($row->appointment ?: ($row->current_rank ?: 'Staff')), 'phone' => (string) ($row->phone ?: 'Not recorded'),
+                    'email' => (string) ($row->email ?: 'Not recorded'), 'photo' => filled($row->picture), 'signature' => filled($row->signiture),
+                ];
             }
-            $payload['staff'] = json_decode($staffResponse->getContent(), true);
-        }
-        return response()->json($payload);
+            return [
+                'kind' => 'student', 'record_id' => (int) $row->id, 'name' => (string) ($row->fullname ?: 'Student'),
+                'id_number' => (string) ($row->id_no ?: ($row->username ?: 'Not assigned')), 'faculty' => (string) ($row->faculty_title ?: ($row->faculty ?: 'Not recorded')),
+                'department' => (string) ($row->department_title ?: ($row->department ?: 'Not recorded')), 'program' => (string) ($row->program_title ?: ($row->program ?: 'Not recorded')),
+                'level' => (string) ($row->level ?: 'Not recorded'), 'unit' => '—', 'role' => (string) ($row->session_of_entry ?: 'Session not recorded'),
+                'phone' => (string) ($row->contact_phone ?: ($row->home_phone ?: 'Not recorded')), 'email' => (string) ($row->contact_email ?: ($row->home_email ?: 'Not recorded')),
+                'photo' => filled($row->picture), 'signature' => filled($row->signiture), 'next_of_kin' => (string) ($row->kin_name ?: 'Not recorded'),
+                'next_of_kin_phone' => (string) ($row->kin_phone ?: 'Not recorded'),
+            ];
+        })->values();
+
+        return response()->json([
+            'type' => $type, 'rows' => $rows, 'pagination' => [
+                'page' => $paginator->currentPage(), 'last_page' => $paginator->lastPage(),
+                'total' => $paginator->total(), 'per_page' => $paginator->perPage(),
+            ],
+        ]);
     }
 
     public function assignSupport(Request $request)
