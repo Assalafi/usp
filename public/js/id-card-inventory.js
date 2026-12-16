@@ -83,9 +83,11 @@
             const data = await jsonResponse(response); showToast(data.message || success); closeModal(modalId); form.reset(); state.itemPage = 1; state.damagePage = 1; await load();
         } catch (error) { formError(errorId, error.message || 'Please check the form and try again.'); } finally { saveState(button, false); }
     }
-    async function cancelRecord(type, id) {
+    async function cancelRecord(type, id, button) {
         let ok;
-        if (window.Swal) ok = (await Swal.fire({title:'Cancel this record?',text:'It will no longer count in active inventory totals.',icon:'warning',showCancelButton:true,confirmButtonText:'Cancel record',cancelButtonText:'Keep record'})).isConfirmed;
+        if (button?.dataset.idcConfirmBypass === '1') { ok = true; delete button.dataset.idcConfirmBypass; }
+        else if (window.Swal?.fire) ok = (await Swal.fire({title:'Cancel this record?',text:'It will no longer count in active inventory totals.',icon:'warning',showCancelButton:true,reverseButtons:true,focusCancel:true,confirmButtonText:'Cancel record',cancelButtonText:'Keep record',confirmButtonColor:'#b43c48',cancelButtonColor:'#64748b',customClass:{popup:'idc-swal-popup'}})).isConfirmed;
+        else if (window.swal) ok = Boolean(await window.swal({title:'Cancel this record?',text:'It will no longer count in active inventory totals.',icon:'warning',buttons:{cancel:'Keep record',confirm:{text:'Cancel record',value:true}},dangerMode:true}));
         else ok = window.confirm('Cancel this record? It will no longer count in active inventory totals.');
         if (!ok) return;
         try {
@@ -107,7 +109,7 @@
     root.addEventListener('click', event => {
         const close = event.target.closest('[data-inv-close]'); if (close) closeModal(close.dataset.invClose);
         const view = event.target.closest('[data-inv-view]'); if (view) switchView(view.dataset.invView);
-        const cancel = event.target.closest('[data-inv-cancel]'); if (cancel) cancelRecord(cancel.dataset.invCancel, cancel.dataset.id);
+        const cancel = event.target.closest('[data-inv-cancel]'); if (cancel) cancelRecord(cancel.dataset.invCancel, cancel.dataset.id, cancel);
         const page = event.target.closest('[data-inv-page]'); if (page && !page.disabled) {const value = Number(page.dataset.invPage); if (page.closest('#idcInvItemsPages')) state.itemPage = value; else state.damagePage = value; load();}
     });
     document.addEventListener('click', event => {

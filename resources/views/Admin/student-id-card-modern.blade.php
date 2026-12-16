@@ -69,14 +69,16 @@
     $canCancelInventory = $isIdCardAdmin || \App\Support\PortalPermission::allows('/student id card', 'inventory_cancel');
 @endphp
 <link rel="stylesheet" href="{{ asset('css/id-card-centre.css') }}?v={{ filemtime(public_path('css/id-card-centre.css')) }}">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <header class="icc-heading">
     <div><span class="icc-eyebrow">UNIVERSITY OF MAIDUGURI</span><h1>ID card centre</h1><p>Review records, prepare identity cards and keep track of cards generated.</p></div>
     <div class="icc-heading-icon" aria-hidden="true"><i class="fas fa-id-card"></i></div>
 </header>
 <nav class="icc-switch" role="tablist" aria-label="Choose ID card type">
-    <button class="active" type="button" role="tab" aria-selected="true" aria-controls="studentIdCardApp" id="idcShowStudents"><i class="fas fa-user-graduate"></i> Students</button>
-    <button type="button" role="tab" aria-selected="false" aria-controls="staffCardCentre" id="idcShowStaff"><i class="fas fa-user-tie"></i> Staff</button>
-    @if ($canViewInventory)<button type="button" role="tab" aria-selected="false" aria-controls="idCardInventory" id="idcShowInventory"><i class="fas fa-boxes-stacked"></i> Inventory</button>@endif
+    <button class="active" type="button" role="tab" aria-selected="true" aria-controls="studentIdCardApp" id="idcShowStudents"><span class="icc-tab-icon"><i class="fas fa-user-graduate"></i></span><span class="icc-tab-copy"><strong>Students</strong><small>Student identity cards</small></span><span class="icc-tab-arrow" aria-hidden="true"><i class="fas fa-arrow-right"></i></span></button>
+    <button type="button" role="tab" aria-selected="false" aria-controls="staffCardCentre" id="idcShowStaff"><span class="icc-tab-icon"><i class="fas fa-user-tie"></i></span><span class="icc-tab-copy"><strong>Staff</strong><small>Staff identity cards</small></span><span class="icc-tab-arrow" aria-hidden="true"><i class="fas fa-arrow-right"></i></span></button>
+    @if ($canViewInventory)<button type="button" role="tab" aria-selected="false" aria-controls="idCardInventory" id="idcShowInventory"><span class="icc-tab-icon"><i class="fas fa-boxes-stacked"></i></span><span class="icc-tab-copy"><strong>Inventory</strong><small>Card stock and damage</small></span><span class="icc-tab-arrow" aria-hidden="true"><i class="fas fa-arrow-right"></i></span></button>@endif
 </nav>
 <div class="idc-page" id="studentIdCardApp" data-csrf-token="{{ csrf_token() }}" data-can-issue="{{ $canIssueIdCards ? '1' : '0' }}" data-can-collect="{{ $canCollectIdCards ? '1' : '0' }}" data-can-reset="{{ $canResetIdCards ? '1' : '0' }}" data-can-verify="{{ \App\Support\PortalPermission::allows('/student id card', 'verify') ? '1' : '0' }}" data-can-approve="{{ \App\Support\PortalPermission::allows('/student id card', 'approve') ? '1' : '0' }}" data-can-media="{{ ($isIdCardAdmin || \App\Support\PortalPermission::allows('/student id card', 'media')) ? '1' : '0' }}" data-can-mark-issue="{{ ($isIdCardAdmin || \App\Support\PortalPermission::allows('/student id card', 'issue')) ? '1' : '0' }}" data-can-resolve-issue="{{ ($isIdCardAdmin || \App\Support\PortalPermission::allows('/student id card', 'resolve_issue')) ? '1' : '0' }}" data-data-url="{{ route('student-id-card.data') }}" data-options-url="{{ route('student-id-card.options') }}" data-preview-url="{{ url('/student-id-card/preview') }}" data-media-url="{{ route('student-id-card.media') }}" data-media-preview-url="{{ route('student-id-card.media') }}" data-issue-url="{{ route('student-id-card.issue') }}" data-issues-url="{{ route('student-id-card.issues') }}" data-resolve-issue-url="{{ route('student-id-card.issue.resolve') }}" data-generate-url="{{ route('student-id-card.generate') }}" data-bulk-url="{{ route('student-id-card.generate-bulk') }}" data-collect-url="{{ route('student-id-card.collect') }}" data-collect-bulk-url="{{ route('student-id-card.collect-bulk') }}" data-reset-url="{{ route('student-id-card.reset') }}" data-verify-url="{{ url('/student-id-card/review/verify') }}" data-approve-url="{{ url('/student-id-card/review/approve') }}">
     <div class="idc-shell">
@@ -157,6 +159,14 @@
     const esc = value => String(value ?? '').replace(/[&<>'"]/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[char]));
     const params = () => { const p = new URLSearchParams({status:state.status,page:state.page,per_page:state.perPage}); ['search','session','faculty','department','program','level'].forEach(k => { const el = $(k === 'search' ? 'idcSearch' : 'idc'+k.charAt(0).toUpperCase()+k.slice(1)); if (el && el.value && el.value !== 'all') p.set(k,el.value); }); return p; };
     const toast = (message, error=false) => { const el=$('idcToast'); el.textContent=message; el.className='idc-toast show'+(error?' error':''); clearTimeout(toast.timer); toast.timer=setTimeout(()=>el.className='idc-toast',4200); };
+    const confirmAction = async (title, text, confirmButtonText = 'Continue') => {
+        if (window.Swal?.fire) {
+            const result = await window.Swal.fire({title, text, icon:'question', showCancelButton:true, reverseButtons:true, focusCancel:true, confirmButtonText, cancelButtonText:'Cancel', confirmButtonColor:'#0879b4', cancelButtonColor:'#64748b', customClass:{popup:'idc-swal-popup'}});
+            return result.isConfirmed;
+        }
+        if (window.swal) return Boolean(await window.swal({title, text, icon:'warning', buttons:{cancel:'Cancel',confirm:{text:confirmButtonText, value:true}}, dangerMode:true}));
+        return window.confirm(text || title);
+    };
     const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.content || app.dataset.csrfToken || '';
     const setLoading = value => { state.loading=value; $('idcLiveText').textContent=value?'Updating records…':'Updated just now'; $('idcApply').disabled=value; $('idcClear').disabled=value; $('idcPerPage').disabled=value; $('idcBulkGenerate').disabled=value; $('idcSelectAll').disabled=value; $('idcTableBusy').hidden=!value; $('idcTable').setAttribute('aria-busy',value?'true':'false'); if(value)$('idcRange').textContent='Loading the selected records…'; app.querySelector('.idc-tabs')?.classList.toggle('is-loading',value); app.querySelectorAll('.idc-tab[data-status]').forEach(tab=>tab.classList.toggle('is-loading',value&&tab.classList.contains('active'))); document.querySelectorAll('#idcPages button').forEach(button=>button.disabled=value); };
     const updateSummary = summary => { $('idcTotal').textContent=summary.total ?? 0; $('idcGenerated').textContent=summary.generated ?? 0; $('idcAwaiting').textContent=summary.awaiting ?? 0; $('idcPaid').textContent=summary.paid ?? 0; $('idcCovered').textContent=summary.school_fee_covered ?? 0; $('idcAwaitingTab').textContent=summary.verification_pending ?? 0; $('idcAllTab').textContent=summary.total ?? 0; $('idcGeneratedTab').textContent=summary.ready_for_collection ?? summary.generated ?? 0; $('idcIssuesTab').textContent=summary.issues ?? 0; if($('idcCollectedTab'))$('idcCollectedTab').textContent=summary.collected ?? 0; if($('idcCollected'))$('idcCollected').textContent=summary.collected ?? 0; ['verified','approved','rejected'].forEach(stage => { const target=$('idc'+stage.charAt(0).toUpperCase()+stage.slice(1)+'Tab'); if(target)target.textContent=summary[stage] ?? 0; }); };
@@ -202,6 +212,71 @@
 </script>
 
 <script>
+/* One confirmation surface for every state-changing card-centre action. The
+   listener runs in capture phase so it also covers buttons created after an
+   AJAX refresh, without duplicating handlers in each table renderer. */
+(() => {
+    if (window.__idCardConfirmationLayer) return;
+    window.__idCardConfirmationLayer = true;
+    const ask = async (title, text, confirmText = 'Continue', danger = false) => {
+        if (window.Swal?.fire) {
+            const result = await window.Swal.fire({
+                title, text, icon: danger ? 'warning' : 'question',
+                showCancelButton: true, reverseButtons: true, focusCancel: true,
+                confirmButtonText: confirmText, cancelButtonText: 'Cancel',
+                confirmButtonColor: danger ? '#b43c48' : '#0879b4',
+                cancelButtonColor: '#64748b',
+                customClass: { popup: 'idc-swal-popup' }
+            });
+            return result.isConfirmed;
+        }
+        if (window.swal) return Boolean(await window.swal({title, text, icon: danger ? 'warning' : 'info', buttons: {cancel:'Cancel', confirm:{text:confirmText, value:true}}, dangerMode:danger}));
+        return window.confirm(text || title);
+    };
+    const action = button => {
+        const student = button.closest('#studentIdCardApp');
+        const staff = button.closest('#staffCardCentre');
+        const inventory = button.closest('#idCardInventory');
+        if (button.matches('[data-review]') && student) return null; // student review has its own comment-aware flow
+        if (button.matches('[data-review][data-decision="rejected"]')) return null; // rejection reason must be collected by the review flow
+        if (button.matches('.idc-generate, #idcBulkGenerate, #sicGenerate, #sicBulk')) {
+            const bulk = button.matches('#idcBulkGenerate, #sicBulk');
+            return ['Generate ID card' + (bulk ? 's' : '') + '?', bulk ? 'The selected records will be marked as produced and moved to the collection queue.' : 'This card will be marked as produced and moved to the collection queue.', bulk ? 'Generate selected' : 'Generate card', false];
+        }
+        if (button.matches('.idc-reset')) return ['Return this card to review?', 'It will leave the collection queue and require review again before production.', 'Return to review', true];
+        if (button.matches('.idc-collect, [data-sic-collect], #sicCollect, #idcBulkCollect, #sicBulkCollect')) {
+            const bulk = button.matches('#idcBulkCollect, #sicBulkCollect');
+            return ['Record collection' + (bulk ? 's' : '') + '?', bulk ? 'The selected cards will be marked as handed to their holders.' : 'This card will be marked as handed to its holder.', bulk ? 'Mark selected collected' : 'Mark collected', false];
+        }
+        if (button.matches('[data-sic-review][data-decision="verified"], [data-sic-review][data-decision="approved"]')) {
+            return [button.dataset.decision === 'verified' ? 'Verify this card?' : 'Approve this card for production?', button.dataset.decision === 'verified' ? 'The submitted photo and signature will move to the approval stage.' : 'This card will become eligible for generation.', button.dataset.decision === 'verified' ? 'Verify card' : 'Approve card', false];
+        }
+        if (button.matches('#idcMediaSave, #sicMediaSave')) return ['Save these card documents?', 'The prepared photo or signature will replace the selected record documents.', 'Save documents', false];
+        if (button.matches('#idcIssueSave')) return ['Record this card issue?', 'The student will be asked to correct the issue before the card can be produced.', 'Record issue', true];
+        if (button.matches('#idcIssueResolve')) return ['Resolve this card issue?', 'The record will return to the review queue for the next step.', 'Resolve issue', false];
+        if (button.matches('[data-inv-cancel]')) return ['Cancel this inventory record?', 'It will no longer count in active inventory totals.', 'Cancel record', true];
+        if (button.matches('#idcInvItemSave, #idcInvDamageSave')) return [button.id === 'idcInvDamageSave' ? 'Save this damage record?' : 'Save this stock item?', button.id === 'idcInvDamageSave' ? 'The quantity will be removed from available card stock.' : 'This batch will be added to the card inventory.', button.id === 'idcInvDamageSave' ? 'Save damage record' : 'Save item', false];
+        return null;
+    };
+    document.addEventListener('click', event => {
+        const button = event.target.closest('button, input[type="submit"]');
+        if (!button || button.dataset.idcConfirmBypass === '1') return;
+        const config = action(button);
+        if (!config) return;
+        if (button.form && !button.form.reportValidity()) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        ask(...config).then(confirmed => {
+            if (!confirmed) return;
+            button.dataset.idcConfirmBypass = '1';
+            button.click();
+            setTimeout(() => delete button.dataset.idcConfirmBypass, 0);
+        });
+    }, true);
+})();
+</script>
+
+<script>
 // Review workflow controls. The main queue remains unchanged, while this
 // layer adds verification, approval and rejection actions to each live row.
 (() => {
@@ -212,17 +287,33 @@
     const statusText = row => ({awaiting:'Awaiting verification', verified:'Verified', approved:'Approved for production', rejected:'Rejected', ready:'Ready for collection', collected:'Collected'})[row.workflow_status] || 'Awaiting verification';
     const askComment = async title => {
         if (window.Swal?.fire) {
-            const result = await window.Swal.fire({title, input:'textarea', inputLabel:'Comment for the student', inputPlaceholder:'Explain what needs to be corrected…', inputAttributes:{maxlength:2000}, showCancelButton:true, confirmButtonText:'Continue', inputValidator:value => !String(value || '').trim() ? 'A comment is required.' : undefined});
+            const result = await window.Swal.fire({title, input:'textarea', inputLabel:'Comment for the student', inputPlaceholder:'Explain what needs to be corrected…', inputAttributes:{maxlength:2000}, showCancelButton:true, reverseButtons:true, focusCancel:true, confirmButtonText:'Continue', cancelButtonText:'Cancel', confirmButtonColor:'#0879b4', cancelButtonColor:'#64748b', customClass:{popup:'idc-swal-popup'}, inputValidator:value => !String(value || '').trim() ? 'A comment is required.' : undefined});
             return result.isConfirmed ? String(result.value || '').trim() : null;
         }
         const value = window.prompt(title + '\\n\\nEnter the comment that will be shown to the student:');
         return value && value.trim() ? value.trim() : null;
+    };
+    const confirmAction = async (title, text, confirmButtonText = 'Continue') => {
+        if (window.Swal?.fire) {
+            const result = await window.Swal.fire({title, text, icon:'question', showCancelButton:true, reverseButtons:true, focusCancel:true, confirmButtonText, cancelButtonText:'Cancel', confirmButtonColor:'#0879b4', cancelButtonColor:'#64748b', customClass:{popup:'idc-swal-popup'}});
+            return result.isConfirmed;
+        }
+        if (window.swal) return Boolean(await window.swal({title, text, icon:'warning', buttons:{cancel:'Cancel',confirm:{text:confirmButtonText, value:true}}, dangerMode:true}));
+        return window.confirm(text || title);
+    };
+    const feedback = (icon, title, text) => {
+        if (window.Swal?.fire) return window.Swal.fire({icon, title, text, customClass:{popup:'idc-swal-popup'}});
+        if (window.swal) return window.swal({title, text, icon});
+        return window.alert(text || title);
     };
     const review = async (row, stage, decision, button) => {
         let comment = null;
         if (decision === 'rejected') {
             comment = await askComment(stage === 'verify' ? 'Reject document verification' : 'Reject production approval');
             if (!comment) return;
+        } else {
+            const confirmed = await confirmAction(stage === 'verify' ? 'Verify this card?' : 'Approve this card for production?', stage === 'verify' ? 'The submitted photo and signature will move to the approval stage.' : 'This card will become eligible for generation.', stage === 'verify' ? 'Verify card' : 'Approve card');
+            if (!confirmed) return;
         }
         const original = button.innerHTML;
         button.disabled = true; button.innerHTML = '<span class="idc-loader">Saving…</span>';
@@ -230,10 +321,10 @@
             const response = await fetch(app.dataset[stage + 'Url'], {method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json',Accept:'application/json','X-CSRF-TOKEN':csrf()}, body:JSON.stringify({student_id:row.student_id, session:row.session, decision, comment})});
             const json = await response.json();
             if (!response.ok) throw new Error(json.message || 'The review could not be saved.');
-            if (window.Swal?.fire) await window.Swal.fire({icon:'success', title:'Saved', text:json.message || 'The card review was saved.', timer:1800, showConfirmButton:false});
-            else window.alert(json.message || 'The card review was saved.');
+            if (window.Swal?.fire) await window.Swal.fire({icon:'success', title:'Review saved', text:json.message || 'The card review was saved.', timer:1800, showConfirmButton:false, customClass:{popup:'idc-swal-popup'}});
+            else await feedback('success','Review saved',json.message || 'The card review was saved.');
             app.querySelector('.idc-tab.active')?.click();
-        } catch (error) { window.alert(error.message); button.disabled = false; button.innerHTML = original; }
+        } catch (error) { await feedback('error','Could not save review',error.message); button.disabled = false; button.innerHTML = original; }
     };
     const enhance = () => {
         const rows = app.idCardRows || [];

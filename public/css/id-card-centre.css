@@ -89,3 +89,46 @@
 .sic-media-grid{min-width:0}.sic-media-panel{scroll-margin-block:10px}
 @media(max-width:700px){.sic-profile{align-items:flex-start;flex-wrap:wrap}.sic-profile-signature{margin-left:0;width:100%;height:62px;flex-direction:row;justify-content:flex-start;padding:7px 12px}.sic-profile-signature img{max-width:120px;max-height:42px}.sic-media-heading{display:block;padding:15px}.sic-media-lock{margin-top:10px}.sic-media-grid{grid-template-columns:1fr;padding:10px}.sic-media-card{padding:11px}.sic-media-footer{display:block;padding:12px}.sic-media-footer>span{display:block;margin-bottom:10px}.sic-media-footer .sic-button{width:100%}.sic-media-preview,.sic-signature-wrap{height:132px}.sic-dialog-body{padding:14px}.sic-dialog>footer>div{width:100%}.sic-dialog>footer .sic-button{min-width:0;font-size:11px}}
 .idc-process-existing,.sic-process-existing{margin-top:8px;width:100%;justify-content:center}
+
+/* The centre switch is the primary navigation for this page. Treat each
+   destination as a clear, touch-friendly choice instead of a flat text tab. */
+.icc-switch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:12px;background:#f7fafd;border-top:1px solid #dce6ef;border-radius:0 0 18px 18px}
+.icc-switch button{min-width:0;display:flex;align-items:center;gap:11px;padding:12px 14px;border:1px solid transparent;border-radius:13px;background:#fff!important;color:#49657e!important;box-shadow:0 2px 8px rgba(20,59,93,.04);text-align:left;border-bottom:0;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease,background .18s ease}
+.icc-switch button:hover{transform:translateY(-1px);border-color:#b9d8eb;box-shadow:0 8px 18px rgba(20,59,93,.09)}
+.icc-switch button.active{border-color:#54a5cf;background:linear-gradient(135deg,#eff8fe,#fff)!important;color:#0d6d9f!important;box-shadow:0 8px 18px rgba(23,105,170,.13)}
+.icc-tab-icon{width:38px;height:38px;display:grid;place-items:center;flex:none;border-radius:11px;background:#edf5fb;color:#3e789f;font-size:15px}
+.icc-switch button.active .icc-tab-icon{background:#d8effc;color:#0879b4}
+.icc-tab-copy{display:grid;gap:3px;min-width:0}
+.icc-tab-copy strong{font-size:13px;line-height:1.2;font-weight:800;color:inherit}
+.icc-tab-copy small{font-size:10px;line-height:1.3;color:#8092a3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.icc-tab-arrow{margin-left:auto;opacity:0;transform:translateX(-4px);color:#0879b4;transition:opacity .18s ease,transform .18s ease}
+.icc-switch button.active .icc-tab-arrow,.icc-switch button:hover .icc-tab-arrow{opacity:1;transform:translateX(0)}
+.icc-switch button:focus-visible{outline:3px solid #69b6e1;outline-offset:2px}
+#studentIdCardApp .idc-tabs{scrollbar-width:thin;scrollbar-color:#bed9e8 transparent}
+#studentIdCardApp .idc-tab{position:relative;min-height:44px;transition:color .18s ease,background .18s ease,transform .18s ease}
+#studentIdCardApp .idc-tab:hover{color:#0a6f9f;background:#f4faff}
+#studentIdCardApp .idc-tab.active{transform:translateY(-1px)}
+#studentIdCardApp .idc-tab.active:after{content:"";position:absolute;left:12px;right:12px;bottom:2px;height:3px;border-radius:99px;background:#0879b4}
+#studentIdCardApp .idc-action-group .idc-btn{transition:transform .16s ease,box-shadow .16s ease,background .16s ease}
+#studentIdCardApp .idc-action-group .idc-btn:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 5px 12px rgba(26,71,105,.11)}
+.swal2-popup.idc-swal-popup{border-radius:18px;padding:1.35rem;font-family:Inter,"Segoe UI",sans-serif}
+.swal2-popup.idc-swal-popup .swal2-title{color:#173b57;font-size:1.15rem}
+.swal2-popup.idc-swal-popup .swal2-html-container{color:#60758b;font-size:.86rem;line-height:1.55}
+.sic-tabs{padding:8px 10px;border-bottom:1px solid #dce6ef;background:#f7fafd;gap:6px}
+.sic-tabs button{border:1px solid transparent;border-bottom:0;border-radius:10px;padding:10px 12px;background:transparent!important;transition:background .18s ease,color .18s ease,box-shadow .18s ease,transform .18s ease}
+.sic-tabs button:hover{background:#fff!important;color:#0b6f9f!important;transform:translateY(-1px)}
+.sic-tabs button.active{border-color:#c8e1ef;background:#fff!important;color:#0874ad!important;box-shadow:0 4px 12px rgba(23,105,170,.1);transform:translateY(-1px)}
+.sic-tabs button.active b{background:#e4f2fb;color:#086b9d}
+@media(max-width:700px){
+    .icc-switch{grid-template-columns:1fr;padding:9px;gap:7px}
+    .icc-switch button{padding:10px 11px}
+    .icc-tab-icon{width:34px;height:34px;border-radius:10px}
+    .icc-tab-copy strong{font-size:12px}
+    .icc-tab-copy small{font-size:9px}
+    .icc-tab-arrow{opacity:1;transform:none}
+    #studentIdCardApp .idc-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:6px}
+    #studentIdCardApp .idc-tab{justify-content:flex-start;padding:9px 10px;white-space:normal;line-height:1.25}
+    #studentIdCardApp .idc-tab.active:after{left:8px;right:8px;bottom:0}
+    .sic-tabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:6px}
+    .sic-tabs button{justify-content:space-between;padding:9px 10px;white-space:normal;line-height:1.25}
+}
