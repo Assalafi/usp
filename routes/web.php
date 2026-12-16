@@ -607,6 +607,7 @@ Route::get('/student-id-card/staff/options', [\App\Http\Controllers\StaffIdCardC
 Route::get('/student-id-card/staff/preview/{id}', [\App\Http\Controllers\StaffIdCardCentreController::class, 'preview'])->name('staff-id-card.preview')->middleware('role');
 Route::post('/student-id-card/staff/media', [\App\Http\Controllers\StaffIdCardCentreController::class, 'media'])->name('staff-id-card.media')->middleware('role');
 Route::post('/student-id-card/staff/generate/{id}', [\App\Http\Controllers\StaffIdCardCentreController::class, 'card'])->name('staff-id-card.generate')->middleware('role');
+Route::get('/student-id-card/staff/download/{id}', [\App\Http\Controllers\StaffIdCardCentreController::class, 'downloadExisting'])->name('staff-id-card.download')->middleware('role');
 Route::post('/student-id-card/staff/review/{stage}', [\App\Http\Controllers\StaffIdCardCentreController::class, 'review'])->where('stage', 'verify|approve')->name('staff-id-card.review')->middleware('role');
 Route::post('/student-id-card/staff/collect/{id}', [\App\Http\Controllers\StaffIdCardCentreController::class, 'collect'])->name('staff-id-card.collect')->middleware('role');
 Route::post('/student-id-card/staff/collect-bulk', [\App\Http\Controllers\StaffIdCardCentreController::class, 'collectBulk'])->name('staff-id-card.collect-bulk')->middleware('role');

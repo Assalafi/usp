@@ -47,6 +47,9 @@
 .sic-metrics article{background:#fff;border:1px solid #dce6ef;border-radius:13px;display:flex;gap:14px;padding:20px;align-items:flex-start;min-width:0}
 .sic-metric-icon{width:39px;height:39px;flex:none;display:grid;place-items:center;color:#2079b1;background:#eaf5fd;border-radius:11px}
 .sic-metric-icon.green{background:#e6f5ee;color:#19825e}.sic-metric-icon.amber{background:#fff4df;color:#a56c10}.sic-metric-icon.red{background:#fff0ed;color:#ad5141}.sic-metric-icon.teal{background:#e4f8f5;color:#0f8178}
+.sic-metric-icon.blue{background:#e8f2ff;color:#2d72bd}.sic-metric-icon.purple{background:#f0ebff;color:#7053c7}
+.sic-metrics article[role="button"],#studentIdCardApp .idc-kpi[data-idc-summary-status]{cursor:pointer;transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
+.sic-metrics article[role="button"]:hover,.sic-metrics article[role="button"]:focus-visible,#studentIdCardApp .idc-kpi[data-idc-summary-status]:hover,#studentIdCardApp .idc-kpi[data-idc-summary-status]:focus-visible{transform:translateY(-2px);border-color:#73add2;box-shadow:0 8px 18px rgba(27,76,112,.12);outline:none}
 .sic-metrics article div>span{display:block;color:#4c657a;font-size:12px;font-weight:600}.sic-metrics strong{display:block;font-size:28px;line-height:1.3;letter-spacing:-.03em;margin:5px 0;color:#163950}.sic-metrics small{display:block;font-size:11px;color:#77899b;line-height:1.4}
 .sic-filters{background:#fff;border:1px solid #dce6ef;border-radius:14px;padding:20px;margin-bottom:22px}
 .sic-filter-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.sic-filter-heading h3{margin:0;font-size:15px;font-weight:700}.sic-filter-heading>span{font-size:11px;color:#687f92}
@@ -112,6 +115,7 @@
 #studentIdCardApp .idc-action-group .idc-btn{transition:transform .16s ease,box-shadow .16s ease,background .16s ease}
 #studentIdCardApp .idc-action-group .idc-btn:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 5px 12px rgba(26,71,105,.11)}
 .swal2-popup.idc-swal-popup{border-radius:18px;padding:1.35rem;font-family:Inter,"Segoe UI",sans-serif}
+.swal2-container{z-index:2200!important}
 .swal2-popup.idc-swal-popup .swal2-title{color:#173b57;font-size:1.15rem}
 .swal2-popup.idc-swal-popup .swal2-html-container{color:#60758b;font-size:.86rem;line-height:1.55}
 .sic-tabs{padding:8px 10px;border-bottom:1px solid #dce6ef;background:#f7fafd;gap:6px}

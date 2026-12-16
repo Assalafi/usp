@@ -93,11 +93,14 @@
         </section>
 
         <section class="idc-summary" aria-label="ID card summary">
-            <article class="idc-card idc-kpi"><span>Eligible records</span><strong id="idcTotal">—</strong><small>Paid records and current-session coverage</small></article>
-            <article class="idc-card idc-kpi green"><span>Generated</span><strong id="idcGenerated">—</strong><small>Cards marked as issued</small></article>
-            <article class="idc-card idc-kpi amber"><span>Awaiting generation</span><strong id="idcAwaiting">—</strong><small>Ready for review and issue</small></article>
-            <article class="idc-card idc-kpi purple"><span>Paid ID cards</span><strong id="idcPaid">—</strong><small>Confirmed ID-card payments</small></article>
-            <article class="idc-card idc-kpi slate"><span>Current-session coverage</span><strong id="idcCovered">—</strong><small>New students covered by school fees</small></article>
+            <article class="idc-card idc-kpi" role="button" tabindex="0" data-idc-summary-status="all"><span>Eligible records</span><strong id="idcTotal">—</strong><small>Paid records and current-session coverage</small></article>
+            <article class="idc-card idc-kpi green" role="button" tabindex="0" data-idc-summary-status="generated"><span>Generated</span><strong id="idcGenerated">—</strong><small>Cards marked as issued</small></article>
+            <article class="idc-card idc-kpi amber" role="button" tabindex="0" data-idc-summary-status="awaiting"><span>Awaiting generation</span><strong id="idcAwaiting">—</strong><small>Ready for review and issue</small></article>
+            <article class="idc-card idc-kpi purple" role="button" tabindex="0" data-idc-summary-status="all"><span>Paid ID cards</span><strong id="idcPaid">—</strong><small>Confirmed ID-card payments</small></article>
+            <article class="idc-card idc-kpi slate" role="button" tabindex="0" data-idc-summary-status="all"><span>Current-session coverage</span><strong id="idcCovered">—</strong><small>New students covered by school fees</small></article>
+            <article class="idc-card idc-kpi blue" role="button" tabindex="0" data-idc-summary-status="verified"><span>Verified</span><strong id="idcVerifiedSummary">—</strong><small>Documents checked</small></article>
+            <article class="idc-card idc-kpi green" role="button" tabindex="0" data-idc-summary-status="approved"><span>Approved</span><strong id="idcApprovedSummary">—</strong><small>Ready for production</small></article>
+            <article class="idc-card idc-kpi red" role="button" tabindex="0" data-idc-summary-status="rejected"><span>Returned</span><strong id="idcRejectedSummary">—</strong><small>Needs correction</small></article>
         </section>
 
         <section class="idc-card idc-filters">
@@ -528,8 +531,23 @@
         clearTimeout(el._collectionTimer); el._collectionTimer = setTimeout(() => el.className = 'idc-toast', 4200);
     };
     const summaryCard = document.createElement('article');
-    summaryCard.className = 'idc-card idc-kpi teal'; summaryCard.innerHTML = '<span>Collected</span><strong id="idcCollected">—</strong><small>Cards handed to students</small>';
+    summaryCard.className = 'idc-card idc-kpi teal'; summaryCard.setAttribute('role','button'); summaryCard.tabIndex=0; summaryCard.dataset.idcSummaryStatus='collected'; summaryCard.innerHTML = '<span>Collected</span><strong id="idcCollected">—</strong><small>Cards handed to students</small>';
     document.querySelector('.idc-summary')?.appendChild(summaryCard);
+    const bindSummaryCards = () => {
+        app.querySelectorAll('[data-idc-summary-status]').forEach(card => {
+            if (card.dataset.idcSummaryBound) return;
+            card.dataset.idcSummaryBound='1';
+            const activate=()=>app.querySelector('.idc-tab[data-status="'+card.dataset.idcSummaryStatus+'"]')?.click();
+            card.addEventListener('click',activate);
+            card.addEventListener('keydown',event=>{if(event.key!=='Enter'&&event.key!==' ')return;event.preventDefault();activate();});
+        });
+    };
+    bindSummaryCards();
+    const syncApprovalSummaryCards = () => {
+        [['idcVerifiedSummary','idcVerifiedTab'],['idcApprovedSummary','idcApprovedTab'],['idcRejectedSummary','idcRejectedTab']].forEach(([target,source])=>{if($(target)&&$(source))$(target).textContent=$(source).textContent;});
+    };
+    ['idcVerifiedTab','idcApprovedTab','idcRejectedTab'].forEach(id=>{const node=$(id);if(node)new MutationObserver(syncApprovalSummaryCards).observe(node,{childList:true,characterData:true,subtree:true});});
+    syncApprovalSummaryCards();
     const bulk = document.createElement('button');
     bulk.type = 'button'; bulk.id = 'idcBulkCollect'; bulk.className = 'idc-btn soft'; bulk.innerHTML = '<i class="fas fa-hand-holding-heart mr-1"></i> Mark selected collected'; bulk.hidden = app.dataset.canCollect !== '1'; bulk.disabled = true;
     $('idcBulkGenerate')?.after(bulk);

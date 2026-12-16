@@ -170,6 +170,19 @@
         $('sicSelectAll').indeterminate = state.selected.size > 0 && state.selected.size < eligible.length;
         $('sicSelectAll').disabled = !eligible.length;
     }
+    function bindSummaryCards() {
+        root.querySelectorAll('[data-sic-summary-status]').forEach(card => {
+            if (card.dataset.sicSummaryBound) return;
+            card.dataset.sicSummaryBound='1';
+            const activate=()=>selectTab(card.dataset.sicSummaryStatus);
+            card.addEventListener('click',activate);
+            card.addEventListener('keydown',event=>{
+                if (event.key!=='Enter' && event.key!==' ') return;
+                event.preventDefault();
+                activate();
+            });
+        });
+    }
     function selectTab(status) {
         state.status = status;
         state.page = 1;
@@ -179,6 +192,7 @@
         });
         load();
     }
+    bindSummaryCards();
     form.addEventListener('submit', event => {event.preventDefault(); state.filters=Object.fromEntries([...new FormData(form)].filter(([,value])=>value)); state.page=1; load();});
     form.addEventListener('reset', () => {state.filters={}; state.page=1; setTimeout(load,0);});
     $('sicPerPage').addEventListener('change', event => {state.perPage=Number(event.target.value);state.page=1;load();});
@@ -253,6 +267,25 @@
         $('sicDetailBody').innerHTML=`<div class="sic-profile"><div class="sic-profile-photo">${row.picture_url?`<img src="${escape(row.picture_url)}" alt="">`:'<i class="fas fa-user"></i>'}</div><div><h3>${display(row.name)}</h3><p>${display(row.username)}</p><span class="sic-badge ${row.generated_at?'green':'amber'}">${row.generated_at?'Card generated':'Awaiting generation'}</span></div><div class="sic-profile-signature">${signature}<small>Signature</small></div></div>${(row.missing||[]).length?`<div class="sic-error"><i class="fas fa-info-circle"></i> Before a card can be generated, add: ${escape(row.missing.join(', '))}.</div>`:''}<h4>Details for the identity card</h4><dl class="sic-details-grid">${fields.map(([label,value])=>`<div><dt>${label}</dt><dd>${display(value)}</dd></div>`).join('')}</dl>${row.generated_at?`<div class="sic-history-note"><i class="far fa-clock"></i> First generated ${escape(row.generated_at)}${row.generated_by?' by '+escape(row.generated_by):''}</div>`:''}`;
         $('sicGenerate').hidden=root.dataset.canIssue!=='1'; $('sicGenerate').disabled=!row.can_generate;
         $('sicGenerate').innerHTML='<i class="fas fa-print"></i> '+(row.generated_at?'Generate again':'Generate ID card');
+        let download=$('sicDownload');
+        if (!download) {
+            download=document.createElement('a');
+            download.id='sicDownload';
+            download.className='sic-button soft';
+            download.target='_blank';
+            download.rel='noopener';
+            download.innerHTML='<i class="fas fa-download"></i> Download card';
+            $('sicGenerate')?.parentElement?.insertBefore(download,$('sicGenerate'));
+        }
+        const canDownload=!!row.generated_at && !!root.dataset.downloadUrl;
+        download.hidden=!canDownload;
+        if (canDownload) {
+            download.href=root.dataset.downloadUrl.replace('__ID__',encodeURIComponent(row.id));
+            download.download='staff-id-card-'+String(row.username||row.id).replace(/[^a-z0-9_-]/gi,'_')+'.pdf';
+        } else {
+            download.removeAttribute('href');
+            download.removeAttribute('download');
+        }
         $('sicGenerateHelp').textContent=row.can_generate?'Check the photo and details before generating.':(row.missing||[]).length?'Complete the missing details using Update photo & signature first.':root.dataset.canIssue==='1'?'Ask another authorised officer to prepare your own card.':'You can review this record. Card generation is not available to your account.';
         $('sicMediaToggle').hidden=root.dataset.canMedia!=='1'; resetMediaEditor(row);
     }
