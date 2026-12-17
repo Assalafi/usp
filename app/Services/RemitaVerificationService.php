@@ -94,7 +94,24 @@ class RemitaVerificationService
                 }
 
                 if ($status === '021') {
-                    $observed = ['state' => 'pending', 'status' => $status];
+                    // Remita can report a valid reference as pending. Preserve
+                    // that reference so a timeout during initialisation never
+                    // causes the portal to create a second invoice.
+                    $pendingRrr = is_scalar($returnedRrr) ? trim((string) $returnedRrr) : '';
+                    if ($pendingRrr !== '') {
+                        if (isset($payload['amount']) && is_numeric($payload['amount'])
+                            && is_numeric($invoice->amount ?? null)
+                            && (int) round((float) $payload['amount'] * 100) !== (int) round((float) $invoice->amount * 100)) {
+                            return ['state' => 'review', 'reason' => 'amount_mismatch', 'attempts' => $attempts];
+                        }
+                        if (isset($payload['serviceTypeId']) && !empty($invoice->serviceTypeId)
+                            && (string) $payload['serviceTypeId'] !== (string) $invoice->serviceTypeId) {
+                            return ['state' => 'review', 'reason' => 'service_mismatch', 'attempts' => $attempts];
+                        }
+                        $observed = ['state' => 'pending', 'status' => $status, 'rrr' => $pendingRrr];
+                    } else {
+                        $observed = ['state' => 'pending', 'status' => $status];
+                    }
                 } elseif ($observed === null) {
                     $observed = ['state' => 'unavailable', 'reason' => 'reference_not_resolved'];
                 }

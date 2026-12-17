@@ -168,7 +168,7 @@ class InterUniversityTransferController extends Controller
         $currentPending = $transferInvoices
             ->first(function ($invoice) use ($currentSession) {
                 return trim((string) $invoice->session) === $currentSession
-                    && (string) $invoice->status === 'Pending'
+                    && in_array(strtolower(trim((string) $invoice->status)), ['pending', 'processing'], true)
                     && trim((string) $invoice->rrr) !== '';
             });
 
@@ -180,7 +180,7 @@ class InterUniversityTransferController extends Controller
         $withinNigeriaFee = (float) SystemSettingsController::get('inter_university_transfer_fee_nigeria', 150000);
         $abroadFee = (float) SystemSettingsController::get('inter_university_transfer_fee_abroad', 250000);
         $paidCount = $transferInvoices->where('status', 'Paid')->count();
-        $pendingCount = $transferInvoices->where('status', 'Pending')->count();
+        $pendingCount = $transferInvoices->filter(fn ($invoice) => in_array(strtolower(trim((string) $invoice->status)), ['pending', 'processing'], true))->count();
 
         $data = [
             'page' => 'inter university transfer payment',
@@ -209,7 +209,7 @@ class InterUniversityTransferController extends Controller
     {
         return $this->transferInvoiceQuery()
             ->whereRaw('TRIM(session) = ?', [$this->currentAcademicSession()])
-            ->whereRaw("LOWER(TRIM(status)) = 'pending'")
+            ->whereRaw("LOWER(TRIM(status)) IN ('pending', 'processing')")
             ->whereNotNull('rrr')
             ->first();
     }
@@ -304,43 +304,33 @@ class InterUniversityTransferController extends Controller
             return response()->json(['error' => 'This payment is not configured correctly. Please contact the accounts office.'], 422);
         }
 
-        $result = RemitaPaymentService::createReference($prepared, 'Inter-university transfer Remita payment');
+        $result = RemitaPaymentService::createRecoverableInvoice([
+            'username' => session('id'),
+            'name' => $user->name ?? session('username'),
+            'phone' => '08000000000',
+            'email' => session('username'),
+            'description' => $description,
+            'amount' => $amount,
+            'orderId' => $orderId,
+            'serviceTypeId' => $serviceTypeId,
+            'session' => $currentSession,
+            'payment_method' => 'Remita',
+            'fees_type' => 'Inter-university transfer',
+            'amount_type' => 'Transfer applicant',
+        ], $prepared, 'Inter-university transfer Remita payment');
         if ($result['success']) {
-                $rrr = $result['rrr'];
-
-                RemitaPaymentService::storeInvoice([
-                    'username' => session('id'),
-                    'name' => $user->name ?? session('username'),
-                    'phone' => '08000000000',
-                    'email' => session('username'),
-                    'description' => $description,
-                    'amount' => $amount,
-                    'rrr' => $rrr,
-                    'orderId' => $orderId,
-                    'serviceTypeId' => $serviceTypeId,
-                    'session' => $currentSession,
-                    'status' => 'Pending',
-                    'base_amount' => $prepared['base_amount'],
-                    'surcharge_amount' => $prepared['surcharge_amount'],
-                    'split_enabled' => $prepared['split_enabled'] ? 1 : 0,
-                    'split_details' => $prepared['line_item_summary'] !== []
-                        ? json_encode($prepared['line_item_summary'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
-                        : null,
-                    'created_at' => date('Y-m-d'),
-                    'updated_at' => date('Y-m-d'),
-                ], $prepared);
-
-                return response()->json([
-                    'success' => true,
-                    'rrr' => $rrr,
-                    'amount' => $amount,
-                    'merchantId' => $this->merchantId,
-                ]);
-            }
+            return response()->json([
+                'success' => true,
+                'rrr' => $result['rrr'],
+                'amount' => $amount,
+                'merchantId' => $this->merchantId,
+                'invoice_id' => $result['invoice_id'] ?? null,
+            ]);
+        }
 
         return response()->json([
             'error' => 'Payment initialization failed: ' . ($result['message'] ?? 'Please try again.'),
-        ], 500);
+        ], !empty($result['ambiguous']) ? 409 : 500);
     }
 
     /**

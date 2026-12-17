@@ -773,41 +773,28 @@ class FeesDueController extends Controller
             return redirect()->back()->withInput()->with('error', 'This payment service is not configured correctly. Please review the payment settings.');
         }
 
-        $result = RemitaPaymentService::createReference($prepared, 'UG administrator payment');
+        $result = RemitaPaymentService::createRecoverableInvoice([
+            'username' => $student ? $student->user_id : ($portalUser ? $portalUser->id : session('id')),
+            'name' => $payer['name'],
+            'phone' => $payer['phone'],
+            'email' => $payer['email'],
+            'session' => trim($validated['session']),
+            'description' => $description,
+            'amount' => $prepared['total_amount'],
+            'orderId' => $orderId,
+            'serviceTypeId' => $prepared['service_type_id'],
+            'payment_method' => 'Remita',
+            'fees_type' => 'Admin initiated',
+            'amount_type' => ($student || $portalUser) ? 'Student' : 'External payer',
+            'faculty' => $student->faculty ?? null,
+            'department' => $student->department ?? null,
+            'program' => $student->program ?? null,
+            'level' => $student->level ?? null,
+        ], $prepared, 'UG administrator payment');
         if (!$result['success']) {
-            return redirect()->back()->withInput()->with('error', 'Remita could not create the payment reference: ' . $result['message']);
+            return redirect()->back()->withInput()->with('error', $result['message'] ?? 'The payment reference is still being processed. Please try again shortly.');
         }
-
-        try {
-            $invoiceId = RemitaPaymentService::storeInvoice([
-                'username' => $student ? $student->user_id : ($portalUser ? $portalUser->id : session('id')),
-                'name' => $payer['name'],
-                'phone' => $payer['phone'],
-                'email' => $payer['email'],
-                'session' => trim($validated['session']),
-                'description' => $description,
-                'amount' => $prepared['total_amount'],
-                'orderId' => $orderId,
-                'serviceTypeId' => $prepared['service_type_id'],
-                'rrr' => $result['rrr'],
-                'status' => 'Pending',
-                'payment_method' => 'Remita',
-                'fees_type' => 'Admin initiated',
-                'amount_type' => ($student || $portalUser) ? 'Student' : 'External payer',
-                'faculty' => $student->faculty ?? null,
-                'department' => $student->department ?? null,
-                'program' => $student->program ?? null,
-                'level' => $student->level ?? null,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ], $prepared);
-        } catch (\Throwable $exception) {
-            Log::error('UG administrator invoice storage failed', [
-                'rrr' => $result['rrr'] ?? null,
-                'message' => $exception->getMessage(),
-            ]);
-            return redirect()->back()->withInput()->with('error', 'The payment reference was created, but the invoice could not be saved. Do not create another payment until this is reviewed.');
-        }
+        $invoiceId = $result['invoice_id'];
 
         return redirect()->route('admin.make-payment')->with([
             'success' => 'Payment invoice created successfully.',
@@ -933,10 +920,10 @@ class FeesDueController extends Controller
             ]);
 
         if (!$updated) {
-            return redirect()->back()->with('error', 'Only a pending admin payment can be cancelled.');
+            return redirect()->back()->with('error', 'Only an open admin payment can be cancelled.');
         }
 
-        return redirect()->back()->with('success', 'Pending admin payment cancelled successfully.');
+        return redirect()->back()->with('success', 'Admin payment cancelled successfully. A new reference can be created now.');
     }
 
     public function create(Request $req)

@@ -49,7 +49,7 @@
     });
     $pendingProgramme = $invoices->filter(fn ($invoice) =>
         ($invoice->description ?? '') === 'UNIVERSITY OF MAIDUGURI-1000127 FEES' &&
-        ($invoice->status ?? '') === 'Pending'
+        in_array(strtolower((string) ($invoice->status ?? '')), ['pending', 'processing'], true)
     );
     $optionalServices = collect($optionalServices ?? []);
     $staffServices = $isStaff ? $optionalServices : collect();
@@ -60,7 +60,7 @@
     $staffIdCardService = $staffInitialService;
     $optionalDescriptions = $optionalServices->pluck('label')->filter()->push('ID CARDS')->unique()->values();
     $pendingOptionalServices = $invoices->filter(fn ($invoice) =>
-        ($invoice->status ?? '') === 'Pending' &&
+        in_array(strtolower((string) ($invoice->status ?? '')), ['pending', 'processing'], true) &&
         $optionalDescriptions->contains((string) ($invoice->description ?? ''))
     );
     $paidInvoices = $invoices->filter(fn ($invoice) => ($invoice->status ?? '') === 'Paid');
@@ -223,8 +223,8 @@
                     @if ($staffPendingInvoice)
                         <div id="staffActivePaymentCard" class="staff-active-payment-card" data-invoice-id="{{ $staffPendingInvoice->id }}" data-rrr="{{ $staffPendingInvoice->rrr }}">
                             <div class="staff-active-payment-top">
-                                <div><span class="staff-active-kicker"><i class="fas fa-clock"></i> PAYMENT WAITING</span><h3>{{ $staffPendingInvoice->description ?: 'Payment' }}</h3><p>Complete this payment before creating another reference.</p></div>
-                                <span class="staff-active-status"><i class="fas fa-hourglass-half"></i> Pending</span>
+                                <div><span class="staff-active-kicker"><i class="fas fa-clock"></i> PAYMENT OPEN</span><h3>{{ $staffPendingInvoice->description ?: 'Payment' }}</h3><p>Complete, verify or cancel this payment before creating another reference.</p></div>
+                                <span class="staff-active-status"><i class="fas fa-hourglass-half"></i> {{ ucfirst(strtolower((string) ($staffPendingInvoice->status ?? 'Pending'))) }}</span>
                             </div>
                             <div class="staff-active-payment-details">
                                 <div><small>Amount</small><strong>₦{{ number_format((float) ($staffPendingInvoice->amount ?? 0), 2) }}</strong></div>
@@ -232,8 +232,12 @@
                                 <div><small>Started</small><strong>{{ !empty($staffPendingInvoice->created_at) ? \Carbon\Carbon::parse($staffPendingInvoice->created_at)->format('d M Y, h:i A') : 'Recently' }}</strong></div>
                             </div>
                             <div class="staff-active-payment-actions">
-                                <button type="button" class="btn btn-primary js-paynow" data-rrr="{{ $staffPendingInvoice->rrr }}" data-amount="{{ (float) ($staffPendingInvoice->gross_amount ?? $staffPendingInvoice->amount) }}"><i class="fas fa-credit-card"></i> Pay now</button>
-                                <button type="button" class="btn btn-outline-primary js-staff-verify" data-rrr="{{ $staffPendingInvoice->rrr }}"><i class="fas fa-sync-alt"></i> Verify payment</button>
+                                @if (filled($staffPendingInvoice->rrr))
+                                    <button type="button" class="btn btn-primary js-paynow" data-rrr="{{ $staffPendingInvoice->rrr }}" data-amount="{{ (float) ($staffPendingInvoice->gross_amount ?? $staffPendingInvoice->amount) }}"><i class="fas fa-credit-card"></i> Pay now</button>
+                                    <button type="button" class="btn btn-outline-primary js-staff-verify" data-rrr="{{ $staffPendingInvoice->rrr }}"><i class="fas fa-sync-alt"></i> Verify payment</button>
+                                @else
+                                    <span class="text-muted small align-self-center"><i class="fas fa-hourglass-half"></i> Reference is still being prepared</span>
+                                @endif
                                 <button type="button" class="btn btn-outline-danger js-active-cancel" data-invoice-id="{{ $staffPendingInvoice->id }}"><i class="fas fa-times"></i> Cancel</button>
                             </div>
                             <div class="staff-active-payment-note"><i class="fas fa-circle-info"></i><span>After Remita confirms your payment, select <strong>Verify payment</strong> to make your receipt available.</span></div>
@@ -305,7 +309,7 @@
                                     @foreach ($invoices as $invoice)
                                         @php
                                             $status = strtolower((string) ($invoice->status ?? 'unknown'));
-                                            $isPending = $status === 'pending' && filled($invoice->rrr);
+                                            $isPending = in_array($status, ['pending', 'processing'], true);
                                             $invoiceDescription = (string) ($invoice->description ?? '');
                                             $invoiceCategory = $invoiceDescription === 'UNIVERSITY OF MAIDUGURI-1000127 FEES'
                                                 ? (($invoice->fees_type ?? '') === 'nelfund' ? 'NELFUND programme fee' : 'Self-sponsored programme fee')
@@ -316,15 +320,19 @@
                                             <td data-label="Session">{{ $invoice->session ?: '—' }}</td>
                                             <td data-label="Amount"><strong>₦{{ number_format((float) $invoice->amount, 2) }}</strong><small>{{ $invoiceCategory }}</small></td>
                                             <td data-label="Reference"><span class="reference-value">{{ $invoice->rrr ?: ($invoice->orderId ?: 'N/A') }}</span></td>
-                                            <td data-label="Status"><span class="payment-status status-{{ $status }}"><i class="fas {{ $status === 'paid' ? 'fa-check-circle' : ($status === 'pending' ? 'fa-clock' : 'fa-info-circle') }}"></i>{{ ucfirst($status) }}</span></td>
+                                            <td data-label="Status"><span class="payment-status status-{{ $status }}"><i class="fas {{ $status === 'paid' ? 'fa-check-circle' : (in_array($status, ['pending', 'processing'], true) ? 'fa-clock' : 'fa-info-circle') }}"></i>{{ ucfirst($status) }}</span></td>
                                             <td data-label="Action" class="text-end">
                                                 @if ($isPending)
                                                     <div class="payment-row-actions">
-                                                        <button type="button" class="btn btn-primary btn-sm js-paynow" data-rrr="{{ $invoice->rrr }}" data-amount="{{ (float) ($invoice->gross_amount ?? $invoice->amount) }}" aria-label="Pay this pending invoice" title="Pay this pending invoice"><i class="fas fa-credit-card"></i> Pay now</button>
-                                                        <a class="btn btn-light btn-sm {{ $isStaff ? 'js-staff-verify' : '' }}" href="{{ url('/verify/' . urlencode($invoice->rrr)) }}" aria-label="Verify this payment" title="Verify this payment"><i class="fas fa-sync-alt"></i><span class="d-none d-lg-inline"> Verify</span></a>
-                                                        <form action="{{ route('student.payment.cancel', $invoice->id) }}" method="POST" class="d-inline {{ $isStaff ? 'js-staff-cancel' : '' }}" data-invoice-id="{{ $invoice->id }}" onsubmit="return confirm('Cancel this pending payment? You can generate a new invoice afterwards.');">
+                                                        @if (filled($invoice->rrr))
+                                                            <button type="button" class="btn btn-primary btn-sm js-paynow" data-rrr="{{ $invoice->rrr }}" data-amount="{{ (float) ($invoice->gross_amount ?? $invoice->amount) }}" aria-label="Pay this open invoice" title="Pay this open invoice"><i class="fas fa-credit-card"></i> Pay now</button>
+                                                            <a class="btn btn-light btn-sm {{ $isStaff ? 'js-staff-verify' : '' }}" href="{{ url('/verify/' . urlencode($invoice->rrr)) }}" aria-label="Verify this payment" title="Verify this payment"><i class="fas fa-sync-alt"></i><span class="d-none d-lg-inline"> Verify</span></a>
+                                                        @else
+                                                            <span class="text-muted small align-self-center"><i class="fas fa-hourglass-half"></i> Preparing reference</span>
+                                                        @endif
+                                                        <form action="{{ route('student.payment.cancel', $invoice->id) }}" method="POST" class="d-inline {{ $isStaff ? 'js-staff-cancel' : '' }}" data-invoice-id="{{ $invoice->id }}" onsubmit="return confirm('Cancel this open payment? You can create a new invoice afterwards.');">
                                                             @csrf
-                                                            <button type="submit" class="btn btn-outline-danger btn-sm" aria-label="Cancel this pending payment" title="Cancel this pending payment"><i class="fas fa-times"></i><span class="d-none d-lg-inline"> Cancel</span></button>
+                                                            <button type="submit" class="btn btn-outline-danger btn-sm" aria-label="Cancel this open payment" title="Cancel this open payment"><i class="fas fa-times"></i><span class="d-none d-lg-inline"> Cancel</span></button>
                                                         </form>
                                                     </div>
                                                 @elseif ($status === 'paid')
@@ -394,7 +402,7 @@
             <div class="modal-header"><div><span class="modal-kicker">{{ $isStaff ? 'STAFF ID CARD' : 'OPTIONAL SERVICES' }}</span><h5 class="modal-title" id="optionalServicesModalLabel">{{ $isStaff ? 'Pay for your staff identity card' : 'Pay for a service' }}</h5><p class="text-muted small mb-0">{{ $isStaff ? 'Complete the confirmed payment before your card is prepared.' : 'These services are published by the accounts office. Programme fees are handled separately.' }}</p></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
             <div class="modal-body">
                 @if ($pendingOptionalServices->isNotEmpty())
-                    <div class="pending-notice mb-3"><i class="fas fa-clock"></i><div><strong>Pending optional-service invoice</strong><span>Complete, verify or cancel the pending invoice from Payment history before creating another one for the same service.</span></div></div>
+                                    <div class="pending-notice mb-3"><i class="fas fa-clock"></i><div><strong>Open optional-service invoice</strong><span>Complete, verify or cancel the open invoice from Payment history before creating another one for the same service.</span></div></div>
                 @endif
                 @if ($optionalServices->isEmpty())
                     <div class="empty-payment-state compact"><i class="fas fa-concierge-bell"></i><h6>{{ $isStaff ? 'Staff ID-card payment is unavailable' : 'No optional service is available' }}</h6><p>{{ $isStaff ? 'The accounts office has not enabled the staff identity-card fee yet.' : 'The accounts office has not published any optional service for students yet.' }}</p></div>
@@ -699,7 +707,7 @@
             const activeCancelButton = event.target.closest('.js-active-cancel');
             if (activeCancelButton && staffPage) {
                 event.preventDefault();
-                if (!window.confirm('Cancel this pending payment? You can create a new reference afterwards.')) return;
+                if (!window.confirm('Cancel this open payment? You can create a new reference afterwards.')) return;
                 const original = activeCancelButton.innerHTML;
                 activeCancelButton.disabled = true;
                 activeCancelButton.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Cancelling...';
@@ -710,7 +718,7 @@
                     document.getElementById('staffActivePaymentCard')?.remove();
                     toggleStaffCreationForm(true);
                     updateStaffMetric('[data-staff-pending-count]', -1);
-                    setStaffStatus('Pending payment cancelled. You can create a new reference now.', 'success');
+                    setStaffStatus('Payment cancelled. You can create a new reference now.', 'success');
                 } catch (error) {
                     activeCancelButton.disabled = false;
                     activeCancelButton.innerHTML = original;
@@ -721,7 +729,7 @@
             const cancelButton = event.target.closest('.js-staff-cancel');
             if (cancelButton && staffPage) {
                 event.preventDefault();
-                if (!window.confirm('Cancel this pending payment? You can create a new reference afterwards.')) return;
+                if (!window.confirm('Cancel this open payment? You can create a new reference afterwards.')) return;
                 const row = cancelButton.closest('tr');
                 cancelButton.disabled = true;
                 cancelButton.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
@@ -743,7 +751,7 @@
                         emptyRow.innerHTML = '<td colspan="6"><div class="empty-payment-state"><i class="fas fa-receipt"></i><h6>No identity-card payment yet</h6><p>Create a payment reference above to get started.</p></div></td>';
                         staffTbody.appendChild(emptyRow);
                     }
-                    setStaffStatus('Pending payment cancelled. You can create a new reference now.', 'success');
+                    setStaffStatus('Payment cancelled. You can create a new reference now.', 'success');
                 } catch (error) {
                     cancelButton.disabled = false;
                     cancelButton.innerHTML = '<i class="fas fa-times"></i><span class="d-none d-lg-inline"> Cancel</span>';

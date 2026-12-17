@@ -161,7 +161,7 @@ class ChangeOfCourseController extends Controller
                 ->where('username', session('id'))
                 ->where('description', 'CHANGE OF COURSE FEE')
                 ->where('session', $currentSession)
-                ->where('status', 'Pending')
+                ->whereIn('status', ['Pending', 'Processing'])
                 ->whereNotNull('rrr')
                 ->first();
 
@@ -251,7 +251,7 @@ class ChangeOfCourseController extends Controller
             ->where('username', session('id'))
             ->where('description', 'CHANGE OF COURSE FEE')
             ->where('session', $currentSession)
-            ->where('status', 'Pending')
+            ->whereIn('status', ['Pending', 'Processing'])
             ->whereNotNull('rrr')
             ->first();
 
@@ -505,7 +505,7 @@ class ChangeOfCourseController extends Controller
             ->where('username', session('id'))
             ->where('description', 'CHANGE OF COURSE FEE')
             ->where('session', $currentSession)
-            ->where('status', 'Pending')
+            ->whereIn('status', ['Pending', 'Processing'])
             ->whereNotNull('rrr')
             ->first();
 
@@ -571,7 +571,7 @@ class ChangeOfCourseController extends Controller
             ->where('username', session('id'))
             ->where('description', 'CHANGE OF COURSE FEE')
             ->where('session', $this->currentAcademicSession())
-            ->where('status', 'Pending')
+            ->whereIn('status', ['Pending', 'Processing'])
             ->whereNotNull('rrr')
             ->get();
 
@@ -596,8 +596,8 @@ class ChangeOfCourseController extends Controller
                 ->where('username', session('id'))
                 ->where('description', 'CHANGE OF COURSE FEE')
                 ->where('session', $this->currentAcademicSession())
-                ->where('status', 'Pending')
-                ->update(['status' => 'Cancelled', 'updated_at' => date('Y-m-d')]);
+                ->whereIn('status', ['Pending', 'Processing'])
+                ->update(['status' => 'Cancelled', 'rrr_status' => 'CANCELLED', 'updated_at' => now()]);
         }
         if ($transferType == 'obligatory') {
             $amount = (float) SystemSettingsController::get('change_of_course_fee_obligatory', 50000);
@@ -627,47 +627,36 @@ class ChangeOfCourseController extends Controller
             return response()->json(['error' => 'This payment is not configured correctly. Please contact the accounts office.'], 422);
         }
 
-        $result = RemitaPaymentService::createReference($prepared, 'Change-of-course Remita payment');
+        $result = RemitaPaymentService::createRecoverableInvoice([
+            'username' => session('id'),
+            'name' => $student->fullname,
+            'phone' => $student->contact_phone,
+            'email' => $student->contact_email,
+            'description' => $description,
+            'amount' => $amount,
+            'orderId' => $orderId,
+            'serviceTypeId' => $serviceTypeId,
+            'faculty' => $student->faculty,
+            'department' => $student->department,
+            'program' => $student->program,
+            'session' => $this->currentAcademicSession(),
+            'payment_method' => 'Remita',
+            'fees_type' => 'Change of course',
+            'amount_type' => 'Student',
+        ], $prepared, 'Change-of-course Remita payment');
         if ($result['success']) {
-                $rrr = $result['rrr'];
-
-                // Create invoice record
-                RemitaPaymentService::storeInvoice([
-                    'username' => session('id'),
-                    'name' => $student->fullname,
-                    'phone' => $student->contact_phone,
-                    'email' => $student->contact_email,
-                    'description' => $description,
-                    'amount' => $amount,
-                    'rrr' => $rrr,
-                    'orderId' => $orderId,
-                    'serviceTypeId' => $serviceTypeId,
-                    'faculty' => $student->faculty,
-                    'department' => $student->department,
-                    'program' => $student->program,
-                    'session' => $this->currentAcademicSession(),
-                    'status' => 'Pending',
-                    'base_amount' => $prepared['base_amount'],
-                    'surcharge_amount' => $prepared['surcharge_amount'],
-                    'split_enabled' => $prepared['split_enabled'] ? 1 : 0,
-                    'split_details' => $prepared['line_item_summary'] !== []
-                        ? json_encode($prepared['line_item_summary'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
-                        : null,
-                    'created_at' => date('Y-m-d'),
-                    'updated_at' => date('Y-m-d'),
-                ], $prepared);
-
-                return response()->json([
-                    'success' => true,
-                    'rrr' => $rrr,
-                    'amount' => $amount,
-                    'merchantId' => $this->merchantId,
-                ]);
+            return response()->json([
+                'success' => true,
+                'rrr' => $result['rrr'],
+                'amount' => $amount,
+                'merchantId' => $this->merchantId,
+                'invoice_id' => $result['invoice_id'] ?? null,
+            ]);
         }
 
         return response()->json([
             'error' => 'Payment initialization failed: ' . ($result['message'] ?? 'Please try again.'),
-        ], 500);
+        ], !empty($result['ambiguous']) ? 409 : 500);
     }
 
     /**
@@ -725,55 +714,41 @@ class ChangeOfCourseController extends Controller
             return response()->json(['error' => 'This payment is not configured correctly. Please contact the accounts office.'], 422);
         }
 
-        $result = RemitaPaymentService::createReference($prepared, 'Change-of-course Remita payment');
+        $result = RemitaPaymentService::createRecoverableInvoice([
+            'username' => session('id'),
+            'name' => $student->fullname,
+            'phone' => $student->contact_phone,
+            'email' => $student->contact_email,
+            'description' => $description,
+            'amount' => $amount,
+            'orderId' => $orderId,
+            'serviceTypeId' => $serviceTypeId,
+            'faculty' => $student->faculty,
+            'department' => $student->department,
+            'program' => $student->program,
+            'session' => $this->currentAcademicSession(),
+            'payment_method' => 'Remita',
+            'fees_type' => 'Change of course',
+            'amount_type' => 'Student',
+        ], $prepared, 'Change-of-course Remita payment');
         if ($result['success']) {
-                $rrr = $result['rrr'];
-                
-                // Save RRR to application
-                DB::table('change_of_course')
-                    ->where('id', $id)
-                    ->update([
-                        'rrr' => $rrr,
-                        'updated_at' => date('Y-m-d'),
-                    ]);
-
-                // Create invoice record
-                RemitaPaymentService::storeInvoice([
-                    'username' => session('id'),
-                    'name' => $student->fullname,
-                    'phone' => $student->contact_phone,
-                    'email' => $student->contact_email,
-                    'description' => $description,
-                    'amount' => $amount,
-                    'rrr' => $rrr,
-                    'orderId' => $orderId,
-                    'serviceTypeId' => $serviceTypeId,
-                    'faculty' => $student->faculty,
-                    'department' => $student->department,
-                    'program' => $student->program,
-                    'session' => $this->currentAcademicSession(),
-                    'status' => 'Pending',
-                    'base_amount' => $prepared['base_amount'],
-                    'surcharge_amount' => $prepared['surcharge_amount'],
-                    'split_enabled' => $prepared['split_enabled'] ? 1 : 0,
-                    'split_details' => $prepared['line_item_summary'] !== []
-                        ? json_encode($prepared['line_item_summary'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
-                        : null,
-                    'created_at' => date('Y-m-d'),
-                    'updated_at' => date('Y-m-d'),
-                ], $prepared);
-
-                return response()->json([
-                    'success' => true,
-                    'rrr' => $rrr,
-                    'amount' => $amount,
-                    'merchantId' => $this->merchantId,
-                ]);
+            $rrr = $result['rrr'];
+            DB::table('change_of_course')->where('id', $id)->update([
+                'rrr' => $rrr,
+                'updated_at' => date('Y-m-d'),
+            ]);
+            return response()->json([
+                'success' => true,
+                'rrr' => $rrr,
+                'amount' => $amount,
+                'merchantId' => $this->merchantId,
+                'invoice_id' => $result['invoice_id'] ?? null,
+            ]);
         }
 
         return response()->json([
             'error' => 'Payment initialization failed: ' . ($result['message'] ?? 'Please try again.'),
-        ], 500);
+        ], !empty($result['ambiguous']) ? 409 : 500);
     }
 
     /**

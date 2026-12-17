@@ -50,7 +50,9 @@ class RemitaVerificationServiceTest extends TestCase
     {
         $http = new Factory();
         $http->fakeSequence()->push(['status' => '021', 'RRR' => '171397395152'])->push('', 404);
-        $this->assertSame('pending', $this->check($http)['state']);
+        $result = $this->check($http);
+        $this->assertSame('pending', $result['state']);
+        $this->assertSame('171397395152', $result['rrr']);
         $http->assertSentCount(2);
     }
 

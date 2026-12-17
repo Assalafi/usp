@@ -17,6 +17,91 @@ use Illuminate\Support\Facades\Schema;
  */
 class RemitaPaymentService
 {
+    /**
+     * Create an invoice attempt before contacting Remita, then attach the RRR
+     * to that same row. A timeout leaves a recoverable Processing row.
+     */
+    public static function createRecoverableInvoice(array $invoiceData, array $prepared, string $context): array
+    {
+        $invoiceData['base_amount'] = $prepared['base_amount'];
+        $invoiceData['surcharge_amount'] = $prepared['surcharge_amount'];
+        $invoiceData['split_enabled'] = !empty($prepared['split_enabled']) ? 1 : 0;
+        $invoiceData['split_details'] = ($prepared['line_item_summary'] ?? []) !== []
+            ? json_encode($prepared['line_item_summary'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : null;
+        $invoiceData['rrr'] = null;
+        $invoiceData['status'] = 'Processing';
+        $invoiceData['rrr_status'] = '01';
+        $invoiceData['created_at'] = $invoiceData['created_at'] ?? now();
+        $invoiceData['updated_at'] = now();
+
+        $existing = DB::table('invoices')
+            ->where('username', $invoiceData['username'] ?? null)
+            ->where('description', $invoiceData['description'] ?? null)
+            ->where('session', $invoiceData['session'] ?? null)
+            ->where('amount', $invoiceData['amount'] ?? null)
+            ->where('serviceTypeId', $invoiceData['serviceTypeId'] ?? null)
+            ->where('email', $invoiceData['email'] ?? null)
+            ->where('status', 'Processing')->whereNull('rrr')
+            ->whereNotNull('orderId')->orderByDesc('id')->first();
+        if ($existing) {
+            $check = app(RemitaVerificationService::class)->verify(
+                $existing, SystemSettingsController::getRemitaBaseUrl(),
+                (string) config('services.remita.merchant_id'), (string) config('services.remita.api_key')
+            );
+            if (!empty($check['rrr'])) {
+                DB::table('invoices')->where('id', $existing->id)->update([
+                    'rrr' => $check['rrr'], 'status' => 'Pending',
+                    'rrr_status' => $check['status'] ?? '01', 'updated_at' => now(),
+                ]);
+                return ['success'=>true,'rrr'=>$check['rrr'],'invoice_id'=>$existing->id,'recovered'=>true];
+            }
+            return ['success'=>false,'message'=>'A previous payment request is still being checked. Please try again shortly; do not create another payment.','invoice_id'=>$existing->id,'ambiguous'=>true];
+        }
+
+        $attemptId = (int) DB::table('invoices')->insertGetId($invoiceData);
+        try {
+            $result = self::createReference($prepared, $context);
+        } catch (\Throwable $exception) {
+            Log::warning($context . ' reference request interrupted', ['invoice_id'=>$attemptId,'exception_type'=>get_class($exception)]);
+            return ['success'=>false,'message'=>'Remita is still processing this request. Please try again shortly; do not create another payment.','invoice_id'=>$attemptId,'ambiguous'=>true];
+        }
+        if (!$result['success']) {
+            $httpCode = (int) ($result['http_code'] ?? 0);
+            $message = (string) ($result['message'] ?? '');
+            $configurationFailure = $httpCode === 0
+                && preg_match('/credentials|configured|incomplete|prepared/i', $message) === 1;
+            $retryable = !$configurationFailure
+                && ($httpCode === 0 || $httpCode >= 500 || $httpCode === 429);
+            if (!$retryable) {
+                DB::table('invoices')->where('id', $attemptId)->update([
+                    'status' => 'Failed', 'rrr_status' => '99', 'updated_at' => now(),
+                ]);
+            }
+            return array_merge($result, ['invoice_id'=>$attemptId,'ambiguous'=>$retryable]);
+        }
+        $rrr = (string) $result['rrr'];
+        DB::transaction(function () use ($attemptId, $rrr, $prepared) {
+            DB::table('invoices')->where('id',$attemptId)->update(['rrr'=>$rrr,'status'=>'Pending','updated_at'=>now()]);
+            self::storeSplitItems($attemptId, $prepared['line_items'] ?? []);
+        });
+        return ['success'=>true,'rrr'=>$rrr,'invoice_id'=>$attemptId,'recovered'=>false];
+    }
+
+    private static function storeSplitItems(int $invoiceId, array $items): void
+    {
+        if (!$items || !Schema::hasTable('invoice_split_items')) return;
+        $rows=[];
+        foreach ($items as $item) {
+            $account=preg_replace('/\D+/', '', (string)($item['beneficiaryAccount']??''));
+            $rows[]=['invoice_id'=>$invoiceId,'line_item_id'=>(string)($item['lineItemsId']??'beneficiary'),
+                'beneficiary_name'=>(string)($item['beneficiaryName']??'Beneficiary'),
+                'beneficiary_account'=>$account===''?null:str_repeat('*',max(0,strlen($account)-4)).substr($account,-4),
+                'bank_code'=>(string)($item['bankCode']??''),'beneficiary_amount'=>(float)($item['beneficiaryAmount']??0),
+                'is_primary'=>($item['lineItemsId']??'')==='beneficiary1'?1:0,'created_at'=>now(),'updated_at'=>now()];
+        }
+        DB::table('invoice_split_items')->insert($rows);
+    }
+
     public static function prepare(
         string $serviceKey,
         $baseAmount,
