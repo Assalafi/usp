@@ -68,7 +68,7 @@ class RemitaVerificationService
                 }
                 $returnedRrr = $payload['rrr'] ?? $payload['RRR'] ?? null;
                 $returnedOrder = $payload['orderId'] ?? null;
-                if (($returnedRrr !== null && (!is_scalar($returnedRrr) || trim((string) $returnedRrr) !== $rrr))
+                if (($returnedRrr !== null && $rrr !== '' && (!is_scalar($returnedRrr) || trim((string) $returnedRrr) !== $rrr))
                     || ($returnedOrder !== null && $orderId !== ''
                         && (!is_scalar($returnedOrder) || trim((string) $returnedOrder) !== $orderId))) {
                     return ['state' => 'review', 'reason' => 'reference_mismatch', 'attempts' => $attempts];
@@ -77,7 +77,7 @@ class RemitaVerificationService
                 if (in_array($status, ['00', '01'], true)) {
                     // Success must positively identify this RRR and match the
                     // original billed total, including any recorded surcharge.
-                    if ($returnedRrr === null) {
+                    if ($returnedRrr === null || !is_scalar($returnedRrr) || trim((string) $returnedRrr) === '') {
                         continue;
                     }
                     if (!is_numeric($payload['amount'] ?? null)
@@ -90,7 +90,7 @@ class RemitaVerificationService
                         && (string) $payload['serviceTypeId'] !== (string) $invoice->serviceTypeId) {
                         return ['state' => 'review', 'reason' => 'service_mismatch', 'attempts' => $attempts];
                     }
-                    return ['state' => 'paid', 'status' => $status, 'attempts' => $attempts];
+                    return ['state' => 'paid', 'status' => $status, 'rrr' => trim((string) $returnedRrr), 'attempts' => $attempts];
                 }
 
                 if ($status === '021') {

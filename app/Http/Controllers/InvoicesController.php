@@ -622,10 +622,43 @@ class InvoicesController extends Controller
             return redirect()->back()->with('error', 'Undefined Payment Description');
         }
 
-        $orderId = (string) random_int(92343459459, 93438458488);
         $serviceKey = $req->page === 'hostel'
             ? 'hostel'
             : ($req->page === 'id-card' ? 'id_card' : 'school_fees');
+
+        // Recover the prior order before allowing a retry. This also recovers
+        // successful Remita references whose original HTTP response timed out.
+        $unfinished = DB::table('invoices')
+            ->where('username', session('id'))
+            ->where('description', $description)
+            ->where('session', $datas['session'])
+            ->where('status', 'Processing')
+            ->whereNull('rrr')
+            ->whereNotNull('orderId')
+            ->orderByDesc('id')->first();
+        if ($unfinished) {
+            try {
+                $recovered = app(\App\Services\RemitaVerificationService::class)->verify(
+                    $unfinished, \App\Http\Controllers\SystemSettingsController::getRemitaBaseUrl(),
+                    (string) config('services.remita.merchant_id'), (string) config('services.remita.api_key')
+                );
+                if (($recovered['state'] ?? '') === 'paid' && !empty($recovered['rrr'])) {
+                    DB::table('invoices')->where('id', $unfinished->id)->update([
+                        'rrr' => $recovered['rrr'], 'status' => 'Pending',
+                        'rrr_status' => $recovered['status'] ?? '00', 'updated_at' => now(),
+                    ]);
+                    return redirect()->back()->with('success', 'Your existing payment reference was recovered. It is available in your payment history.');
+                }
+                return redirect()->back()->with('info', 'Your earlier payment request is still being checked with Remita. Refresh this page shortly; do not start another payment.');
+            } catch (\Throwable $exception) {
+                \Illuminate\Support\Facades\Log::warning('UG payment attempt recovery check failed', [
+                    'invoice_id' => $unfinished->id, 'exception_type' => get_class($exception),
+                ]);
+                return redirect()->back()->with('info', 'Your earlier payment request is still being checked. Please refresh shortly; do not start another payment.');
+            }
+        }
+
+        $orderId = (string) random_int(92343459459, 93438458488);
         try {
             $prepared = RemitaPaymentService::prepare(
                 $serviceKey,
@@ -643,41 +676,58 @@ class InvoicesController extends Controller
         }
         $amount = $prepared['total_amount'];
         $serviceTypeId = $prepared['service_type_id'];
+
+        // Persist the exact order and amount before contacting Remita. A
+        // gateway timeout is ambiguous: Remita may still have created it.
+        $attemptData = $datas;
+        if ($req->page === 'hostel') $attemptData['hostel_id'] = $hostelId;
+        $attemptData['username'] = session('id');
+        $attemptData['description'] = $description;
+        $attemptData['fee_clearance'] = ($req->page === 'school-fees' && !empty($isReturning)) ? 1 : 0;
+        $attemptData['amount'] = $prepared['total_amount'];
+        $attemptData['base_amount'] = $prepared['base_amount'];
+        $attemptData['surcharge_amount'] = $prepared['surcharge_amount'];
+        $attemptData['split_enabled'] = $prepared['split_enabled'] ? 1 : 0;
+        $attemptData['split_details'] = $prepared['line_item_summary'] !== []
+            ? json_encode($prepared['line_item_summary'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : null;
+        $attemptData['orderId'] = $orderId;
+        $attemptData['serviceTypeId'] = $serviceTypeId;
+        $attemptData['rrr'] = null;
+        $attemptData['status'] = 'Processing';
+        $attemptData['rrr_status'] = '01';
+        $attemptId = DB::table('invoices')->insertGetId($attemptData);
+
         $result = RemitaPaymentService::createReference($prepared, 'UG Remita payment');
         if (!$result['success']) {
-            return redirect()->back()->with('error', 'Remita could not create the payment reference: ' . $result['message']);
+            // Keep the attempt and order ID for recovery. Do not tell the
+            // student that nothing was created or let them create a duplicate.
+            return redirect()->back()->with('info', 'Remita is still processing this payment request. Please wait briefly and refresh this page before trying again. Do not start another payment.');
         }
         $rrr = $result['rrr'];
-        $datas['username'] = session('id');
-            if ($req->page === 'hostel') {
-                $datas['hostel_id'] = $hostelId;
-            }
-            $datas['description'] = $description;
-            $datas['fee_clearance'] = ($req->page === 'school-fees' && !empty($isReturning)) ? 1 : 0;
-            $datas['amount'] = $amount;
-            $datas['orderId'] = $orderId;
-            $datas['serviceTypeId'] = $serviceTypeId;
-            $datas['rrr'] = $rrr;
-            $datas['base_amount'] = $prepared['base_amount'];
-            $datas['surcharge_amount'] = $prepared['surcharge_amount'];
-            $datas['split_enabled'] = $prepared['split_enabled'] ? 1 : 0;
-            $datas['split_details'] = $prepared['line_item_summary'] !== []
-                ? json_encode($prepared['line_item_summary'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
-                : null;
-            try {
-                RemitaPaymentService::storeInvoice($datas, $prepared);
-            } catch (QueryException $e) {
-                if ($e->errorInfo[1] == 1062) {
-                    return redirect()->back()->with('error', 'You already have pending invoice for this service');
-                } else {
-                    return redirect()->back()->with('error', 'Something went Wrong...');
+        DB::transaction(function () use ($attemptId, $rrr, $prepared, $attemptData) {
+            DB::table('invoices')->where('id', $attemptId)->update([
+                'rrr' => $rrr, 'status' => 'Pending', 'updated_at' => now(),
+            ]);
+            if (!empty($prepared['line_items']) && \Illuminate\Support\Facades\Schema::hasTable('invoice_split_items')) {
+                $rows = [];
+                foreach ($prepared['line_items'] as $item) {
+                    $account = preg_replace('/\D+/', '', (string) ($item['beneficiaryAccount'] ?? ''));
+                    $rows[] = [
+                        'invoice_id' => $attemptId,
+                        'line_item_id' => (string) ($item['lineItemsId'] ?? 'beneficiary'),
+                        'beneficiary_name' => (string) ($item['beneficiaryName'] ?? 'Beneficiary'),
+                        'beneficiary_account' => $account === '' ? null : str_repeat('*', max(0, strlen($account) - 4)) . substr($account, -4),
+                        'bank_code' => (string) ($item['bankCode'] ?? ''),
+                        'beneficiary_amount' => (float) ($item['beneficiaryAmount'] ?? 0),
+                        'is_primary' => ($item['lineItemsId'] ?? '') === 'beneficiary1' ? 1 : 0,
+                        'created_at' => now(), 'updated_at' => now(),
+                    ];
                 }
-            } catch (\Exception $e) {
-                return redirect()->back()->with('error', 'Something went Wrong ');
-            } finally {
+                if ($rows) DB::table('invoice_split_items')->insert($rows);
             }
+        });
 
-            return redirect()->back()->with('success', 'Payment Generated');
+        return redirect()->back()->with('success', 'Payment reference created. Use the RRR shown in your payment history to continue.');
     }
 
     /**
