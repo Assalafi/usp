@@ -11,7 +11,7 @@
     $currency = function ($value) {
         return '₦' . number_format((float) $value, 2);
     };
-    $composerOpen = $errors->any() || is_array($paymentResult) || request()->boolean('create');
+    $composerOpen = true;
     $pendingPayments = isset($payments) && method_exists($payments, 'getCollection')
         ? $payments->getCollection()->filter(function ($payment) {
             return in_array(strtolower((string) ($payment->status ?? '')), ['pending', 'processing'], true)
