@@ -140,6 +140,10 @@ class FeesDueController extends Controller
             'ok' => true,
             'message' => $messages[$state] ?? $messages['unavailable'],
             'state' => $state,
+            'merchant' => [
+                'name' => trim((string) config('services.remita.merchant_name')) ?: 'University of Maiduguri (UNIMAID)',
+                'id' => (string) config('services.remita.merchant_id'),
+            ],
             'gateway' => collect($gateway)->only([
                 'rrr', 'status', 'amount', 'orderId', 'serviceTypeId', 'payerName',
                 'payerEmail', 'payerPhone', 'paymentDate', 'paymentChannel',

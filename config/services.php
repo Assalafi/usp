@@ -30,6 +30,7 @@ return [
         'password' => env('MULTITEXTER_PASSWORD'),
     ],
     'remita' => [
+        'merchant_name' => env('REMITA_MERCHANT_NAME', 'University of Maiduguri (UNIMAID)'),
         'merchant_id' => env('REMITA_MERCHANT_ID'),
         'api_key' => env('REMITA_API_KEY'),
         'public_key' => env('REMITA_PUBLIC_KEY'),
