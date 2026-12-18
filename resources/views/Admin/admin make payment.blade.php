@@ -6,7 +6,8 @@
     $currentPaymentSession = $paymentSession ?? session('system_session');
     $metrics = $paymentMetrics ?? [];
     $filters = $paymentFilters ?? [];
-    $reconciliationOpen = request()->boolean('reconcile');
+    // Keep the missing-payment workflow immediately visible on arrival.
+    $reconciliationOpen = true;
     $currency = function ($value) {
         return '₦' . number_format((float) $value, 2);
     };
@@ -305,6 +306,9 @@
 
     const reconcileToggle=document.getElementById('reconcileToggle');
     const reconcileBody=document.getElementById('reconcileBody');
+    if(new URLSearchParams(window.location.search).get('reconcile')==='1'){
+        window.setTimeout(function(){ document.querySelector('.ap-reconcile-card')?.scrollIntoView({behavior:'smooth',block:'start'}); },250);
+    }
     const reconcileForm=document.getElementById('reconcileForm');
     const reconcileRrr=document.getElementById('reconcile_rrr');
     const reconcileLookupButton=document.getElementById('reconcileLookupButton');
