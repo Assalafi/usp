@@ -1442,7 +1442,8 @@ class StudentIdCardController extends Controller
 
         try {
             $matrix = \chillerlan\QRCode\Data\QRMatrix::class;
-            $blue = [65, 101, 181];
+            // Deep university navy keeps strong print contrast and remains easy to scan.
+            $blue = [15, 39, 79];
             $options = new \chillerlan\QRCode\QROptions([
                 'outputInterface' => \chillerlan\QRCode\Output\QRGdImagePNG::class,
                 'eccLevel' => \chillerlan\QRCode\Common\EccLevel::H,
