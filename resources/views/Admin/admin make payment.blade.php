@@ -6,6 +6,7 @@
     $currentPaymentSession = $paymentSession ?? session('system_session');
     $metrics = $paymentMetrics ?? [];
     $filters = $paymentFilters ?? [];
+    $reconciliationOpen = request()->boolean('reconcile');
     $currency = function ($value) {
         return '₦' . number_format((float) $value, 2);
     };
@@ -190,9 +191,9 @@
         <section class="ap-card ap-reconcile-card">
             <div class="ap-card-head ap-reconcile-head">
                 <div><h2><i class="fas fa-link mr-1 text-primary"></i> Record a successful payment</h2><p>Use this only when Remita confirms a payment but the portal has no invoice for its reference.</p></div>
-                <button class="btn btn-outline-primary ap-reconcile-toggle" type="button" id="reconcileToggle" aria-expanded="false" aria-controls="reconcileBody"><i class="fas fa-plus mr-1"></i> Open reconciliation</button>
+                <button class="btn btn-outline-primary ap-reconcile-toggle" type="button" id="reconcileToggle" aria-expanded="{{ $reconciliationOpen ? 'true' : 'false' }}" aria-controls="reconcileBody"><i class="fas fa-{{ $reconciliationOpen ? 'chevron-up' : 'plus' }} mr-1"></i> {{ $reconciliationOpen ? 'Hide reconciliation' : 'Open reconciliation' }}</button>
             </div>
-            <div class="ap-reconcile-body" id="reconcileBody">
+            <div class="ap-reconcile-body {{ $reconciliationOpen ? 'is-open' : '' }}" id="reconcileBody">
                 <div class="ap-reconcile-note"><i class="fas fa-shield-halved mr-1"></i><strong>Safe matching:</strong> the RRR is checked again with Remita when you save. The confirmed gateway amount is used; it cannot be edited in the browser. Existing RRRs cannot be duplicated.</div>
                 <form id="reconcileForm" novalidate>
                     @csrf
