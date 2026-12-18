@@ -11,6 +11,7 @@ use App\Exports\PaidStudentsExport;
 use App\Exports\UnpaidStudentsExport;
 use App\Services\FinanceSummaryAggregationService;
 use App\Services\RemitaPaymentService;
+use App\Support\PortalPermission;
 
 class FeesDueController extends Controller
 {
@@ -28,6 +29,24 @@ class FeesDueController extends Controller
         $this->page = $contents;
         $this->table = 'invoices';
         $this->title = strtoupper($this->page);
+    }
+
+    /**
+     * The payment desk is an administrative workspace. Administrators always
+     * have access; staff must receive the explicit Admin Payment Desk grant.
+     */
+    private function canAccessAdminPaymentDesk(): bool
+    {
+        if (!session()->has('log')) {
+            return false;
+        }
+
+        if (strtolower(trim((string) session('accType'))) === 'admin') {
+            return true;
+        }
+
+        return strtolower(trim((string) session('accType'))) === 'staff'
+            && PortalPermission::hasPageAccess('/admin/make-payment');
     }
 
     public function index(Request $req)
@@ -372,8 +391,8 @@ class FeesDueController extends Controller
      */
     public function adminPaymentPage(Request $request)
     {
-        if (!session()->has('log') || session('accType') !== 'Admin') {
-            return redirect('/')->with('error', 'Only administrators can open this payment page.');
+        if (!$this->canAccessAdminPaymentDesk()) {
+            return redirect('/')->with('error', 'You do not have permission to open the payment desk.');
         }
 
         $services = collect(SystemSettingsController::getRemitaServiceCatalog())
@@ -511,8 +530,8 @@ class FeesDueController extends Controller
      */
     public function adminPaymentRecipient(Request $request)
     {
-        if (!session()->has('log') || session('accType') !== 'Admin') {
-            return response()->json(['message' => 'Only administrators can search payment recipients.'], 403);
+        if (!$this->canAccessAdminPaymentDesk()) {
+            return response()->json(['message' => 'You do not have permission to search payment recipients.'], 403);
         }
 
         $reference = trim((string) $request->query('student_number', ''));
@@ -610,8 +629,8 @@ class FeesDueController extends Controller
      */
     public function lookupExternalRemitaPayment(Request $request)
     {
-        if (!session()->has('log') || session('accType') !== 'Admin') {
-            return response()->json(['message' => 'Only administrators can look up external payments.'], 403);
+        if (!$this->canAccessAdminPaymentDesk()) {
+            return response()->json(['message' => 'You do not have permission to look up external payments.'], 403);
         }
 
         $rrr = trim((string) $request->input('rrr', ''));
@@ -665,8 +684,8 @@ class FeesDueController extends Controller
      */
     public function reconcileExternalRemitaPayment(Request $request)
     {
-        if (!session()->has('log') || session('accType') !== 'Admin') {
-            return response()->json(['message' => 'Only administrators can reconcile external payments.'], 403);
+        if (!$this->canAccessAdminPaymentDesk()) {
+            return response()->json(['message' => 'You do not have permission to reconcile external payments.'], 403);
         }
 
         $validated = $request->validate([
@@ -838,8 +857,8 @@ class FeesDueController extends Controller
      */
     public function createAdminPayment(Request $request)
     {
-        if (!session()->has('log') || session('accType') !== 'Admin') {
-            return redirect('/')->with('error', 'Only administrators can create a payment.');
+        if (!$this->canAccessAdminPaymentDesk()) {
+            return redirect('/')->with('error', 'You do not have permission to create a payment.');
         }
 
         $validated = $request->validate([
@@ -1048,8 +1067,8 @@ class FeesDueController extends Controller
      */
     public function verifyAdminPayment(Request $request, $id)
     {
-        if (!session()->has('log') || session('accType') !== 'Admin') {
-            return redirect('/')->with('error', 'Only administrators can verify this payment.');
+        if (!$this->canAccessAdminPaymentDesk()) {
+            return redirect('/')->with('error', 'You do not have permission to verify this payment.');
         }
 
         $invoice = DB::table('invoices')
@@ -1135,8 +1154,8 @@ class FeesDueController extends Controller
     /** Cancel a pending admin-created invoice while keeping its audit trail. */
     public function cancelAdminPayment(Request $request, $id)
     {
-        if (!session()->has('log') || session('accType') !== 'Admin') {
-            return redirect('/')->with('error', 'Only administrators can cancel this payment.');
+        if (!$this->canAccessAdminPaymentDesk()) {
+            return redirect('/')->with('error', 'You do not have permission to cancel this payment.');
         }
 
         $updated = DB::table('invoices')
