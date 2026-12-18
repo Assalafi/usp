@@ -23,7 +23,7 @@ body { font-family:'DejaVu Sans',sans-serif; color:#080b16; font-size:6pt; }
 .band { position:absolute; bottom:0; left:0; width:53.98mm; height:4.8mm; background:#111039; color:#fff; text-align:center; font-size:8.4pt; line-height:3mm; white-space:nowrap; }
 .watermark { position:absolute; left:8.99mm; top:22mm; width:36mm; height:38mm; opacity:.22; }
 .watermark img { position:absolute; }
-.qr { position:absolute; left:19.19mm; top:1.5mm; width:15.6mm; height:15.6mm; }
+.qr { position:absolute; left:17.24mm; top:1.5mm; width:19.5mm; height:19.5mm; }
 .ownership { position:absolute; top:21.5mm; left:3mm; width:47.98mm; text-align:center; font-size:5.5pt; font-weight:bold; line-height:1.02; }
 .disclaimer { position:absolute; top:35.5mm; left:4mm; width:45.98mm; text-align:center; font-size:5.65pt; font-weight:bold; line-height:1.12; }
 .dates { position:absolute; top:41.3mm; left:3mm; width:47.98mm; padding:.7mm 0; border-top:.55mm solid #4b9a7c; border-bottom:.55mm solid #4b9a7c; text-align:center; font-size:6.5pt; line-height:1.16; }
