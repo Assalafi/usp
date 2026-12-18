@@ -49,25 +49,25 @@
         .back-heading { position: absolute; left: 0; top: 0; width: 53.98mm; height: 8.5mm; background: #3ea1e4; text-align: center; color: #fff; }
         .back-heading .heading { margin-top: 1.7mm; font-size: 6.5pt; font-weight: bold; letter-spacing: .35pt; }
         .back-heading .subheading { margin-top: .35mm; font-size: 4.3pt; color: #c9e2f5; letter-spacing: .6pt; }
-        .ownership { position: absolute; left: 3.49mm; top: 11.1mm; width: 47mm; font-size: 5.65pt; line-height: 1.25; color: #334e65; }
-        .return { margin-top: 1mm; font-weight: bold; color: #172e45; }
-        .qr-panel { position: absolute; left: 14.165mm; top: 30mm; width: 25.65mm; height: 25.65mm; border: .18mm solid #d9e4ed; background: #fff; }
-        .qr-panel img { display: block; width: 25.65mm; height: 25.65mm; }
-        .qr-label { position: absolute; left: 14.165mm; top: 56mm; width: 25.65mm; text-align: center; font-size: 4pt; color: #536d83; }
-        .date { position: absolute; top: 23.5mm; width: 23.5mm; text-align: center; }
+        .ownership { position: absolute; left: 3.49mm; top: 10.2mm; width: 47mm; font-size: 4.4pt; line-height: 1.1; color: #334e65; }
+        .return { margin-top: .4mm; font-weight: bold; color: #172e45; }
+        .qr-panel { position: absolute; left: 7.99mm; top: 24mm; width: 38mm; height: 38mm; border: .18mm solid #d9e4ed; background: #fff; }
+        .qr-panel img { display: block; width: 38mm; height: 38mm; }
+        .qr-label { position: absolute; left: 7.99mm; top: 62.3mm; width: 38mm; text-align: center; font-size: 4pt; color: #536d83; }
+        .date { position: absolute; top: 17.5mm; width: 23.5mm; text-align: center; }
         .date.issued { left: 2.5mm; }
         .date.expires { left: 28mm; }
         .date .value { margin-top: .5mm; font-size: 6.1pt; }
-        .emergency { position: absolute; left: 3.49mm; top: 58.2mm; width: 47mm; }
+        .emergency { position: absolute; left: 3.49mm; top: 64.5mm; width: 47mm; }
         .emergency .label { color: #155d8f; font-size: 4.7pt; }
-        .emergency-name { position: absolute; left: 3.49mm; top: 60.2mm; width: 47mm; line-height: 1.05; }
-        .emergency-phone { position: absolute; left: 3.49mm; top: 64.4mm; width: 47mm; }
-        .signatures { position: absolute; left: 3.49mm; top: 67.3mm; width: 47mm; }
+        .emergency-name { position: absolute; left: 3.49mm; top: 66.5mm; width: 47mm; line-height: 1.05; }
+        .emergency-phone { position: absolute; left: 3.49mm; top: 69.5mm; width: 47mm; }
+        .signatures { position: absolute; left: 3.49mm; top: 72mm; width: 47mm; }
         .signature-column { position: absolute; left: 0; width: 21mm; }
         .signature-column.registrar { left: 26mm; }
         .signature-image { position: relative; margin-left: 1mm; width: 19mm; height: 6.5mm; }
         .signature-label { margin-top: .3mm; padding-top: .7mm; border-top: .18mm solid #91a6b8; color: #334e65; font-size: 4.6pt; text-align: center; }
-        .disclaimer { position: absolute; left: 3.49mm; top: 77.7mm; width: 47mm; color: #536d83; font-size: 4.8pt; line-height: 1.2; text-align: center; }
+        .disclaimer { position: absolute; left: 3.49mm; top: 81.5mm; width: 47mm; color: #536d83; font-size: 3.7pt; line-height: 1; text-align: center; }
     </style>
 </head>
 <body>
