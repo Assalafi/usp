@@ -23,18 +23,18 @@ body { font-family:'DejaVu Sans',sans-serif; color:#080b16; font-size:6pt; }
 .band { position:absolute; bottom:0; left:0; width:53.98mm; height:4.8mm; background:#111039; color:#fff; text-align:center; font-size:8.4pt; line-height:3mm; white-space:nowrap; }
 .watermark { position:absolute; left:8.99mm; top:22mm; width:36mm; height:38mm; opacity:.22; }
 .watermark img { position:absolute; }
-.qr { position:absolute; left:14.99mm; top:6.5mm; width:24mm; height:24mm; }
-.ownership { position:absolute; top:31mm; left:3mm; width:47.98mm; text-align:center; font-size:5.2pt; font-weight:bold; line-height:1.02; }
-.disclaimer { position:absolute; top:40.2mm; left:4mm; width:45.98mm; text-align:center; font-size:5.3pt; font-weight:bold; line-height:1.08; }
-.dates { position:absolute; top:46.5mm; left:3mm; width:47.98mm; padding:.55mm 0; border-top:.55mm solid #4b9a7c; border-bottom:.55mm solid #4b9a7c; text-align:center; font-size:6.2pt; line-height:1.08; }
+.qr { position:absolute; left:19.19mm; top:1.5mm; width:15.6mm; height:15.6mm; }
+.ownership { position:absolute; top:21.5mm; left:3mm; width:47.98mm; text-align:center; font-size:5.5pt; font-weight:bold; line-height:1.02; }
+.disclaimer { position:absolute; top:35.5mm; left:4mm; width:45.98mm; text-align:center; font-size:5.65pt; font-weight:bold; line-height:1.12; }
+.dates { position:absolute; top:41.3mm; left:3mm; width:47.98mm; padding:.7mm 0; border-top:.55mm solid #4b9a7c; border-bottom:.55mm solid #4b9a7c; text-align:center; font-size:6.5pt; line-height:1.16; }
 .dates span { color:#bb4238; } .dates strong { padding-left:2mm; color:#111; }
-.kin { position:absolute; top:52.2mm; left:2mm; width:49.98mm; border-collapse:collapse; table-layout:fixed; }
+.kin { position:absolute; top:51mm; left:2mm; width:49.98mm; border-collapse:collapse; table-layout:fixed; }
 .kin .label { width:19mm; font-size:5pt; white-space:nowrap; }
 .kin .field-row { font-weight:bold; margin-bottom:.6mm; }
 .kin .value { margin-left:19.5mm; width:30.48mm; }
-.signature { position:absolute; left:17mm; width:20mm; height:7mm; } .holder-sign { top:60mm; } .registrar-sign { top:70.3mm; }
+.signature { position:absolute; left:17mm; width:20mm; height:7mm; } .holder-sign { top:61mm; } .registrar-sign { top:71.5mm; }
 .signature-label { position:absolute; left:11.49mm; width:31mm; border-top:.2mm solid #68675f; text-align:center; font-size:6.7pt; font-weight:bold; line-height:1.2; padding-top:.4mm; }
-.holder-label { top:67mm; } .registrar-label { top:77.4mm; } .back .band { height:3.7mm; }
+.holder-label { top:68mm; } .registrar-label { top:77.8mm; } .back .band { height:3.7mm; }
 </style></head><body>
 <div class="card front">
 <img class="corner" src="{{ $frontCorner }}" alt="">
