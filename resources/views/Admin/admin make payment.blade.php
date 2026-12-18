@@ -90,7 +90,10 @@
             <p class="ap-kicker"><i class="fas fa-shield-alt mr-1"></i> Finance workspace</p>
             <div class="d-flex justify-content-between align-items-end flex-wrap" style="gap:14px">
                 <div><h1>Admin payments</h1><p>Review invoices created by the administration team, follow their status, and create a secure Remita invoice from one workspace.</p></div>
-                <a href="{{ url('/fees due') }}" class="btn btn-light"><i class="fas fa-arrow-left mr-1"></i> Back to fees</a>
+                <div class="d-flex flex-wrap" style="gap:8px">
+                    <a href="{{ route('admin.make-payment', ['reconcile' => 1]) }}#reconciliation" class="btn btn-warning"><i class="fas fa-link mr-1"></i> Record missing payment</a>
+                    <a href="{{ url('/fees due') }}" class="btn btn-light"><i class="fas fa-arrow-left mr-1"></i> Back to fees</a>
+                </div>
             </div>
         </section>
 
@@ -189,7 +192,7 @@
             </aside>
         </div>
 
-        <section class="ap-card ap-reconcile-card">
+        <section class="ap-card ap-reconcile-card" id="reconciliation">
             <div class="ap-card-head ap-reconcile-head">
                 <div><h2><i class="fas fa-link mr-1 text-primary"></i> Record a successful payment</h2><p>Use this only when Remita confirms a payment but the portal has no invoice for its reference.</p></div>
                 <button class="btn btn-outline-primary ap-reconcile-toggle" type="button" id="reconcileToggle" aria-expanded="{{ $reconciliationOpen ? 'true' : 'false' }}" aria-controls="reconcileBody"><i class="fas fa-{{ $reconciliationOpen ? 'chevron-up' : 'plus' }} mr-1"></i> {{ $reconciliationOpen ? 'Hide reconciliation' : 'Open reconciliation' }}</button>
@@ -306,8 +309,8 @@
 
     const reconcileToggle=document.getElementById('reconcileToggle');
     const reconcileBody=document.getElementById('reconcileBody');
-    if(new URLSearchParams(window.location.search).get('reconcile')==='1'){
-        window.setTimeout(function(){ document.querySelector('.ap-reconcile-card')?.scrollIntoView({behavior:'smooth',block:'start'}); },250);
+    if(new URLSearchParams(window.location.search).get('reconcile')==='1' || window.location.hash==='#reconciliation'){
+        window.setTimeout(function(){ document.querySelector('.ap-reconcile-card')?.scrollIntoView({behavior:'auto',block:'start'}); },50);
     }
     const reconcileForm=document.getElementById('reconcileForm');
     const reconcileRrr=document.getElementById('reconcile_rrr');
