@@ -6,12 +6,11 @@
     $currentPaymentSession = $paymentSession ?? session('system_session');
     $metrics = $paymentMetrics ?? [];
     $filters = $paymentFilters ?? [];
-    // Keep the missing-payment workflow immediately visible on arrival.
-    $reconciliationOpen = true;
+    $reconciliationOpen = request()->boolean('reconcile');
     $currency = function ($value) {
         return '₦' . number_format((float) $value, 2);
     };
-    $composerOpen = true;
+    $composerOpen = $errors->any() || is_array($paymentResult) || request()->boolean('create');
     $pendingPayments = isset($payments) && method_exists($payments, 'getCollection')
         ? $payments->getCollection()->filter(function ($payment) {
             return in_array(strtolower((string) ($payment->status ?? '')), ['pending', 'processing'], true)
