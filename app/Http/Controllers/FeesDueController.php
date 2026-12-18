@@ -399,7 +399,7 @@ class FeesDueController extends Controller
             ->leftJoin('students', 'students.user_id', '=', 'invoices.username')
             // The admin payment desk must not mix student-generated invoices
             // into its records. Admin invoices are marked at creation time.
-            ->where('invoices.fees_type', 'Admin initiated');
+            ->whereIn('invoices.fees_type', ['Admin initiated', 'Admin reconciled']);
 
         if ($search !== '') {
             $paymentQuery->where(function ($query) use ($search) {
@@ -454,7 +454,7 @@ class FeesDueController extends Controller
         ];
 
         $paymentDescriptions = DB::table('invoices')
-            ->where('fees_type', 'Admin initiated')
+            ->whereIn('fees_type', ['Admin initiated', 'Admin reconciled'])
             ->whereNotNull('description')
             ->where('description', '!=', '')
             ->select('description')
@@ -600,6 +600,236 @@ class FeesDueController extends Controller
         }
 
         return ((int) $matches[1] + 1) . '/' . ((int) $matches[2] + 1);
+    }
+
+    /**
+     * Look up a Remita payment that was successful at the gateway but never
+     * reached the local invoices table. This endpoint is read-only; it never
+     * creates a local record until the administrator submits the reconciliation
+     * form after choosing the account, service and academic session.
+     */
+    public function lookupExternalRemitaPayment(Request $request)
+    {
+        if (!session()->has('log') || session('accType') !== 'Admin') {
+            return response()->json(['message' => 'Only administrators can look up external payments.'], 403);
+        }
+
+        $rrr = trim((string) $request->input('rrr', ''));
+        if (!preg_match('/^\d{12}$/', $rrr)) {
+            return response()->json(['message' => 'Enter the 12-digit Remita reference.'], 422);
+        }
+
+        $existing = DB::table('invoices')->where('rrr', $rrr)->first([
+            'id', 'username', 'name', 'description', 'session', 'amount', 'status', 'payment_method',
+        ]);
+        if ($existing) {
+            return response()->json([
+                'message' => 'This RRR is already recorded on the portal.',
+                'existing' => $existing,
+            ], 409);
+        }
+
+        $result = app(\App\Services\RemitaVerificationService::class)->lookupReference(
+            $rrr,
+            (string) SystemSettingsController::getRemitaBaseUrl(),
+            (string) config('services.remita.merchant_id'),
+            (string) config('services.remita.api_key')
+        );
+
+        if (($result['state'] ?? '') !== 'paid') {
+            $messages = [
+                'pending' => 'Remita still reports this reference as pending. Do not record it as paid yet.',
+                'failed' => 'Remita did not confirm this reference as successful.',
+                'review' => 'Remita returned details that need review before this reference can be recorded.',
+                'unavailable' => 'The Remita verification service is unavailable. Please try again shortly.',
+            ];
+            return response()->json([
+                'message' => $messages[$result['state'] ?? 'unavailable'] ?? 'The reference could not be confirmed.',
+                'state' => $result['state'] ?? 'unavailable',
+                'gateway' => $this->reconciliationGatewaySummary($result),
+            ], 422);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'message' => 'Remita confirmed this payment. Complete the reconciliation details below.',
+            'state' => 'paid',
+            'gateway' => $this->reconciliationGatewaySummary($result),
+        ]);
+    }
+
+    /**
+     * Create a local paid invoice for a gateway-confirmed RRR that is missing
+     * locally. The gateway is checked again server-side before insertion so the
+     * browser cannot manufacture a successful payment or change its amount.
+     */
+    public function reconcileExternalRemitaPayment(Request $request)
+    {
+        if (!session()->has('log') || session('accType') !== 'Admin') {
+            return response()->json(['message' => 'Only administrators can reconcile external payments.'], 403);
+        }
+
+        $validated = $request->validate([
+            'rrr' => ['required', 'regex:/^\d{12}$/'],
+            'recipient_type' => 'required|in:student,user,other',
+            'student_number' => 'nullable|string|max:80|required_if:recipient_type,student',
+            'portal_username' => 'nullable|string|max:100|required_if:recipient_type,user',
+            'payer_name' => 'nullable|string|max:160',
+            'email' => 'nullable|email:rfc,dns|max:160',
+            'phone' => ['nullable', 'string', 'max:30', 'regex:/^[0-9+()\s-]{7,30}$/'],
+            'service_type' => 'required|string|max:80',
+            'description' => 'required|string|max:180',
+            'session' => 'required|string|max:30',
+        ]);
+
+        $rrr = trim((string) $validated['rrr']);
+        if (DB::table('invoices')->where('rrr', $rrr)->exists()) {
+            return response()->json(['message' => 'This RRR is already recorded. Refresh the payment desk before trying again.'], 409);
+        }
+
+        $gateway = app(\App\Services\RemitaVerificationService::class)->lookupReference(
+            $rrr,
+            (string) SystemSettingsController::getRemitaBaseUrl(),
+            (string) config('services.remita.merchant_id'),
+            (string) config('services.remita.api_key')
+        );
+        if (($gateway['state'] ?? '') !== 'paid' || !is_numeric($gateway['amount'] ?? null) || (float) $gateway['amount'] <= 0) {
+            return response()->json(['message' => 'Remita did not confirm a successful payment with a valid amount. Look up the RRR again before saving it.'], 422);
+        }
+
+        $services = collect(SystemSettingsController::getRemitaServiceCatalog());
+        $service = $services->first(function (array $item) use ($validated) {
+            return trim((string) ($item['key'] ?? '')) === trim((string) $validated['service_type'])
+                && !empty($item['active'])
+                && trim((string) ($item['service_type_id'] ?? '')) !== '';
+        });
+        if (!is_array($service)) {
+            return response()->json(['message' => 'Select an active payment service from the catalogue.'], 422);
+        }
+        $gatewayService = trim((string) ($gateway['serviceTypeId'] ?? ''));
+        $configuredService = trim((string) ($service['service_type_id'] ?? ''));
+        if ($gatewayService !== '' && $configuredService !== $gatewayService) {
+            return response()->json(['message' => 'The selected service does not match the service recorded by Remita for this RRR.'], 422);
+        }
+
+        $student = null;
+        $portalUser = null;
+        $recipientType = (string) $validated['recipient_type'];
+        if ($recipientType === 'student') {
+            $student = DB::table('students')
+                ->leftJoin('users', 'users.id', '=', 'students.user_id')
+                ->whereRaw('TRIM(students.username) = ?', [trim((string) $validated['student_number'])])
+                ->select([
+                    'students.user_id', 'students.username', 'students.fullname', 'students.contact_email',
+                    'students.home_email', 'students.contact_phone', 'students.home_phone', 'students.faculty',
+                    'students.department', 'students.program', 'students.level', 'students.level_of_entry',
+                    'users.name as account_name', 'users.phone as account_phone',
+                ])->first();
+            if (!$student || trim((string) $student->user_id) === '') {
+                return response()->json(['message' => 'No student record was found for that ID number.'], 422);
+            }
+        } elseif ($recipientType === 'user') {
+            $reference = trim((string) $validated['portal_username']);
+            $portalUser = DB::table('users')
+                ->where(function ($query) use ($reference) {
+                    $query->where('username', $reference)->orWhere('id', $reference);
+                })->first(['id', 'username', 'name', 'phone']);
+            if (!$portalUser) {
+                return response()->json(['message' => 'No portal account was found for that username or account ID.'], 422);
+            }
+        }
+
+        $payerName = trim((string) ($validated['payer_name'] ?? ''));
+        $payerEmail = strtolower(trim((string) ($validated['email'] ?? '')));
+        $payerPhone = trim((string) ($validated['phone'] ?? ''));
+        if ($student) {
+            $payerName = $payerName ?: trim((string) ($student->fullname ?: $student->account_name));
+            $payerEmail = $payerEmail ?: strtolower(trim((string) ($student->contact_email ?: $student->home_email)));
+            $payerPhone = $payerPhone ?: trim((string) ($student->contact_phone ?: $student->home_phone ?: $student->account_phone));
+        } elseif ($portalUser) {
+            $payerName = $payerName ?: trim((string) $portalUser->name);
+            $payerPhone = $payerPhone ?: trim((string) $portalUser->phone);
+        }
+        if ($payerName === '') {
+            return response()->json(['message' => 'Enter or find the payer name before saving the payment.'], 422);
+        }
+
+        $allowedSessions = DB::table('session')->whereNotNull('title')->pluck('title')
+            ->map(fn ($value) => trim((string) $value))->filter()->all();
+        $currentSession = trim((string) SystemSettingsController::getSchoolFeesSession());
+        if ($currentSession !== '') $allowedSessions[] = $currentSession;
+        $nextSession = $this->nextAcademicSession($currentSession);
+        if ($nextSession !== null) $allowedSessions[] = $nextSession;
+        $paymentSession = trim((string) $validated['session']);
+        if (!in_array($paymentSession, array_unique($allowedSessions), true)) {
+            return response()->json(['message' => 'Choose a listed academic session.'], 422);
+        }
+
+        $gatewayAmount = round((float) $gateway['amount'], 2);
+        $serviceTypeId = $gatewayService !== '' ? $gatewayService : $configuredService;
+        $orderId = trim((string) ($gateway['orderId'] ?? '')) ?: ('RECONCILED-' . $rrr);
+        $invoiceId = DB::table('invoices')->insertGetId([
+            'username' => $student ? $student->user_id : ($portalUser ? $portalUser->id : session('id')),
+            'name' => $payerName,
+            'email' => $payerEmail ?: null,
+            'phone' => $payerPhone ?: null,
+            'amount' => $gatewayAmount,
+            'base_amount' => $gatewayAmount,
+            'surcharge_amount' => 0,
+            'rrr' => $rrr,
+            'orderId' => $orderId,
+            'description' => trim((string) $validated['description']),
+            'payment_method' => 'Remita (reconciled)',
+            'status' => 'Processing',
+            'rrr_status' => (string) ($gateway['status'] ?? '00'),
+            'serviceTypeId' => $serviceTypeId,
+            'fees_type' => 'Admin reconciled',
+            'amount_type' => ($student || $portalUser) ? 'Portal account' : 'External payer',
+            'session' => $paymentSession,
+            'faculty' => $student->faculty ?? null,
+            'department' => $student->department ?? null,
+            'program' => $student->program ?? null,
+            'level' => $student->level ?? null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        try {
+            $invoice = DB::table('invoices')->where('id', $invoiceId)->first();
+            $request->headers->set('Accept', 'application/json');
+            app(\App\Http\Controllers\InvoicesController::class)
+                ->settleReconciledInvoice($request, $invoice, (string) ($gateway['status'] ?? '00'));
+
+            $settledStatus = DB::table('invoices')->where('id', $invoiceId)->value('status');
+            if (strcasecmp((string) $settledStatus, 'Paid') !== 0) {
+                Log::warning('Reconciled Remita payment did not settle as paid', [
+                    'invoice_id' => $invoiceId,
+                    'status' => $settledStatus,
+                ]);
+                return response()->json(['message' => 'Remita confirmed the payment, but the portal could not mark it as paid. The record was retained for administrator review.'], 500);
+            }
+        } catch (\Throwable $exception) {
+            Log::error('Reconciled Remita payment settlement failed', [
+                'invoice_id' => $invoiceId,
+                'exception_type' => get_class($exception),
+            ]);
+            return response()->json(['message' => 'The payment was verified, but the portal could not finish applying it. The record was retained for administrator review.'], 500);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'message' => 'The confirmed payment was added to the portal successfully.',
+            'invoice_id' => $invoiceId,
+            'rrr' => $rrr,
+            'amount' => $gatewayAmount,
+        ]);
+    }
+
+    private function reconciliationGatewaySummary(array $result): array
+    {
+        return collect($result)->only([
+            'state', 'status', 'rrr', 'amount', 'orderId', 'serviceTypeId', 'payerName', 'paymentDate', 'reason',
+        ])->all();
     }
 
     /**
@@ -824,7 +1054,7 @@ class FeesDueController extends Controller
 
         $invoice = DB::table('invoices')
             ->where('id', $id)
-            ->where('fees_type', 'Admin initiated')
+            ->whereIn('fees_type', ['Admin initiated', 'Admin reconciled'])
             ->first(['id', 'rrr', 'status']);
 
         if (!$invoice) {
@@ -885,7 +1115,7 @@ class FeesDueController extends Controller
 
         DB::table('invoices')
             ->where('id', $invoice->id)
-            ->where('fees_type', 'Admin initiated')
+            ->whereIn('fees_type', ['Admin initiated', 'Admin reconciled'])
             ->update([
                 'status' => $newStatus,
                 'rrr_status' => $remitaStatus,
@@ -911,7 +1141,7 @@ class FeesDueController extends Controller
 
         $updated = DB::table('invoices')
             ->where('id', $id)
-            ->where('fees_type', 'Admin initiated')
+            ->whereIn('fees_type', ['Admin initiated', 'Admin reconciled'])
             ->whereIn('status', ['Pending', 'Processing'])
             ->update([
                 'status' => 'Cancelled',

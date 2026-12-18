@@ -54,6 +54,32 @@
     .ap-actions .btn,.ap-actions .ap-action-form,.ap-actions .ap-action-form .btn{width:100%;min-width:0}
     .ap-actions .btn{padding-left:5px;padding-right:5px;font-size:.64rem}
 }
+.ap-reconcile-card{margin-top:16px;border:1px solid #cfe5f5;background:#fff}
+.ap-reconcile-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ap-reconcile-toggle{min-height:38px;border-radius:9px;font-weight:800;white-space:nowrap}
+.ap-reconcile-note{border:1px solid #cfe5f5;background:#f3faff;color:#527088;border-radius:10px;padding:11px 13px;font-size:.78rem;line-height:1.5;margin-bottom:16px}
+.ap-reconcile-note i{color:#147ab5}
+.ap-reconcile-body{display:none;padding:20px;border-top:1px solid #edf3f7}
+.ap-reconcile-body.is-open{display:block}
+.ap-reconcile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.ap-reconcile-grid .full{grid-column:1/-1}
+.ap-reconcile-lookup{display:flex;gap:8px;align-items:end}
+.ap-reconcile-lookup .ap-field{flex:1}
+.ap-reconcile-lookup .btn{min-height:44px;border-radius:9px;font-weight:800;white-space:nowrap}
+.ap-reconcile-status{display:none;border-radius:9px;padding:10px 12px;font-size:.78rem;line-height:1.5}
+.ap-reconcile-status.is-visible{display:block}
+.ap-reconcile-status.is-success{background:#e9f8f0;color:#1a724a;border:1px solid #c6ead6}
+.ap-reconcile-status.is-error{background:#fff0f1;color:#a53f4c;border:1px solid #f1ccd1}
+.ap-reconcile-gateway{display:none;border:1px solid #bce5d2;background:#f1fcf6;border-radius:11px;padding:13px}
+.ap-reconcile-gateway.is-visible{display:block}
+.ap-reconcile-gateway h3{font-size:.85rem;color:#147448;font-weight:800;margin:0 0 9px}
+.ap-reconcile-gateway-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.ap-reconcile-gateway-item{background:#fff;border:1px solid #d9eee3;border-radius:8px;padding:8px;min-width:0}
+.ap-reconcile-gateway-item small{display:block;color:#789184;font-size:.62rem;text-transform:uppercase;font-weight:800}
+.ap-reconcile-gateway-item strong{display:block;color:#1d4839;font-size:.8rem;margin-top:3px;overflow-wrap:anywhere}
+.ap-reconcile-submit{min-height:45px;border-radius:9px;font-weight:800}
+@media(max-width:820px){.ap-reconcile-gateway-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:575px){.ap-reconcile-head{align-items:flex-start;flex-direction:column}.ap-reconcile-toggle{width:100%}.ap-reconcile-body{padding:15px}.ap-reconcile-grid{grid-template-columns:1fr;gap:11px}.ap-reconcile-grid .full{grid-column:auto}.ap-reconcile-lookup{display:block}.ap-reconcile-lookup .btn{width:100%;margin-top:8px}.ap-reconcile-gateway-grid{grid-template-columns:1fr 1fr}.ap-reconcile-submit{width:100%}}
 </style>
 
 <div class="admin-payment-page">
@@ -161,6 +187,47 @@
             </aside>
         </div>
 
+        <section class="ap-card ap-reconcile-card">
+            <div class="ap-card-head ap-reconcile-head">
+                <div><h2><i class="fas fa-link mr-1 text-primary"></i> Record a successful payment</h2><p>Use this only when Remita confirms a payment but the portal has no invoice for its reference.</p></div>
+                <button class="btn btn-outline-primary ap-reconcile-toggle" type="button" id="reconcileToggle" aria-expanded="false" aria-controls="reconcileBody"><i class="fas fa-plus mr-1"></i> Open reconciliation</button>
+            </div>
+            <div class="ap-reconcile-body" id="reconcileBody">
+                <div class="ap-reconcile-note"><i class="fas fa-shield-halved mr-1"></i><strong>Safe matching:</strong> the RRR is checked again with Remita when you save. The confirmed gateway amount is used; it cannot be edited in the browser. Existing RRRs cannot be duplicated.</div>
+                <form id="reconcileForm" novalidate>
+                    @csrf
+                    <div class="ap-reconcile-grid">
+                        <div class="ap-reconcile-lookup full">
+                            <div class="ap-field"><label class="ap-label" for="reconcile_rrr">Remita reference (RRR) <span class="text-danger">*</span></label><input id="reconcile_rrr" name="rrr" class="form-control" inputmode="numeric" maxlength="12" pattern="[0-9]{12}" placeholder="Enter the 12-digit RRR" autocomplete="off" required><div class="ap-help">Look up the reference before selecting the account and service.</div></div>
+                            <button type="button" class="btn btn-primary" id="reconcileLookupButton"><i class="fas fa-search mr-1"></i> Check RRR</button>
+                        </div>
+                        <div class="ap-reconcile-status full" id="reconcileLookupStatus" role="status"></div>
+                        <div class="ap-reconcile-gateway full" id="reconcileGatewaySummary">
+                            <h3><i class="fas fa-circle-check mr-1"></i> Remita payment confirmed</h3>
+                            <div class="ap-reconcile-gateway-grid">
+                                <div class="ap-reconcile-gateway-item"><small>Amount</small><strong id="reconcileGatewayAmount">—</strong></div>
+                                <div class="ap-reconcile-gateway-item"><small>Reference</small><strong id="reconcileGatewayRrr">—</strong></div>
+                                <div class="ap-reconcile-gateway-item"><small>Service</small><strong id="reconcileGatewayService">—</strong></div>
+                                <div class="ap-reconcile-gateway-item"><small>Gateway status</small><strong id="reconcileGatewayStatus">—</strong></div>
+                            </div>
+                        </div>
+                        <div class="ap-field"><label class="ap-label" for="reconcile_recipient_type">Who is this payment for? <span class="text-danger">*</span></label><select id="reconcile_recipient_type" name="recipient_type" class="form-select" required><option value="student">Student</option><option value="user">Other portal user</option><option value="other">Other payer</option></select></div>
+                        <div class="ap-field" id="reconcileStudentField"><label class="ap-label" for="reconcile_student_number">Student ID number <span class="text-danger">*</span></label><div class="input-group"><input id="reconcile_student_number" name="student_number" class="form-control" maxlength="80" placeholder="For example 22/08/08/0010" autocomplete="off"><button type="button" class="btn btn-outline-primary" id="reconcileFindRecipient"><i class="fas fa-search"></i></button></div></div>
+                        <div class="ap-field" id="reconcileUserField" style="display:none"><label class="ap-label" for="reconcile_portal_username">Portal username or account ID <span class="text-danger">*</span></label><div class="input-group"><input id="reconcile_portal_username" name="portal_username" class="form-control" maxlength="100" placeholder="Enter the portal account"><button type="button" class="btn btn-outline-primary" id="reconcileFindUser"><i class="fas fa-search"></i></button></div></div>
+                        <div class="ap-field"><label class="ap-label" for="reconcile_payer_name">Payer name <span class="text-danger">*</span></label><input id="reconcile_payer_name" name="payer_name" class="form-control" maxlength="160" placeholder="Full name"></div>
+                        <div class="ap-field"><label class="ap-label" for="reconcile_email">Email address</label><input id="reconcile_email" name="email" type="email" class="form-control" maxlength="160" placeholder="payer@example.com"></div>
+                        <div class="ap-field"><label class="ap-label" for="reconcile_phone">Phone number</label><input id="reconcile_phone" name="phone" type="tel" class="form-control" maxlength="30" placeholder="08012345678"></div>
+                        <div class="ap-field"><label class="ap-label" for="reconcile_service_type">Payment service <span class="text-danger">*</span></label><select id="reconcile_service_type" name="service_type" class="form-select" required><option value="">Select service</option>@foreach($services as $service)<option value="{{ $service['key'] ?? '' }}" data-service-type-id="{{ $service['service_type_id'] ?? '' }}">{{ $service['label'] ?? ($service['key'] ?? 'Service') }}</option>@endforeach</select></div>
+                        <div class="ap-field"><label class="ap-label" for="reconcile_session">Academic session <span class="text-danger">*</span></label><select id="reconcile_session" name="session" class="form-select" required>@foreach($sessions as $sessionRow)<option value="{{ $sessionRow->title }}" {{ $currentPaymentSession === $sessionRow->title ? 'selected' : '' }}>{{ $sessionRow->title }}@if($sessionRow->title === $currentPaymentSession) — current @elseif($futurePaymentSession && $sessionRow->title === $futurePaymentSession) — next session @endif</option>@endforeach</select></div>
+                        <div class="ap-field"><label class="ap-label" for="reconcile_amount">Confirmed amount</label><input id="reconcile_amount" class="form-control bg-light" readonly placeholder="Check the RRR first"></div>
+                        <div class="ap-field full"><label class="ap-label" for="reconcile_description">Payment description <span class="text-danger">*</span></label><textarea id="reconcile_description" name="description" class="form-control" maxlength="180" required placeholder="For example: School fees — external Remita payment"></textarea></div>
+                        <div class="ap-reconcile-status full" id="reconcileFormStatus" role="status"></div>
+                    </div>
+                    <button type="submit" class="btn btn-success ap-reconcile-submit mt-3" id="reconcileSubmitButton" disabled><i class="fas fa-file-circle-check mr-1"></i> Save confirmed payment</button>
+                </form>
+            </div>
+        </section>
+
         <section class="ap-card mt-3">
             <div class="ap-card-head ap-filter-head"><div><h2><i class="fas fa-list-ul mr-1 text-primary"></i> Admin payment transactions</h2><p>Invoices created through this admin payment desk, including paid, pending and unsuccessful payments.</p></div><button class="btn btn-outline-primary btn-sm ap-filter-toggle" type="button" id="paymentFilterToggle"><i class="fas fa-sliders-h mr-1"></i> Filters</button></div>
             <form method="GET" action="{{ route('admin.make-payment') }}" class="ap-filter" id="paymentFilterForm">
@@ -234,5 +301,46 @@
     document.querySelectorAll('.ap-table tbody tr').forEach(function(row){ const cells=row.children; if(cells.length<8)return; const status=(cells[6].innerText||'').trim().toLowerCase(); const rrr=(cells[4].querySelector('strong')?.textContent||'').trim(); const actions=cells[7].querySelector('.ap-actions'); if(actions&&['pending','processing'].includes(status)&&rrr&&rrr!=='—'&&!actions.querySelector('.js-table-paynow')){ const button=document.createElement('button'); button.type='button'; button.className='btn btn-success js-table-paynow'; button.dataset.rrr=rrr; button.innerHTML='<i class="fas fa-credit-card"></i> Pay now'; actions.prepend(button); } });
     document.querySelectorAll('.js-pending-paynow,.js-table-paynow').forEach(function(payButton){ payButton.addEventListener('click', async function(){ const rrr=this.dataset.rrr; const original=this.innerHTML; this.disabled=true; this.innerHTML='<i class="fas fa-spinner fa-spin"></i> Opening...'; try{ const started=Date.now(); while(typeof window.RmPaymentEngine==='undefined' && Date.now()-started<15000){ await new Promise(resolve=>setTimeout(resolve,150)); } if(typeof window.RmPaymentEngine==='undefined') throw new Error('The Remita payment service is taking too long to load.'); const engine=window.RmPaymentEngine.init({key:@json(config('services.remita.public_key')),processRrr:true,channels:'card,bank,branch,ussd,qr,ibank,paywithremita,buyoncredit,wallet,phonenumber,transfer,enaira',transactionId:'UG-ADMIN-'+Date.now(),extendedData:{customFields:[{name:'rrr',value:rrr}]},onSuccess:function(){window.location.href='{{ url('/verify') }}?rrr='+encodeURIComponent(rrr);},onError:function(response){payButton.disabled=false;payButton.innerHTML=original;alert((response&&(response.message||response.error))||'Payment was not completed.');},onClose:function(){payButton.disabled=false;payButton.innerHTML=original;}}); engine.showPaymentWidget(); }catch(error){ this.disabled=false; this.innerHTML=original; alert(error.message||'The Remita payment service is unavailable.'); } }); });
     const payButton=document.querySelector('.js-admin-paynow'); if(payButton){ payButton.addEventListener('click', async function(){ const rrr=this.dataset.rrr; const original=this.innerHTML; this.disabled=true; this.innerHTML='<i class="fas fa-spinner fa-spin mr-1"></i> Opening Remita...'; try{ const started=Date.now(); while(typeof window.RmPaymentEngine==='undefined' && Date.now()-started<15000){ await new Promise(resolve=>setTimeout(resolve,150)); } if(typeof window.RmPaymentEngine==='undefined') throw new Error('The Remita payment service is taking too long to load.'); const engine=window.RmPaymentEngine.init({key:@json(config('services.remita.public_key')),processRrr:true,channels:'card,bank,branch,ussd,qr,ibank,paywithremita,buyoncredit,wallet,phonenumber,transfer,enaira',transactionId:'UG-ADMIN-'+Date.now(),extendedData:{customFields:[{name:'rrr',value:rrr}]},onSuccess:function(){window.location.href='{{ url('/verify') }}?rrr='+encodeURIComponent(rrr);},onError:function(response){payButton.disabled=false;payButton.innerHTML=original;alert((response&&(response.message||response.error))||'Payment was not completed.');},onClose:function(){payButton.disabled=false;payButton.innerHTML=original;}}); engine.showPaymentWidget(); }catch(error){ this.disabled=false; this.innerHTML=original; alert(error.message||'The Remita payment service is unavailable.'); } }); }
+
+    const reconcileToggle=document.getElementById('reconcileToggle');
+    const reconcileBody=document.getElementById('reconcileBody');
+    const reconcileForm=document.getElementById('reconcileForm');
+    const reconcileRrr=document.getElementById('reconcile_rrr');
+    const reconcileLookupButton=document.getElementById('reconcileLookupButton');
+    const reconcileLookupStatus=document.getElementById('reconcileLookupStatus');
+    const reconcileFormStatus=document.getElementById('reconcileFormStatus');
+    const reconcileGateway=document.getElementById('reconcileGatewaySummary');
+    const reconcileSubmit=document.getElementById('reconcileSubmitButton');
+    const reconcileRecipient=document.getElementById('reconcile_recipient_type');
+    const reconcileStudentField=document.getElementById('reconcileStudentField');
+    const reconcileUserField=document.getElementById('reconcileUserField');
+    const reconcileStudent=document.getElementById('reconcile_student_number');
+    const reconcileUser=document.getElementById('reconcile_portal_username');
+    const reconcileFindRecipient=document.getElementById('reconcileFindRecipient');
+    const reconcileFindUser=document.getElementById('reconcileFindUser');
+    const reconcileService=document.getElementById('reconcile_service_type');
+    const reconcilePayer=document.getElementById('reconcile_payer_name');
+    const reconcileEmail=document.getElementById('reconcile_email');
+    const reconcilePhone=document.getElementById('reconcile_phone');
+    const reconcileDescription=document.getElementById('reconcile_description');
+    const reconcileAmount=document.getElementById('reconcile_amount');
+    const reconcileGatewayAmount=document.getElementById('reconcileGatewayAmount');
+    const reconcileGatewayRrr=document.getElementById('reconcileGatewayRrr');
+    const reconcileGatewayService=document.getElementById('reconcileGatewayService');
+    const reconcileGatewayStatus=document.getElementById('reconcileGatewayStatus');
+    const reconcileCsrf=document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}';
+    let reconcileGatewayData=null;
+    const formatReconcileAmount=function(value){ const number=Number(value||0); return '₦'+number.toLocaleString('en-NG',{minimumFractionDigits:2,maximumFractionDigits:2}); };
+    const reconcileStatus=function(element,message,type){ if(!element)return; element.textContent=message||''; element.className='ap-reconcile-status'+(message?' is-visible':'')+(type?' is-'+type:''); };
+    const clearReconcileResult=function(){ reconcileGatewayData=null; reconcileGateway?.classList.remove('is-visible'); if(reconcileSubmit)reconcileSubmit.disabled=true; reconcileStatus(reconcileLookupStatus,'',''); reconcileStatus(reconcileFormStatus,'',''); if(reconcileAmount)reconcileAmount.value=''; };
+    const setReconcileRecipientMode=function(){ const mode=reconcileRecipient?.value||'student'; const isStudent=mode==='student'; const isUser=mode==='user'; if(reconcileStudentField)reconcileStudentField.style.display=isStudent?'block':'none'; if(reconcileUserField)reconcileUserField.style.display=isUser?'block':'none'; if(reconcileStudent)reconcileStudent.required=isStudent; if(reconcileUser)reconcileUser.required=isUser; };
+    if(reconcileToggle&&reconcileBody){ reconcileToggle.addEventListener('click',function(){ const open=reconcileBody.classList.toggle('is-open'); reconcileToggle.setAttribute('aria-expanded',open?'true':'false'); reconcileToggle.innerHTML=open?'<i class="fas fa-chevron-up mr-1"></i> Hide reconciliation':'<i class="fas fa-plus mr-1"></i> Open reconciliation'; }); }
+    if(reconcileRecipient){ reconcileRecipient.addEventListener('change',function(){ setReconcileRecipientMode(); clearReconcileResult(); }); setReconcileRecipientMode(); }
+    if(reconcileRrr){ reconcileRrr.addEventListener('input',function(){ this.value=this.value.replace(/\D/g,'').slice(0,12); clearReconcileResult(); }); }
+    const findReconcileRecipient=async function(button,input,type){ const reference=(input?.value||'').trim(); if(!reference){ reconcileStatus(reconcileFormStatus,type==='user'?'Enter the portal username or account ID first.':'Enter the student ID number first.','error'); input?.focus(); return; } const original=button.innerHTML; button.disabled=true; button.innerHTML='<i class="fas fa-spinner fa-spin"></i>'; reconcileStatus(reconcileFormStatus,'Looking up the account…',''); try{ const params=new URLSearchParams({student_number:reference,recipient_type:type}); const response=await fetch('{{ route('admin.make-payment.recipient') }}?'+params.toString(),{headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'},credentials:'same-origin'}); const data=await response.json().catch(()=>({})); if(!response.ok)throw new Error(data.message||'No matching account was found.'); const record=data.student||data.user||{}; if(reconcilePayer)reconcilePayer.value=record.name||record.fullname||''; if(reconcileEmail)reconcileEmail.value=record.email||record.contact_email||record.home_email||''; if(reconcilePhone)reconcilePhone.value=record.phone||record.contact_phone||record.home_phone||''; reconcileStatus(reconcileFormStatus,(record.name||'Account')+' is ready. Review the payment details before saving.','success'); }catch(error){ reconcileStatus(reconcileFormStatus,error.message||'The account could not be found.','error'); }finally{ button.disabled=false; button.innerHTML=original; } };
+    if(reconcileFindRecipient)reconcileFindRecipient.addEventListener('click',function(){findReconcileRecipient(this,reconcileStudent,'student');});
+    if(reconcileFindUser)reconcileFindUser.addEventListener('click',function(){findReconcileRecipient(this,reconcileUser,'user');});
+    if(reconcileLookupButton){ reconcileLookupButton.addEventListener('click',async function(){ const rrr=(reconcileRrr?.value||'').trim(); if(!/^\d{12}$/.test(rrr)){ reconcileStatus(reconcileLookupStatus,'Enter a valid 12-digit Remita reference.','error'); reconcileRrr?.focus(); return; } const original=this.innerHTML; this.disabled=true; this.innerHTML='<i class="fas fa-spinner fa-spin mr-1"></i> Checking…'; clearReconcileResult(); reconcileStatus(reconcileLookupStatus,'Checking the reference with Remita…',''); try{ const response=await fetch('{{ route('admin.make-payment.reconcile.lookup') }}',{method:'POST',headers:{'Accept':'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':reconcileCsrf,'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:new URLSearchParams({rrr}),credentials:'same-origin'}); const data=await response.json().catch(()=>({})); if(!response.ok)throw new Error(data.message||'The reference could not be confirmed.'); reconcileGatewayData=data.gateway||{}; if(reconcileGatewayAmount)reconcileGatewayAmount.textContent=formatReconcileAmount(reconcileGatewayData.amount); if(reconcileGatewayRrr)reconcileGatewayRrr.textContent=reconcileGatewayData.rrr||rrr; if(reconcileGatewayStatus)reconcileGatewayStatus.textContent=reconcileGatewayData.status||'Paid'; if(reconcileGatewayService)reconcileGatewayService.textContent=reconcileGatewayData.serviceTypeId||'Confirmed by Remita'; if(reconcileAmount)reconcileAmount.value=formatReconcileAmount(reconcileGatewayData.amount); if(reconcileService&&reconcileGatewayData.serviceTypeId){ const option=Array.from(reconcileService.options).find(item=>(item.dataset.serviceTypeId||'')===String(reconcileGatewayData.serviceTypeId)); if(option)reconcileService.value=option.value; } if(reconcileDescription&&!reconcileDescription.value)reconcileDescription.value='Remita payment — '+(reconcileService?.selectedOptions?.[0]?.textContent?.trim()||'confirmed payment'); reconcileGateway.classList.add('is-visible'); reconcileSubmit.disabled=false; reconcileStatus(reconcileLookupStatus,'Remita confirmed this payment. Complete the details below, then save it to the portal.','success'); }catch(error){ reconcileStatus(reconcileLookupStatus,error.message||'The reference could not be confirmed.','error'); }finally{ this.disabled=false; this.innerHTML=original; } }); }
+    if(reconcileForm){ reconcileForm.addEventListener('submit',async function(event){ event.preventDefault(); if(!reconcileGatewayData){ reconcileStatus(reconcileFormStatus,'Check and confirm the RRR before saving it.','error'); return; } const original=reconcileSubmit.innerHTML; reconcileSubmit.disabled=true; reconcileSubmit.innerHTML='<i class="fas fa-spinner fa-spin mr-1"></i> Saving payment…'; reconcileStatus(reconcileFormStatus,'Saving the confirmed payment and applying it to the selected account…',''); try{ const response=await fetch('{{ route('admin.make-payment.reconcile') }}',{method:'POST',headers:{'Accept':'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':reconcileCsrf},body:new FormData(reconcileForm),credentials:'same-origin'}); const data=await response.json().catch(()=>({})); if(!response.ok)throw new Error(data.message||'The payment could not be saved.'); reconcileStatus(reconcileFormStatus,data.message||'The payment was added successfully.','success'); setTimeout(function(){window.location.reload();},900); }catch(error){ reconcileStatus(reconcileFormStatus,error.message||'The payment could not be saved.','error'); reconcileSubmit.disabled=false; reconcileSubmit.innerHTML=original; } }); }
 })();
 </script>

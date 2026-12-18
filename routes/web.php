@@ -1808,6 +1808,12 @@ Route::get('/admin/make-payment', [App\Http\Controllers\FeesDueController::class
 Route::get('/admin/make-payment/recipient', [App\Http\Controllers\FeesDueController::class, 'adminPaymentRecipient'])
     ->name('admin.make-payment.recipient')
     ->middleware('role');
+Route::post('/admin/make-payment/reconcile/lookup', [App\Http\Controllers\FeesDueController::class, 'lookupExternalRemitaPayment'])
+    ->name('admin.make-payment.reconcile.lookup')
+    ->middleware('role');
+Route::post('/admin/make-payment/reconcile', [App\Http\Controllers\FeesDueController::class, 'reconcileExternalRemitaPayment'])
+    ->name('admin.make-payment.reconcile')
+    ->middleware('role');
 Route::post('/admin/make-payment', [App\Http\Controllers\FeesDueController::class, 'createAdminPayment'])
     ->name('admin.make-payment.create')
     ->middleware('role');

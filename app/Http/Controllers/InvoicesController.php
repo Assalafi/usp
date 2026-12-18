@@ -1163,6 +1163,15 @@ class InvoicesController extends Controller
         return redirect($back)->with($type, $message);
     }
 
+    /**
+     * Settle an administrator-reconciled invoice through the same guarded
+     * side-effect path used by normal student verification.
+     */
+    public function settleReconciledInvoice(Request $req, $existingInvoice, string $status)
+    {
+        return $this->settleVerifiedInvoice($req, $existingInvoice, $status);
+    }
+
     private function settleVerifiedInvoice(Request $req, $existingInvoice, string $status)
     {
         return DB::transaction(function () use ($req, $existingInvoice, $status) {
