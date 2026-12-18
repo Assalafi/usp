@@ -45,6 +45,12 @@ class FeesDueController extends Controller
             return true;
         }
 
+        // SU is the portal super-user account. Keep this explicit and scoped
+        // to the payment desk rather than relying on a stale role assignment.
+        if (strtoupper(trim((string) session('username'))) === 'SU') {
+            return true;
+        }
+
         return strtolower(trim((string) session('accType'))) === 'staff'
             && PortalPermission::hasPageAccess('/admin/make-payment');
     }

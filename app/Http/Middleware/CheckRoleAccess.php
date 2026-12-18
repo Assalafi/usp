@@ -32,6 +32,7 @@ class CheckRoleAccess
     public function handle(Request $request, Closure $next)
     {
         $accountType = strtolower(trim((string) session('accType')));
+        $username = strtoupper(trim((string) session('username')));
 
         if ($accountType === 'admin') {
             return $next($request);
@@ -68,6 +69,13 @@ class CheckRoleAccess
         }
         if ($page === 'admin/remita-finance-live/data') {
             $page = 'admin/remita-finance-live';
+        }
+
+        // SU is the portal super-user account. Allow it to reach the payment
+        // desk routes; the controller still applies its own scoped guard.
+        if ($username === 'SU'
+            && ($page === 'admin/make-payment' || str_starts_with($page, 'admin/make-payment/'))) {
+            return $next($request);
         }
 
         // MIS Head pages are tied to the appointment and the MIS unit, not
