@@ -51,18 +51,18 @@
         .back-heading .subheading { margin-top: .35mm; font-size: 4.3pt; color: #c9e2f5; letter-spacing: .6pt; }
         .ownership { position: absolute; left: 3.49mm; top: 11.1mm; width: 47mm; font-size: 5.65pt; line-height: 1.25; color: #334e65; }
         .return { margin-top: 1mm; font-weight: bold; color: #172e45; }
-        .qr-panel { position: absolute; left: 3.49mm; top: 31mm; width: 19mm; height: 19mm; border: .18mm solid #d9e4ed; background: #fff; }
-        .qr-panel img { display: block; width: 19mm; height: 19mm; }
-        .qr-label { position: absolute; left: 3.49mm; top: 50.7mm; width: 19mm; text-align: center; font-size: 4pt; color: #536d83; }
-        .date { position: absolute; left: 26mm; width: 24.5mm; }
-        .date.issued { top: 32mm; }
-        .date.expires { top: 41mm; }
-        .date .value { margin-top: 1mm; font-size: 6.5pt; }
-        .emergency { position: absolute; left: 3.49mm; top: 54.3mm; width: 47mm; }
+        .qr-panel { position: absolute; left: 14.165mm; top: 30mm; width: 25.65mm; height: 25.65mm; border: .18mm solid #d9e4ed; background: #fff; }
+        .qr-panel img { display: block; width: 25.65mm; height: 25.65mm; }
+        .qr-label { position: absolute; left: 14.165mm; top: 56mm; width: 25.65mm; text-align: center; font-size: 4pt; color: #536d83; }
+        .date { position: absolute; top: 23.5mm; width: 23.5mm; text-align: center; }
+        .date.issued { left: 2.5mm; }
+        .date.expires { left: 28mm; }
+        .date .value { margin-top: .5mm; font-size: 6.1pt; }
+        .emergency { position: absolute; left: 3.49mm; top: 58.2mm; width: 47mm; }
         .emergency .label { color: #155d8f; font-size: 4.7pt; }
-        .emergency-name { position: absolute; left: 3.49mm; top: 57.1mm; width: 47mm; line-height: 1.05; }
-        .emergency-phone { position: absolute; left: 3.49mm; top: 63.4mm; width: 47mm; }
-        .signatures { position: absolute; left: 3.49mm; top: 67.1mm; width: 47mm; }
+        .emergency-name { position: absolute; left: 3.49mm; top: 60.2mm; width: 47mm; line-height: 1.05; }
+        .emergency-phone { position: absolute; left: 3.49mm; top: 64.4mm; width: 47mm; }
+        .signatures { position: absolute; left: 3.49mm; top: 67.3mm; width: 47mm; }
         .signature-column { position: absolute; left: 0; width: 21mm; }
         .signature-column.registrar { left: 26mm; }
         .signature-image { position: relative; margin-left: 1mm; width: 19mm; height: 6.5mm; }
