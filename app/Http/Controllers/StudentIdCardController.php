@@ -1,5 +1,6 @@
 <?php
 
+
 namespace App\Http\Controllers;
 
 use App\Models\Student;
@@ -1291,11 +1292,13 @@ class StudentIdCardController extends Controller
                 $programRecord?->duration,
                 $student->expire_date
             );
-            $qrData = implode("\n", array_filter([
-                $matric,
-                $fullName,
-                $programTitle,
-            ]));
+            $qrData = implode("\n", [
+                'ID number: '.$matric,
+                'Name: '.$fullName,
+                'Programme: '.$programTitle,
+                'Level: '.($student->level ?? 'Not recorded'),
+                'Status: Active',
+            ]);
 
             $options = new Options();
             $options->set([
@@ -1324,7 +1327,7 @@ class StudentIdCardController extends Controller
                 'registrarSignature' => $this->cardImage($registrarSignaturePath, 20, 7),
                 'logo' => $this->cardImage($logoPath, 14, 15),
                 'watermark' => $this->cardImage($logoPath, 36, 38),
-                'qrData' => $this->makeQrDataUri($qrData),
+                'qrData' => $this->makeQrDataUri($qrData, $logoPath),
                 'nameText' => $this->fitCardText($dompdf, $fullName, 50.5, 2, 7.2, 5),
                 'matricText' => $this->fitCardText($dompdf, $matric, 36, 1, 8, 5),
                 'programText' => $this->fitCardText($dompdf, $programTitle, 36.5, 2, 6.1, 4),
@@ -1431,21 +1434,88 @@ class StudentIdCardController extends Controller
         return 'data:' . $mime . ';base64,' . base64_encode((string) file_get_contents($path));
     }
 
-    private function makeQrDataUri(string $value): string
+    private function makeQrDataUri(string $value, string $logoPath = ''): string
     {
         if ($value === '') {
             return '';
         }
 
         try {
+            $matrix = \chillerlan\QRCode\Data\QRMatrix::class;
+            $blue = [65, 101, 181];
             $options = new \chillerlan\QRCode\QROptions([
                 'outputInterface' => \chillerlan\QRCode\Output\QRGdImagePNG::class,
-                'scale' => 5,
-                'imageBase64' => true,
+                'eccLevel' => \chillerlan\QRCode\Common\EccLevel::H,
+                'scale' => 20,
                 'quietzoneSize' => 4,
+                'drawCircularModules' => true,
+                'circleRadius' => 0.42,
+                'keepAsSquare' => [
+                    $matrix::M_FINDER, $matrix::M_FINDER_DARK, $matrix::M_FINDER_DOT,
+                    $matrix::M_SEPARATOR, $matrix::M_SEPARATOR_DARK,
+                    $matrix::M_ALIGNMENT, $matrix::M_ALIGNMENT_DARK,
+                ],
+                'moduleValues' => [
+                    $matrix::M_DARKMODULE => $blue,
+                    $matrix::M_DATA_DARK => $blue,
+                    $matrix::M_FINDER_DARK => $blue,
+                    $matrix::M_SEPARATOR_DARK => $blue,
+                    $matrix::M_ALIGNMENT_DARK => $blue,
+                    $matrix::M_TIMING_DARK => $blue,
+                    $matrix::M_FORMAT_DARK => $blue,
+                    $matrix::M_VERSION_DARK => $blue,
+                    $matrix::M_QUIETZONE_DARK => $blue,
+                    $matrix::M_LOGO_DARK => $blue,
+                    $matrix::M_FINDER_DOT => $blue,
+                ],
+                'addLogoSpace' => $logoPath !== '',
+                'logoSpaceWidth' => 11,
             ]);
 
-            return (new \chillerlan\QRCode\QRCode($options))->render($value);
+            $qrDataUri = (new \chillerlan\QRCode\QRCode($options))->render($value);
+            $encoded = preg_replace('/^data:image\/png;base64,/', '', $qrDataUri);
+            $qrBytes = base64_decode((string) $encoded, true);
+            $qrImage = $qrBytes !== false ? @imagecreatefromstring($qrBytes) : false;
+            if (!$qrImage) {
+                return $qrDataUri;
+            }
+
+            try {
+                if ($logoPath !== '' && is_file($logoPath) && is_readable($logoPath)) {
+                    $logoBytes = @file_get_contents($logoPath);
+                    $logoImage = $logoBytes !== false ? @imagecreatefromstring($logoBytes) : false;
+                    if ($logoImage) {
+                        $qrWidth = imagesx($qrImage);
+                        $qrHeight = imagesy($qrImage);
+                        $badgeSize = max(1, (int) floor(min($qrWidth, $qrHeight) * 0.27));
+                        $badgeLeft = (int) floor(($qrWidth - $badgeSize) / 2);
+                        $badgeTop = (int) floor(($qrHeight - $badgeSize) / 2);
+                        $white = imagecolorallocate($qrImage, 255, 255, 255);
+                        imagefilledrectangle($qrImage, $badgeLeft, $badgeTop, $badgeLeft + $badgeSize - 1, $badgeTop + $badgeSize - 1, $white);
+
+                        $maxLogoSide = max(1, (int) floor($badgeSize * 0.68));
+                        $logoScale = min($maxLogoSide / imagesx($logoImage), $maxLogoSide / imagesy($logoImage));
+                        $logoWidth = max(1, (int) round(imagesx($logoImage) * $logoScale));
+                        $logoHeight = max(1, (int) round(imagesy($logoImage) * $logoScale));
+                        $logoLeft = (int) round(($qrWidth - $logoWidth) / 2);
+                        $logoTop = (int) round(($qrHeight - $logoHeight) / 2);
+
+                        imagealphablending($qrImage, true);
+                        imagecopyresampled($qrImage, $logoImage, $logoLeft, $logoTop, 0, 0, $logoWidth, $logoHeight, imagesx($logoImage), imagesy($logoImage));
+                        imagedestroy($logoImage);
+                    }
+                }
+
+                ob_start();
+                imagepng($qrImage);
+                $composedPng = ob_get_clean();
+
+                return $composedPng !== false
+                    ? 'data:image/png;base64,' . base64_encode($composedPng)
+                    : $qrDataUri;
+            } finally {
+                imagedestroy($qrImage);
+            }
         } catch (\Throwable $e) {
             Log::warning('Student ID card QR generation failed', ['error' => $e->getMessage()]);
             return '';
