@@ -12,12 +12,6 @@
 @endphp
 <link rel="stylesheet" href="{{ asset('css/finance-react.css') }}?v={{ filemtime(public_path('css/finance-react.css')) }}">
 <script type="application/json" id="finance-config">{!! json_encode($financeBoot, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}</script>
-@if($isAdmin && $page === 'fees due')
-<div style="max-width:1280px;margin:0 auto 14px;padding:0 12px;display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
-    <a href="{{ route('admin.make-payment') }}" class="btn btn-success"><i class="fas fa-money-check-dollar mr-1"></i> Make payment</a>
-    <a href="{{ route('admin.make-payment', ['reconcile' => 1]) }}" class="btn btn-warning"><i class="fas fa-link mr-1"></i> Record missing payment</a>
-</div>
-@endif
 <div id="finance-react-root"><div class="fr-boot"><span></span>Opening finance overview…</div></div>
 <noscript>Please enable JavaScript to view collections and payment records.</noscript>
 @if($isAdmin && $page === 'fees due')
