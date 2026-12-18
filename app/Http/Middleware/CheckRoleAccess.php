@@ -52,7 +52,7 @@ class CheckRoleAccess
         }
         // The Fees Due school overview is an asynchronous child request of
         // the same page and must use the existing Fees Due permission.
-        if (in_array($page, ['fees-due/school-summary', 'fees-due/school-records', 'fees-due/ug-summary'], true)) {
+        if (in_array($page, ['fees-due/school-summary', 'fees-due/school-records', 'fees-due/ug-summary', 'fees-due/rrr-lookup'], true)) {
             $page = 'fees due';
         }
         // The executive ID-card report is available from the VC dashboard.

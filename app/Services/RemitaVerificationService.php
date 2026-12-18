@@ -77,7 +77,13 @@ class RemitaVerificationService
                     'serviceTypeId' => is_scalar($payload['serviceTypeId'] ?? null) ? trim((string) $payload['serviceTypeId']) : null,
                     'payerName' => is_scalar($payload['payerName'] ?? ($payload['customerName'] ?? null))
                         ? trim((string) ($payload['payerName'] ?? $payload['customerName'])) : null,
+                    'payerEmail' => is_scalar($payload['payerEmail'] ?? ($payload['customerEmail'] ?? ($payload['email'] ?? null)))
+                        ? trim((string) ($payload['payerEmail'] ?? $payload['customerEmail'] ?? $payload['email'])) : null,
+                    'payerPhone' => is_scalar($payload['payerPhone'] ?? ($payload['customerPhone'] ?? ($payload['phone'] ?? null)))
+                        ? trim((string) ($payload['payerPhone'] ?? $payload['customerPhone'] ?? $payload['phone'])) : null,
                     'paymentDate' => is_scalar($payload['paymentDate'] ?? null) ? trim((string) $payload['paymentDate']) : null,
+                    'paymentChannel' => is_scalar($payload['paymentChannel'] ?? ($payload['channel'] ?? null))
+                        ? trim((string) ($payload['paymentChannel'] ?? $payload['channel'])) : null,
                 ];
                 if (in_array($status, ['00', '01'], true)) {
                     if ($returnedRrr === null || !is_scalar($returnedRrr)

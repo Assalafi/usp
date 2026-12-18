@@ -1800,6 +1800,9 @@ Route::get('/fees-due/school-records', [App\Http\Controllers\FeesDueController::
     ->name('fees-due.school-records')
     ->middleware('role');
 Route::get('/fees-due/ug-summary', [App\Http\Controllers\FeesDueController::class, 'undergraduateSummary'])->middleware('role');
+Route::get('/fees-due/rrr-lookup', [App\Http\Controllers\FeesDueController::class, 'lookupFeesDueRemitaReference'])
+    ->name('fees-due.rrr-lookup')
+    ->middleware('role');
 
 // Administrator-initiated Remita payment workspace.
 Route::get('/admin/make-payment', [App\Http\Controllers\FeesDueController::class, 'adminPaymentPage'])

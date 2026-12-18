@@ -122,4 +122,32 @@ class RemitaVerificationServiceTest extends TestCase
         $this->assertSame('paid', $this->check($http, $invoice)['state']);
         $http->assertSentCount(2);
     }
+
+    public function test_lookup_reference_returns_available_payment_details(): void
+    {
+        $http = new Factory();
+        $http->fakeSequence()->push([
+            'status' => '00',
+            'rrr' => '171397395152',
+            'orderId' => '93057294558',
+            'amount' => 15135,
+            'serviceTypeId' => '767540443',
+            'payerName' => 'Test Payer',
+            'payerEmail' => 'payer@example.com',
+            'payerPhone' => '08012345678',
+            'paymentDate' => '2026-12-18T10:00:00Z',
+            'paymentChannel' => 'Card',
+        ]);
+
+        $result = (new RemitaVerificationService($http))->lookupReference(
+            '171397395152', 'https://gateway.example/', 'merchant', 'test-key'
+        );
+
+        $this->assertSame('paid', $result['state']);
+        $this->assertSame('Test Payer', $result['payerName']);
+        $this->assertSame('payer@example.com', $result['payerEmail']);
+        $this->assertSame('08012345678', $result['payerPhone']);
+        $this->assertSame('Card', $result['paymentChannel']);
+        $http->assertSentCount(1);
+    }
 }

@@ -91,6 +91,7 @@ final class PortalPermission
         'fees-due/school-summary' => '/fees due',
         'fees-due/school-records' => '/fees due',
         'fees-due/ug-summary' => '/fees due',
+        'fees-due/rrr-lookup' => '/fees due',
         'admin/remita-split-report' => '/admin/remita-split-report',
         'admin/remita-finance-live' => '/admin/remita-finance-live',
         'admin/make-payment' => '/admin/make-payment',
@@ -563,6 +564,8 @@ final class PortalPermission
 
     private static function actionForPath(string $path, string $name, string $uri, string $method): string
     {
+        if (str_starts_with($path, 'fees-due/rrr-lookup')) return 'view';
+
         if (str_starts_with($path, 'mis-head/staff')) {
             if (str_contains($path, 'bulk-assign')) return 'bulk_assign';
             if (str_contains($path, 'bulk-remove')) return 'bulk_remove';

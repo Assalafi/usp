@@ -116,6 +116,95 @@
 @endif
 </details>
 @if ($isAdmin)
+<section class="fr-rrr-check" aria-labelledby="feesDueRrrTitle">
+    <div class="fr-rrr-check-head">
+        <span class="fr-rrr-check-icon" aria-hidden="true"><i class="fas fa-receipt"></i></span>
+        <div>
+            <h2 id="feesDueRrrTitle">Verify an RRR</h2>
+            <p>Enter the 12-digit RRR to see what Remita reports and whether it is already on the portal. This check does not change payment records.</p>
+        </div>
+    </div>
+    <form id="feesDueRrrForm" class="fr-rrr-form" action="{{ route('fees-due.rrr-lookup') }}" method="GET" novalidate>
+        <label for="feesDueRrrInput">Remita reference (RRR)</label>
+        <div class="fr-rrr-input-row">
+            <input id="feesDueRrrInput" name="rrr" type="text" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="Enter 12 digits" aria-describedby="feesDueRrrHint" required>
+            <button id="feesDueRrrButton" type="submit"><i class="fas fa-search" aria-hidden="true"></i><span>Check payment</span></button>
+        </div>
+        <small id="feesDueRrrHint">The details will load automatically when all 12 digits are entered.</small>
+        <p id="feesDueRrrStatus" class="fr-rrr-status" role="status" aria-live="polite"></p>
+    </form>
+    <div id="feesDueRrrResult" class="fr-rrr-result" hidden aria-live="polite">
+        <div id="feesDueRrrOutcome" class="fr-rrr-outcome">
+            <span class="fr-rrr-outcome-mark" aria-hidden="true"><i></i></span>
+            <div><strong id="feesDueRrrOutcomeTitle"></strong><p id="feesDueRrrOutcomeText"></p></div>
+        </div>
+        <div class="fr-rrr-result-grid">
+            <section class="fr-rrr-info"><h3>What Remita reports</h3><div id="feesDueRrrGateway" class="fr-rrr-details"></div></section>
+            <section class="fr-rrr-info"><h3>Portal record</h3><div id="feesDueRrrPortal" class="fr-rrr-details"></div></section>
+        </div>
+        <div id="feesDueRrrComparison" class="fr-rrr-comparison" hidden></div>
+    </div>
+</section>
+<style>
+.fr-rrr-check{margin:0 auto 18px;max-width:1750px;padding:20px 22px;background:#fff;border:1px solid #e3eaf2;border-radius:16px;box-shadow:0 8px 24px rgba(28,51,82,.06);color:#24334d;font:13px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+.fr-rrr-check *{box-sizing:border-box}.fr-rrr-check h2,.fr-rrr-check h3,.fr-rrr-check p{margin:0;color:inherit;font-family:inherit}
+.fr-rrr-check-head{display:flex;align-items:flex-start;gap:13px}.fr-rrr-check-icon{width:42px;height:42px;flex:0 0 42px;border-radius:12px;display:grid;place-items:center;background:#eef3ff;color:#5650d9;font-size:17px}
+.fr-rrr-check-head h2{font-size:17px;font-weight:750;letter-spacing:-.3px}.fr-rrr-check-head p{margin-top:4px;max-width:850px;color:#69768c;font-size:12px}
+.fr-rrr-form{margin:18px 0 0;max-width:640px}.fr-rrr-form label{display:block;margin:0 0 6px;color:#485772;font-size:11px;font-weight:700}.fr-rrr-input-row{display:flex;gap:9px}.fr-rrr-input-row input{min-width:0;flex:1;height:44px;padding:0 13px;border:1px solid #d6deeb;border-radius:9px;color:#263550;font:inherit;font-size:14px;letter-spacing:.06em}.fr-rrr-input-row input:focus{outline:3px solid #dcd9ff;border-color:#625cff}.fr-rrr-input-row button{height:44px;padding:0 15px;border:0;border-radius:9px;background:#5d56e8;color:#fff;font:inherit;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;cursor:pointer}.fr-rrr-input-row button:disabled{opacity:.6;cursor:wait}.fr-rrr-form>small{display:block;margin-top:6px;color:#8993a5;font-size:10px}.fr-rrr-status{margin-top:8px;color:#53637c;font-size:11px}.fr-rrr-status:empty{display:none}.fr-rrr-status.is-error{color:#b53f4f}.fr-rrr-status.is-loading{color:#5751d8}
+.fr-rrr-result{margin-top:18px;padding-top:17px;border-top:1px solid #edf0f5}.fr-rrr-outcome{display:flex;align-items:flex-start;gap:11px;padding:13px 15px;border:1px solid #dfe6ef;border-radius:11px;background:#f7f9fc}.fr-rrr-outcome-mark{width:25px;height:25px;display:grid;place-items:center;border-radius:50%;background:#e8ecf4;color:#64718a;flex:0 0 25px}.fr-rrr-outcome strong{display:block;font-size:13px}.fr-rrr-outcome p{margin-top:3px;color:#68758b;font-size:11px}.fr-rrr-outcome.is-paid{background:#effaf4;border-color:#cfead9}.fr-rrr-outcome.is-paid .fr-rrr-outcome-mark{background:#d9f2e2;color:#19824e}.fr-rrr-outcome.is-pending{background:#fff8e9;border-color:#f3e2b9}.fr-rrr-outcome.is-pending .fr-rrr-outcome-mark{background:#ffedc4;color:#9c6b0c}.fr-rrr-outcome.is-failed,.fr-rrr-outcome.is-review{background:#fff3f2;border-color:#f3d4d0}.fr-rrr-outcome.is-failed .fr-rrr-outcome-mark,.fr-rrr-outcome.is-review .fr-rrr-outcome-mark{background:#ffe0dc;color:#b74538}.fr-rrr-outcome.is-unavailable{background:#f5f7fa}
+.fr-rrr-result-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}.fr-rrr-info{min-width:0;border:1px solid #e5eaf1;border-radius:11px;padding:14px}.fr-rrr-info h3{font-size:12px;font-weight:750;margin-bottom:10px}.fr-rrr-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.fr-rrr-detail{min-width:0;padding:9px 10px;border-radius:8px;background:#f7f9fc}.fr-rrr-detail small{display:block;color:#8993a5;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}.fr-rrr-detail span{display:block;margin-top:3px;color:#33435e;font-size:11px;font-weight:650;overflow-wrap:anywhere}.fr-rrr-comparison{margin-top:11px;padding:11px 13px;border-radius:9px;background:#f0f5fb;color:#53637b;font-size:11px}.fr-rrr-comparison.is-warning{background:#fff6e7;color:#805d20}.fr-rrr-comparison.is-success{background:#effaf4;color:#26734c}
+@media(max-width:650px){.fr-rrr-check{padding:16px 14px;margin:0 0 14px;border-radius:12px}.fr-rrr-check-head{gap:10px}.fr-rrr-check-head p{font-size:11px}.fr-rrr-form{margin-top:14px}.fr-rrr-input-row{flex-direction:column}.fr-rrr-input-row button{width:100%}.fr-rrr-result-grid{grid-template-columns:1fr}.fr-rrr-details{grid-template-columns:1fr 1fr}}
+</style>
+<script>
+(function(){
+    const form=document.getElementById('feesDueRrrForm');
+    if(!form)return;
+    const input=document.getElementById('feesDueRrrInput');
+    const button=document.getElementById('feesDueRrrButton');
+    const status=document.getElementById('feesDueRrrStatus');
+    const result=document.getElementById('feesDueRrrResult');
+    const outcome=document.getElementById('feesDueRrrOutcome');
+    const title=document.getElementById('feesDueRrrOutcomeTitle');
+    const message=document.getElementById('feesDueRrrOutcomeText');
+    const gatewayBox=document.getElementById('feesDueRrrGateway');
+    const portalBox=document.getElementById('feesDueRrrPortal');
+    const comparison=document.getElementById('feesDueRrrComparison');
+    let timer=null,controller=null,lastChecked='';
+    const money=value=>{const n=Number(value);return Number.isFinite(n)?new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',minimumFractionDigits:2}).format(n):'Not provided by Remita';};
+    const value=(item,fallback='Not provided')=>item===null||item===undefined||String(item).trim()===''?fallback:String(item);
+    const dateLabel=item=>{if(!item)return 'Not provided';const d=new Date(item);return Number.isNaN(d.getTime())?String(item):new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short'}).format(d);};
+    function setStatus(text,kind){status.textContent=text||'';status.className='fr-rrr-status'+(kind?' is-'+kind:'');}
+    function addDetails(target,items){target.replaceChildren();items.forEach(([label,text])=>{if(text===null||text===undefined||text==='')return;const cell=document.createElement('div');cell.className='fr-rrr-detail';const key=document.createElement('small');key.textContent=label;const val=document.createElement('span');val.textContent=String(text);cell.append(key,val);target.append(cell);});}
+    function present(data){
+        const states={paid:['Payment completed','Remita confirms that the reference was paid.','paid'],pending:['Payment still waiting','Remita has not confirmed payment yet.','pending'],failed:['Payment not completed','Remita does not show a successful payment for this reference.','failed'],review:['Staff review needed','The details returned by Remita need to be checked before anyone treats this as paid.','review'],unavailable:['Could not check right now','Remita could not be reached. No portal record was changed. Please try again shortly.','unavailable']};
+        const state=states[data.state]||states.unavailable;title.textContent=state[0];message.textContent=data.message||state[1];outcome.className='fr-rrr-outcome is-'+state[2];const mark=outcome.querySelector('.fr-rrr-outcome-mark i');if(mark)mark.className='fas '+(state[2]==='paid'?'fa-check':(state[2]==='pending'?'fa-clock':(state[2]==='failed'?'fa-xmark':(state[2]==='review'?'fa-triangle-exclamation':'fa-circle-info'))));
+        const g=data.gateway||{},p=data.portal||{};
+        addDetails(gatewayBox,[['RRR',g.rrr],['Payment status',state[0]],['Amount received',g.amount===null||g.amount===undefined?'Not provided by Remita':money(g.amount)],['Name on payment',g.payerName],['Email',g.payerEmail],['Phone',g.payerPhone],['Date paid',dateLabel(g.paymentDate)],['Payment type',p.found?p.description:null],['Remita service code',g.serviceTypeId],['Payment channel',g.paymentChannel],['Remita order number',g.orderId]]);
+        addDetails(portalBox,p.found?[
+            ['Portal record','Found'+(Number(p.count)>1?' · '+p.count+' records use this RRR':'')],['Payer',p.payerName||p.studentId||p.account],['Student ID',p.studentId],['Portal status',p.status],['Payment description',p.description],['Academic session',p.session],['Recorded amount',p.amount===null||p.amount===undefined?'Not available':money(p.amount)],['Base fee',p.baseAmount===null||p.baseAmount===undefined?'':money(p.baseAmount)],['Additional charge',p.surcharge===null||p.surcharge===undefined?'':money(p.surcharge)],['Account email',p.email],['Account phone',p.phone],['Recorded date',dateLabel(p.createdAt)],['Portal invoice number',p.id],['Remita order number',p.orderId],['Remita service code',p.serviceTypeId],['Payment method',p.paymentMethod]
+        ]:[['Portal record','Not found'],['What this means','This RRR is not currently saved in the portal payment records.']]);
+        const notes=[];
+        if(!p.found&&data.state==='paid')notes.push('Remita confirms payment, but the portal has no matching record. An authorised officer can record it from Admin payments.');
+        if(p.found&&data.state==='paid'&&String(p.status||'').toLowerCase()!=='paid')notes.push('Remita confirms payment, but the portal record is not marked as paid. Ask Accounts to review the record.');
+        if(p.found&&data.state!=='paid'&&String(p.status||'').toLowerCase()==='paid')notes.push('The portal says this payment is paid, but Remita is not confirming it as paid right now. Ask Accounts to review before making any changes.');
+        if(p.found&&data.comparison?.amountMatches===true)notes.push('The amount in Remita matches the amount recorded on the portal.');
+        if(p.found&&data.comparison?.amountMatches===false)notes.push('The Remita amount differs from the portal record. Ask Accounts to review it; this check did not change either record.');
+        if(p.found&&data.comparison?.serviceMatches===false)notes.push('The payment type in Remita differs from the portal record. Ask Accounts to review it.');
+        if(Number(p.count)>1)notes.push('More than one portal record uses this RRR. Ask Accounts to review the duplicate records.');
+        comparison.hidden=notes.length===0;comparison.textContent=notes.join(' ');comparison.className='fr-rrr-comparison'+(notes.some(x=>x.includes('differs')||x.includes('More than'))?' is-warning':(p.found&&data.state==='paid'?' is-success':''));
+        result.hidden=false;
+    }
+    async function lookup(){
+        const rrr=input.value.trim();if(!/^\d{12}$/.test(rrr)){setStatus('Enter the full 12-digit RRR to check a payment.','error');input.focus();return;}
+        if(controller)controller.abort();const requestController=new AbortController();controller=requestController;lastChecked=rrr;button.disabled=true;button.innerHTML='<i class="fas fa-spinner fa-spin" aria-hidden="true"></i><span>Checking Remita…</span>';result.hidden=true;setStatus('Checking this reference with Remita and the portal records…','loading');
+        try{const url=new URL(form.action,window.location.origin);url.searchParams.set('rrr',rrr);const response=await fetch(url.toString(),{headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'},credentials:'same-origin',signal:requestController.signal});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.message||'The reference could not be checked.');present(data);setStatus('Check complete. No payment records were changed.','');}
+        catch(error){if(error.name==='AbortError')return;result.hidden=true;setStatus(error.message||'Could not check this reference. Please try again shortly.','error');}
+        finally{if(controller===requestController){button.disabled=false;button.innerHTML='<i class="fas fa-search" aria-hidden="true"></i><span>Check payment</span>';}}
+    }
+    form.addEventListener('submit',event=>{event.preventDefault();if(timer)clearTimeout(timer);lookup();});
+    input.addEventListener('input',()=>{input.value=input.value.replace(/\D/g,'').slice(0,12);if(controller)controller.abort();lastChecked='';result.hidden=true;if(timer)clearTimeout(timer);if(input.value.length===12){setStatus('Checking the 12-digit reference…','loading');timer=setTimeout(()=>{if(input.value.length===12&&input.value!==lastChecked)lookup();},300);}else setStatus(input.value.length?'Enter '+(12-input.value.length)+' more digit'+(12-input.value.length===1?'':'s')+'.':'','');});
+})();
+</script>
 <!-- Bulk Verify RRR Modal -->
 <div id="bulkVerifyModal" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="myModalLabel"
     aria-hidden="true">

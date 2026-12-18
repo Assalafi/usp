@@ -88,6 +88,95 @@ class FeesDueController extends Controller
     }
 
     /**
+     * Read-only lookup for one Remita reference from the Fees Due workspace.
+     * It displays gateway and local invoice details without changing records.
+     */
+    public function lookupFeesDueRemitaReference(Request $request)
+    {
+        if (!$this->canAccessAdminPaymentDesk()) {
+            return response()->json(['message' => 'You do not have permission to check payment references.'], 403);
+        }
+
+        $validated = $request->validate(['rrr' => ['required', 'regex:/^\d{12}$/']]);
+        $rrr = trim((string) $validated['rrr']);
+        $invoiceQuery = DB::table('invoices')->where('rrr', $rrr);
+        $localCount = (clone $invoiceQuery)->count();
+        $invoice = (clone $invoiceQuery)->orderByDesc('id')->first([
+            'id', 'username', 'name', 'email', 'phone', 'description', 'session',
+            'amount', 'base_amount', 'surcharge_amount', 'rrr', 'orderId',
+            'serviceTypeId', 'status', 'payment_method', 'created_at', 'updated_at',
+        ]);
+
+        try {
+            $gateway = app(\App\Services\RemitaVerificationService::class)->lookupReference(
+                $rrr,
+                (string) SystemSettingsController::getRemitaBaseUrl(),
+                (string) config('services.remita.merchant_id'),
+                (string) config('services.remita.api_key')
+            );
+        } catch (\Throwable $exception) {
+            Log::warning('Fees Due RRR lookup failed', ['exception_type' => get_class($exception)]);
+            $gateway = ['state' => 'unavailable'];
+        }
+
+        $state = (string) ($gateway['state'] ?? 'unavailable');
+        $messages = [
+            'paid' => 'Remita confirms that this payment was completed.',
+            'pending' => 'Remita has not confirmed this payment yet. If the payer was debited, ask them to wait before paying again.',
+            'failed' => 'Remita does not show a successful payment for this reference.',
+            'review' => 'Remita returned details that need a staff review before this payment can be confirmed.',
+            'unavailable' => 'The payment service could not be reached. No portal record was changed; please try again shortly.',
+        ];
+
+        $gatewayAmount = is_numeric($gateway['amount'] ?? null) ? round((float) $gateway['amount'], 2) : null;
+        $portalAmount = $invoice && is_numeric($invoice->amount ?? null) ? round((float) $invoice->amount, 2) : null;
+        $portalService = trim((string) ($invoice->serviceTypeId ?? ''));
+        $gatewayService = trim((string) ($gateway['serviceTypeId'] ?? ''));
+        $studentId = $invoice
+            ? (string) DB::table('students')->where('user_id', $invoice->username)->value('username')
+            : '';
+
+        return response()->json([
+            'ok' => true,
+            'message' => $messages[$state] ?? $messages['unavailable'],
+            'state' => $state,
+            'gateway' => collect($gateway)->only([
+                'rrr', 'status', 'amount', 'orderId', 'serviceTypeId', 'payerName',
+                'payerEmail', 'payerPhone', 'paymentDate', 'paymentChannel',
+            ])->all(),
+            'portal' => $invoice ? [
+                'found' => true,
+                'count' => $localCount,
+                'id' => (string) $invoice->id,
+                'account' => (string) ($invoice->username ?? ''),
+                'studentId' => $studentId,
+                'payerName' => (string) ($invoice->name ?? ''),
+                'email' => (string) ($invoice->email ?? ''),
+                'phone' => (string) ($invoice->phone ?? ''),
+                'description' => (string) ($invoice->description ?? ''),
+                'session' => (string) ($invoice->session ?? ''),
+                'amount' => $portalAmount,
+                'baseAmount' => is_numeric($invoice->base_amount ?? null) ? (float) $invoice->base_amount : null,
+                'surcharge' => is_numeric($invoice->surcharge_amount ?? null) ? (float) $invoice->surcharge_amount : null,
+                'rrr' => (string) ($invoice->rrr ?? ''),
+                'orderId' => (string) ($invoice->orderId ?? ''),
+                'serviceTypeId' => $portalService,
+                'status' => (string) ($invoice->status ?? ''),
+                'paymentMethod' => (string) ($invoice->payment_method ?? ''),
+                'createdAt' => $invoice->created_at ?? null,
+                'updatedAt' => $invoice->updated_at ?? null,
+            ] : ['found' => false, 'count' => 0],
+            'comparison' => [
+                'amountMatches' => $gatewayAmount !== null && $portalAmount !== null
+                    ? (int) round($gatewayAmount * 100) === (int) round($portalAmount * 100) : null,
+                'serviceMatches' => $invoice && $gatewayService !== '' && $portalService !== ''
+                    ? $gatewayService === $portalService : null,
+                'rrrMatches' => isset($gateway['rrr']) ? (string) $gateway['rrr'] === $rrr : null,
+            ],
+        ]);
+    }
+
+    /**
      * Return a cached cross-school collection overview for the Fees Due page.
      * The page loads this endpoint asynchronously so a slow external school
      * system never blocks the UG invoice table.
