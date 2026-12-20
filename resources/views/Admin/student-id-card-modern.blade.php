@@ -822,7 +822,7 @@
             mediaPanel.insertAdjacentElement('afterend', toggle);
         }
         mediaPanel.hidden = app.dataset.canMedia !== '1';
-        $('idcIssuePanel').hidden = app.dataset.canMarkIssue !== '1';
+        $('idcIssuePanel').hidden = !student.issue;
         const missing = Array.isArray(student.missing_media) ? student.missing_media : [];
         const status = $('idcPreviewInfo').querySelector('.idc-profile-status');
         if (status) {
@@ -832,6 +832,8 @@
                 : (student.media_ready ? '<i class="fas fa-circle-check"></i> Documents ready' : '<i class="fas fa-circle-exclamation"></i> Missing ' + missing.join(' and '));
         }
         const issuePanel = $('idcIssuePanel');
+        const issueTitle = issuePanel.querySelector('.idc-detail-section-title span');
+        if (issueTitle) issueTitle.textContent = 'Open ID-card issue';
         const existing = issuePanel.querySelector('.idc-issue-note');
         if (existing) existing.remove();
         if (student.issue) {
@@ -1164,3 +1166,8 @@
         window.addEventListener('load', alignStudentDetailsDialog, { once: true });
     })();
 </script>
+<style>
+/* Rejections carry their correction note; keep only an existing issue's note and resolve action. */
+#idcIssuePanel > .idc-editor-help,
+#idcIssuePanel > #idcIssueForm{display:none!important}
+</style>
