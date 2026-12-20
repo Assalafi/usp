@@ -354,6 +354,7 @@
 })();
 </script>
 <style>
+.swal2-container{z-index:20000!important}
 .ms-permission-cards{grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
 .ms-permission-card{position:relative;min-width:0;min-height:76px;padding:11px 12px;border-radius:14px;gap:10px}
 .ms-permission-card .ms-permission-icon{width:36px;height:36px;flex:0 0 36px}
