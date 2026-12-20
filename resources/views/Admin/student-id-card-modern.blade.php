@@ -327,6 +327,7 @@
             if (window.Swal?.fire) await window.Swal.fire({icon:'success', title:'Review saved', text:json.message || 'The card review was saved.', timer:1800, showConfirmButton:false, customClass:{popup:'idc-swal-popup'}});
             else await feedback('success','Review saved',json.message || 'The card review was saved.');
             app.querySelector('.idc-tab.active')?.click();
+            app.dispatchEvent(new Event('idc:review-saved'));
         } catch (error) { await feedback('error','Could not save review',error.message); button.disabled = false; button.innerHTML = original; }
     };
     const enhance = () => {
@@ -340,22 +341,10 @@
             const actions = tr.querySelector('.idc-action-group');
             if (!actions) return;
             actions.querySelectorAll('.idc-generate').forEach(button => { if (!row.can_generate) { button.disabled = true; button.title = 'Verification and production approval are required first.'; button.classList.remove('primary'); button.classList.add('soft'); } });
-            if (row.can_verify && app.dataset.canVerify === '1') {
-                if (!actions.querySelector('[data-review="verify"]')) {
-                    const verify = document.createElement('button'); verify.type='button'; verify.className='idc-btn primary'; verify.dataset.review='verify'; verify.dataset.decision='verified'; verify.innerHTML='<i class="fas fa-check"></i> Verify'; actions.appendChild(verify);
-                    const reject = document.createElement('button'); reject.type='button'; reject.className='idc-btn danger'; reject.dataset.review='verify'; reject.dataset.decision='rejected'; reject.innerHTML='<i class="fas fa-xmark"></i> Reject'; actions.appendChild(reject);
-                }
-            }
-            if (row.can_approve && app.dataset.canApprove === '1') {
-                if (!actions.querySelector('[data-review="approve"]')) {
-                    const approve = document.createElement('button'); approve.type='button'; approve.className='idc-btn primary'; approve.dataset.review='approve'; approve.dataset.decision='approved'; approve.innerHTML='<i class="fas fa-stamp"></i> Approve'; actions.appendChild(approve);
-                    const reject = document.createElement('button'); reject.type='button'; reject.className='idc-btn danger'; reject.dataset.review='approve'; reject.dataset.decision='rejected'; reject.innerHTML='<i class="fas fa-xmark"></i> Reject'; actions.appendChild(reject);
-                }
-            }
         });
     };
     const rows = document.getElementById('idcRows');
-    rows?.addEventListener('click', event => { const button = event.target.closest('[data-review]'); if (!button) return; const index = [...rows.children].indexOf(button.closest('tr')); const row = (app.idCardRows || [])[index]; if (row) review(row, button.dataset.review, button.dataset.decision, button); });
+    app.addEventListener('click', event => { const button = event.target.closest('[data-review]'); if (!button) return; const studentId = document.getElementById('idcMediaStudent')?.value; const row = (app.idCardRows || []).find(item => String(item.student_id) === String(studentId)); if (row) review(row, button.dataset.review, button.dataset.decision, button); });
     if (rows) new MutationObserver(() => setTimeout(enhance, 0)).observe(rows, {childList:true});
     const style = document.createElement('style'); style.textContent = '.idc-status.verified{background:#e8f5ff;color:#1769aa}.idc-status.approved{background:#e8f8ee;color:#157447}.idc-status.rejected{background:#fff0f0;color:#b43c4a}.idc-status.ready{background:#e7f8ef;color:#147a5d}.idc-status.collected{background:#edf1ff;color:#4b56a9}'; document.head.appendChild(style);
     setTimeout(enhance, 50);
@@ -444,6 +433,10 @@
     const actions = document.createElement('div');
     actions.className = 'idc-modal-actions';
     actions.innerHTML = '<button type="button" class="sic-button" id="idcModalBack"><i class="fas fa-arrow-left"></i> Back to list</button>'
+        + '<button type="button" class="idc-btn primary" id="idcModalVerify" data-review="verify" data-decision="verified"><i class="fas fa-check"></i> Verify</button>'
+        + '<button type="button" class="idc-btn danger" id="idcModalRejectVerify" data-review="verify" data-decision="rejected"><i class="fas fa-xmark"></i> Reject verification</button>'
+        + '<button type="button" class="idc-btn primary" id="idcModalApprove" data-review="approve" data-decision="approved"><i class="fas fa-stamp"></i> Approve</button>'
+        + '<button type="button" class="idc-btn danger" id="idcModalRejectApprove" data-review="approve" data-decision="rejected"><i class="fas fa-xmark"></i> Reject approval</button>'
         + '<button type="button" class="sic-button soft" id="idcModalMedia"><i class="fas fa-pen-to-square"></i> Update documents</button>'
         + '<button type="button" class="sic-button soft" id="idcModalCollect"><i class="fas fa-hand-holding-heart"></i> Mark collected</button>'
         + '<button type="button" class="sic-button primary" id="idcModalGenerate"><i class="fas fa-print"></i> Generate ID card</button>';
@@ -467,6 +460,10 @@
             ? (row.collected ? 'This card has been generated and collected.' : 'This card has been generated and is ready for collection.')
             : (canGenerate ? 'All required documents are present. You can generate this card.' : 'Complete the missing photo or signature before generating this card.');
         media.hidden = app.dataset.canMedia !== '1';
+        $('idcModalVerify').hidden = app.dataset.canVerify !== '1' || !row?.can_verify;
+        $('idcModalRejectVerify').hidden = app.dataset.canVerify !== '1' || !row?.can_verify;
+        $('idcModalApprove').hidden = app.dataset.canApprove !== '1' || !row?.can_approve;
+        $('idcModalRejectApprove').hidden = app.dataset.canApprove !== '1' || !row?.can_approve;
         collect.hidden = app.dataset.canCollect !== '1' || !row?.generated || !!row?.collected;
         generate.hidden = app.dataset.canIssue !== '1' || !!row?.generated;
         generate.disabled = !canGenerate;
@@ -503,6 +500,7 @@
     });
     const observer = new MutationObserver(() => setTimeout(setActions, 160));
     observer.observe($('idcOverlay'), {attributes:true, attributeFilter:['class']});
+    app.addEventListener('idc:review-saved', () => setTimeout(setActions, 250));
     document.addEventListener('click', event => { if (event.target.closest('.idc-preview')) setTimeout(setActions, 450); });
     setActions();
 })();
