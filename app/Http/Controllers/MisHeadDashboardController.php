@@ -383,7 +383,7 @@ class MisHeadDashboardController extends Controller
             ->where('s.unit_id', self::UNIT_ID)
             ->where('s.status', '1')
             ->select([
-                's.id', 's.username', 's.name', 's.staff_category', 's.appointment',
+                's.id', 's.username', 's.name', 's.staff_category', 's.appointment', 's.unit_id',
                 's.department', 's.phone', 's.email', 's.picture',
                 DB::raw("COALESCE(NULLIF(s.current_rank, ''), NULLIF(d.name, '')) as designation"),
             ]);
