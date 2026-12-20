@@ -940,6 +940,7 @@ Route::get('/mis-head/staff', [MisHeadDashboardController::class, 'staff'])->nam
 Route::get('/mis-head/records', [MisHeadDashboardController::class, 'records'])->name('mis-head.records')->middleware('role');
 Route::get('/mis-head/records/data', [MisHeadDashboardController::class, 'recordsData'])->name('mis-head.records.data')->middleware('role');
 Route::post('/mis-head/staff/assign', [MisHeadDashboardController::class, 'assignSupport'])->name('mis-head.staff.assign')->middleware('role');
+Route::post('/mis-head/staff/access', [MisHeadDashboardController::class, 'saveSupportAccess'])->name('mis-head.staff.access')->middleware('role');
 Route::post('/mis-head/staff/remove', [MisHeadDashboardController::class, 'removeSupport'])->name('mis-head.staff.remove')->middleware('role');
 Route::post('/mis-head/staff/bulk-assign', [MisHeadDashboardController::class, 'bulkAssignSupport'])->name('mis-head.staff.bulk-assign')->middleware('role');
 Route::post('/mis-head/staff/bulk-remove', [MisHeadDashboardController::class, 'bulkRemoveSupport'])->name('mis-head.staff.bulk-remove')->middleware('role');

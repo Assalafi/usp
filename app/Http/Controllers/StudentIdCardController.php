@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Student;
 use App\Support\PortalPermission;
+use App\Support\IdCardAudit;
 use App\Services\ProfilePhotoProcessor;
 use Dompdf\Dompdf;
 use Dompdf\Options;
@@ -412,6 +413,7 @@ class StudentIdCardController extends Controller
                 }
                 Student::whereKey($student->id)->update($updates);
             });
+            IdCardAudit::record('documents_updated', 'student', $student->id, ['student_number' => (string) $student->id_no, 'photo_changed' => $request->hasFile('picture') || $request->boolean('process_existing'), 'signature_changed' => $request->hasFile('signiture')]);
             $this->bumpQueueVersion();
             return response()->json(['message' => 'Student document(s) updated successfully.']);
         } catch (ValidationException $e) {
@@ -441,7 +443,7 @@ class StudentIdCardController extends Controller
         if (!$student) {
             return response()->json(['message' => 'Student record was not found.'], 404);
         }
-        DB::table('student_id_card_issues')->insert([
+        $issueId = DB::table('student_id_card_issues')->insertGetId([
             'student_id' => $student->id,
             'username' => $student->username,
             'session' => $request->input('session') ?: DB::table('session')->where('status', '1')->value('title'),
@@ -451,6 +453,7 @@ class StudentIdCardController extends Controller
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+        IdCardAudit::record('issue_recorded', 'student', $student->id, ['issue_id' => $issueId, 'description' => trim((string) $request->input('description'))]);
         $this->bumpQueueVersion();
         return response()->json(['message' => 'The ID-card issue was recorded.']);
     }
@@ -473,6 +476,7 @@ class StudentIdCardController extends Controller
         if (!$updated) {
             return response()->json(['message' => 'The issue is already resolved or could not be found.'], 404);
         }
+        IdCardAudit::record('issue_resolved', 'student_issue', (int) $request->issue_id);
         $this->bumpQueueVersion();
         return response()->json(['message' => 'The ID-card issue was resolved.']);
     }
@@ -724,6 +728,7 @@ class StudentIdCardController extends Controller
                 return ['student_id' => $student->id, 'session' => $session, 'decision' => $decision];
             });
             $this->bumpQueueVersion();
+            IdCardAudit::record($stage . '_' . $result['decision'], 'student', $result['student_id'], ['session' => $result['session'], 'comment' => $request->input('comment')]);
             return response()->json(['message' => $result['decision'] === 'rejected' ? 'The card was returned with your correction note.' : ($stage === 'verify' ? 'The card documents were verified.' : 'The card was approved for production.'), 'result' => $result]);
         } catch (\Throwable $exception) {
             return response()->json(['message' => $exception->getMessage() ?: 'The card review could not be completed.'], 422);
@@ -748,6 +753,7 @@ class StudentIdCardController extends Controller
             'resubmitted_at' => now(), 'updated_at' => now(),
         ]);
         if (!$updated) return response()->json(['message' => 'The card could not be returned to review. Please try again.'], 422);
+        IdCardAudit::record('resubmitted', 'student', $student->id, ['session' => $status['session']]);
         $this->bumpQueueVersion();
         return response()->json(['message' => 'Your ID-card request has been submitted again for review.']);
     }
@@ -840,9 +846,11 @@ class StudentIdCardController extends Controller
                     'student_name' => $student->fullname ?: 'Student',
                     'username' => $student->username ?: $student->id_no,
                     'session' => $session,
+                    'source' => $source,
                     'card_url' => url('/id card/' . $student->id),
                 ];
             });
+            IdCardAudit::record('card_generated', 'student', $result['student_id'], ['session' => $request->session, 'source' => $result['source']]);
 
             $this->bumpQueueVersion();
             return response()->json(['message' => 'ID card marked as generated.', 'result' => $result]);
@@ -930,6 +938,7 @@ class StudentIdCardController extends Controller
         if (!$updated) {
             return response()->json(['message' => 'This card is either not generated yet or has already been marked as collected.'], 422);
         }
+        IdCardAudit::record('card_collected', 'student', (int) $request->student_id, ['session' => (string) $request->session]);
         $this->bumpQueueVersion();
         return response()->json(['message' => 'The student card was marked as collected.']);
     }
@@ -951,7 +960,7 @@ class StudentIdCardController extends Controller
 
         $done = 0;
         foreach ($items as $item) {
-            $done += (int) DB::transaction(function () use ($item): int {
+            $collected = (int) DB::transaction(function () use ($item): int {
                 $row = DB::table('student_id_card_generations')
                     ->where('student_id', (int) $item['student_id'])
                     ->where('session', (string) $item['session'])
@@ -965,6 +974,8 @@ class StudentIdCardController extends Controller
                     'updated_at' => now(),
                 ]);
             });
+            $done += $collected;
+            if ($collected > 0) IdCardAudit::record('card_collected', 'student', (int) $item['student_id'], ['session' => (string) $item['session'], 'bulk' => true]);
         }
         $this->bumpQueueVersion();
         return response()->json(['message' => $done . ' student card(s) marked as collected.', 'done' => $done]);
@@ -986,6 +997,7 @@ class StudentIdCardController extends Controller
             ->where('student_id', (int) $request->student_id)
             ->where('session', (string) $request->session)
             ->delete();
+        IdCardAudit::record('generation_record_reset', 'student', (int) $request->student_id, ['session' => (string) $request->session]);
         $this->bumpQueueVersion();
         return response()->json(['message' => 'The card was returned to the awaiting list.']);
     }

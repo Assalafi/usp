@@ -2,6 +2,8 @@
     $staffList = collect($misStaff ?? []);
     $supportCount = (int) ($misSupportCount ?? $staffList->filter(fn ($member) => strtoupper(trim((string) ($member->appointment ?? ''))) === 'MIS SUPPORT')->count());
     $availableCount = (int) ($misAvailableCount ?? $staffList->filter(fn ($member) => in_array(strtoupper(trim((string) ($member->appointment ?? ''))), ['', 'STAFF'], true))->count());
+    $permissionDefinitions = $misPermissionDefinitions ?? [];
+    $permissionGroups = collect($permissionDefinitions)->groupBy('group');
 @endphp
 
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
@@ -32,6 +34,16 @@
             <article class="ms-stat ms-stat-green"><span class="ms-stat-icon"><i class="fas fa-user-check"></i></span><div><strong id="msSupportCount">{{ $supportCount }}</strong><span>MIS Support assigned</span></div></article>
             <article class="ms-stat ms-stat-amber"><span class="ms-stat-icon"><i class="fas fa-user-plus"></i></span><div><strong id="msAvailableCount">{{ $availableCount }}</strong><span>Available to assign</span></div></article>
             <article class="ms-stat ms-stat-slate"><span class="ms-stat-icon"><i class="fas fa-layer-group"></i></span><div><strong id="msVisibleCount">{{ $staffList->count() }}</strong><span>Showing in this view</span></div></article>
+        </section>
+
+        <section class="ms-permission-summary" aria-label="MIS Support access summary">
+            <div class="ms-summary-heading"><div><span class="ms-section-label">Access overview</span><h2>Permissions given to MIS Support</h2><p>Choose a permission to see the staff members who have it. Every grant includes View records.</p></div><span class="ms-summary-note"><i class="fas fa-shield-alt"></i> MIS-only access</span></div>
+            <div class="ms-permission-cards">
+                @foreach($permissionGroups as $group => $definitions)
+                    @php $groupKey = IlluminateSupportStr::slug($group); $count = $staffList->filter(fn($member) => in_array($groupKey === 'basics' ? 'view' : '', $member->mis_permissions ?? [], true) || collect($definitions)->keys()->intersect($member->mis_permissions ?? [])->isNotEmpty())->count(); @endphp
+                    <button type="button" class="ms-permission-card" data-permission-filter="{{ $groupKey }}"><span class="ms-permission-icon"><i class="fas fa-{{ $groupKey === 'basics' ? 'eye' : ($groupKey === 'review' ? 'clipboard-check' : ($groupKey === 'production' ? 'print' : ($groupKey === 'documents' ? 'file-signature' : ($groupKey === 'collection' ? 'hand-holding' : ($groupKey === 'issues' ? 'triangle-exclamation' : ($groupKey === 'inventory' ? 'boxes-stacked' : 'chart-line')))))) }}"></i></span><span><strong>{{ $count }}</strong><small>{{ $group }}</small></span></button>
+                @endforeach
+            </div>
         </section>
 
         <section class="ms-panel">
@@ -70,22 +82,24 @@
                                 $category = trim((string) ($staff->staff_category ?? ''));
                                 $searchText = strtolower(trim(($staff->name ?? '') . ' ' . ($staff->username ?? '') . ' ' . ($staff->designation ?? '') . ' ' . $category));
                             @endphp
-                            <tr class="ms-row" data-search="{{ $searchText }}" data-responsibility="{{ $isSupport ? 'support' : ($isAvailable ? 'available' : 'other') }}" data-category="{{ strtolower($category) }}">
+                            @php $memberPermissions = $staff->mis_permissions ?? []; $permissionGroupsForRow = collect($permissionDefinitions)->filter(fn($definition, $key) => in_array($key, $memberPermissions, true))->pluck('group')->map(fn($group) => IlluminateSupportStr::slug($group))->unique()->values()->all(); @endphp
+                            <tr class="ms-row" data-search="{{ $searchText }}" data-responsibility="{{ $isSupport ? 'support' : ($isAvailable ? 'available' : 'other') }}" data-category="{{ strtolower($category) }}" data-permissions="{{ implode(',', $memberPermissions) }}" data-permission-groups="{{ implode(',', $permissionGroupsForRow) }}">
                                 <td data-label="Select" class="ms-select-col">@if($isSupport || $isAvailable)<input type="checkbox" class="ms-row-check" value="{{ $staff->id }}" data-kind="{{ $isSupport ? 'support' : 'available' }}" aria-label="Select {{ $staff->name ?: $staff->username }}">@else<span class="ms-check-disabled"><i class="fas fa-lock"></i></span>@endif</td>
                                 <td data-label="Staff member"><div class="ms-person"><span class="ms-avatar">@if (!empty($staff->picture))<img src="{{ asset('storage/picture/' . $staff->picture) }}" alt="">@else<i class="fas fa-user"></i>@endif</span><span><strong>{{ $staff->name ?: 'Unnamed staff member' }}</strong><small>{{ $staff->username ?: 'No staff number' }}@if($staff->designation)<em>{{ $staff->designation }}</em>@endif</small></span></div></td>
                                 <td data-label="Responsibility">@if($isSupport)<span class="ms-status ms-status-support"><i class="fas fa-check"></i> MIS Support</span>@elseif($isAvailable)<span class="ms-status ms-status-available"><i class="fas fa-circle"></i> Available</span>@else<span class="ms-status ms-status-other"><i class="fas fa-lock"></i> {{ ucwords(strtolower((string) $staff->appointment)) }}</span>@endif</td>
                                 <td data-label="Category" class="ms-muted">{{ $category ?: 'Not recorded' }}</td>
-                                <td data-label="Contact" class="ms-contact"><span>{{ $staff->phone ?: 'No phone recorded' }}</span><small>{{ $staff->email ?: 'No email recorded' }}</small></td>
-                                <td data-label="Action" class="ms-action-col">@if($isSupport)<form method="POST" action="{{ route('mis-head.staff.remove') }}" class="ms-action-form"><input type="hidden" name="_token" value="{{ csrf_token() }}"><input type="hidden" name="staff_id" value="{{ $staff->id }}"><button type="submit" class="ms-btn ms-btn-remove" data-confirm="Remove MIS Support responsibility from this staff member?"><i class="fas fa-user-minus"></i> Remove</button></form>@elseif($isAvailable)<form method="POST" action="{{ route('mis-head.staff.assign') }}" class="ms-action-form"><input type="hidden" name="_token" value="{{ csrf_token() }}"><input type="hidden" name="staff_id" value="{{ $staff->id }}"><button type="submit" class="ms-btn ms-btn-assign" data-confirm="Assign this staff member as MIS Support?"><i class="fas fa-user-check"></i> Assign</button></form>@else<span class="ms-no-action">Already assigned</span>@endif</td>
+                                <td data-label="Access" class="ms-access-cell">@if($isSupport)<div class="ms-access-chips">@foreach($memberPermissions as $permission)<span class="ms-access-chip">{{ $permissionDefinitions[$permission]['label'] ?? ucwords(str_replace('_',' ',$permission)) }}</span>@endforeach</div>@else<span class="ms-muted">Not assigned</span>@endif</td>
+                                <td data-label="Action" class="ms-action-col">@if($isSupport)<button type="button" class="ms-btn ms-btn-assign ms-open-access" data-staff-id="{{ $staff->id }}" data-staff-name="{{ e($staff->name ?: $staff->username) }}" data-permissions="{{ e(json_encode($memberPermissions)) }}"><i class="fas fa-sliders-h"></i> Edit access</button><form method="POST" action="{{ route('mis-head.staff.remove') }}" class="ms-action-form"><input type="hidden" name="_token" value="{{ csrf_token() }}"><input type="hidden" name="staff_id" value="{{ $staff->id }}"><button type="submit" class="ms-btn ms-btn-remove" data-confirm="Remove MIS Support responsibility and its custom access from this staff member?"><i class="fas fa-user-minus"></i> Remove</button></form>@elseif($isAvailable)<button type="button" class="ms-btn ms-btn-assign ms-open-access" data-staff-id="{{ $staff->id }}" data-staff-name="{{ e($staff->name ?: $staff->username) }}" data-permissions="{{ e(json_encode(['view'])) }}"><i class="fas fa-user-check"></i> Assign & choose access</button>@else<span class="ms-no-action">Already assigned</span>@endif</td>
                             </tr>
                         @empty
-                            <tr><td colspan="6"><div class="ms-empty"><i class="fas fa-users-slash"></i><strong>No active staff found</strong><span>No active staff members are currently attached to unit 35.</span></div></td></tr>
+                            <tr><td colspan="7"><div class="ms-empty"><i class="fas fa-users-slash"></i><strong>No active staff found</strong><span>No active staff members are currently attached to unit 35.</span></div></td></tr>
                         @endforelse
                     </tbody>
                 </table>
             </div>
             <div class="ms-no-results" id="msNoResults" hidden><i class="fas fa-search"></i><strong>No staff match these filters</strong><span>Try a different name, responsibility or category.</span></div>
         </section>
+        <div class="ms-access-modal" id="msAccessModal" hidden><div class="ms-access-dialog" role="dialog" aria-modal="true" aria-labelledby="msAccessTitle"><button type="button" class="ms-access-close" id="msAccessClose" aria-label="Close"><i class="fas fa-times"></i></button><span class="ms-section-label">MIS Support access</span><h2 id="msAccessTitle">Choose staff permissions</h2><p class="ms-access-intro">Select only the duties this person should perform. These settings apply to the MIS ID-card centre only.</p><form method="POST" action="{{ route('mis-head.staff.access') }}" id="msAccessForm"><input type="hidden" name="_token" value="{{ csrf_token() }}"><input type="hidden" name="staff_id" id="msAccessStaffId"><div class="ms-access-grid">@foreach($permissionDefinitions as $key => $definition)<label class="ms-permission-option"><input type="checkbox" name="permissions[]" value="{{ $key }}" data-permission-checkbox="{{ $key }}" {{ $key === 'view' ? 'checked disabled' : '' }}><span><strong>{{ $definition['label'] }}</strong><small>{{ $definition['help'] }}</small></span></label>@endforeach</div><div class="ms-access-footer"><span><i class="fas fa-info-circle"></i> View records is always required.</span><button type="submit" class="ms-btn ms-btn-assign"><i class="fas fa-save"></i> Save access</button></div></form></div></div>
     </div>
 </div>
 
@@ -139,6 +153,9 @@
     .ms-no-action{display:block}
 }
 </style>
+<style>
+.ms-permission-summary{background:#fff;border:1px solid #dfe8f2;border-radius:20px;padding:22px 25px;margin:18px 0;box-shadow:0 12px 28px rgba(32,65,99,.07)}.ms-summary-heading{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.ms-summary-heading h2{margin:0;color:#132f53;font-size:1.25rem}.ms-summary-heading p{margin:5px 0 0;color:#71839a;font-size:.8rem}.ms-summary-note{color:#167648;background:#eaf9f1;border-radius:999px;padding:8px 12px;font-size:.7rem;font-weight:800;white-space:nowrap}.ms-permission-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:17px}.ms-permission-card{display:flex;align-items:center;gap:10px;text-align:left;border:1px solid #e0e9f3;background:#fbfdff;border-radius:13px;padding:12px;cursor:pointer;color:#294969;transition:.15s}.ms-permission-card:hover,.ms-permission-card.is-selected{border-color:#1689d0;background:#eef8ff;transform:translateY(-1px)}.ms-permission-card strong{display:block;color:#132f53;font-size:1.2rem;line-height:1}.ms-permission-card small{display:block;color:#71839a;font-size:.67rem;margin-top:4px}.ms-permission-icon{display:grid;place-items:center;width:35px;height:35px;flex:0 0 35px;border-radius:10px;background:#e3f2ff;color:#1689d0}.ms-access-chips{display:flex;flex-wrap:wrap;gap:4px;max-width:270px}.ms-access-chip{background:#eef7ff;color:#126d9d;border:1px solid #d4eaf8;border-radius:999px;padding:4px 7px;font-size:.62rem;font-weight:800}.ms-access-cell{min-width:190px}.ms-action-col .ms-btn+form{margin-top:6px}.ms-access-modal{position:fixed;inset:0;z-index:10000;background:rgba(13,37,61,.62);display:grid;place-items:center;padding:18px}.ms-access-modal[hidden]{display:none}.ms-access-dialog{position:relative;width:min(720px,100%);max-height:min(90vh,760px);overflow:auto;background:#fff;border-radius:20px;padding:27px;box-shadow:0 24px 70px rgba(0,0,0,.28)}.ms-access-close{position:absolute;right:18px;top:18px;width:36px;height:36px;border:1px solid #dce8f3;background:#f7faff;border-radius:10px;color:#54718d;cursor:pointer}.ms-access-dialog h2{margin:4px 0;color:#132f53;font-size:1.4rem}.ms-access-intro{margin:0 35px 18px 0;color:#71839a;font-size:.8rem}.ms-access-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ms-permission-option{display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid #e2eaf2;border-radius:12px;background:#fbfdff;cursor:pointer}.ms-permission-option input{margin-top:3px;accent-color:#087ab6}.ms-permission-option strong{display:block;color:#183856;font-size:.78rem}.ms-permission-option small{display:block;color:#8495a8;font-size:.68rem;line-height:1.35;margin-top:3px}.ms-access-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:18px;padding-top:15px;border-top:1px solid #e8eef5;color:#71839a;font-size:.7rem}@media(max-width:600px){.ms-permission-summary{padding:17px 14px;border-radius:16px}.ms-summary-heading{flex-direction:column}.ms-permission-cards{grid-template-columns:1fr 1fr;gap:8px}.ms-permission-card{padding:9px}.ms-permission-icon{width:30px;height:30px;flex-basis:30px}.ms-access-grid{grid-template-columns:1fr}.ms-access-dialog{padding:22px 16px;border-radius:16px}.ms-access-footer{align-items:flex-start;flex-direction:column}.ms-access-footer .ms-btn{width:100%}}
+</style>
 
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script>
@@ -157,6 +174,11 @@
     const selectAll = document.getElementById('msSelectAll');
     const selectedCount = document.getElementById('msSelectedCount');
     const bulkForms = Array.from(document.querySelectorAll('.ms-bulk-form'));
+    const accessModal = document.getElementById('msAccessModal');
+    const accessForm = document.getElementById('msAccessForm');
+    const accessStaffId = document.getElementById('msAccessStaffId');
+    const accessTitle = document.getElementById('msAccessTitle');
+    let permissionFilter = 'all';
 
     function selectedChecks(kind) {
         return checks.filter(function (check) {
@@ -189,7 +211,8 @@
         rows.forEach(function (row) {
             const show = (!query || (row.dataset.search || '').includes(query))
                 && (selectedResponsibility === 'all' || row.dataset.responsibility === selectedResponsibility)
-                && (selectedCategory === 'all' || row.dataset.category === selectedCategory);
+                && (selectedCategory === 'all' || row.dataset.category === selectedCategory)
+                && (permissionFilter === 'all' || (row.dataset.permissionGroups || '').split(',').includes(permissionFilter));
             row.classList.toggle('is-hidden', !show);
             if (show) count++;
         });
@@ -206,6 +229,8 @@
         if (search) search.value = '';
         if (responsibility) responsibility.value = 'all';
         if (category) category.value = 'all';
+        permissionFilter = 'all';
+        document.querySelectorAll('.ms-permission-card').forEach(card => card.classList.remove('is-selected'));
         applyFilters();
     });
     filterToggle?.addEventListener('click', function () {
@@ -217,6 +242,34 @@
     });
 
     checks.forEach(function (check) { check.addEventListener('change', syncBulkActions); });
+
+    document.querySelectorAll('.ms-permission-card').forEach(function (card) {
+        card.addEventListener('click', function () {
+            permissionFilter = permissionFilter === card.dataset.permissionFilter ? 'all' : card.dataset.permissionFilter;
+            document.querySelectorAll('.ms-permission-card').forEach(item => item.classList.toggle('is-selected', item === card && permissionFilter !== 'all'));
+            applyFilters();
+        });
+    });
+
+    function closeAccess() { if (accessModal) accessModal.hidden = true; document.body.style.overflow = ''; }
+    document.getElementById('msAccessClose')?.addEventListener('click', closeAccess);
+    accessModal?.addEventListener('click', function (event) { if (event.target === accessModal) closeAccess(); });
+    document.querySelectorAll('.ms-open-access').forEach(function (button) {
+        button.addEventListener('click', function () {
+            if (!accessModal || !accessForm) return;
+            accessStaffId.value = button.dataset.staffId || '';
+            accessTitle.textContent = 'Access for ' + (button.dataset.staffName || 'staff member');
+            let permissions = [];
+            try { permissions = JSON.parse(button.dataset.permissions || '[]'); } catch (e) {}
+            accessForm.querySelectorAll('[data-permission-checkbox]').forEach(function (check) { check.checked = check.dataset.permissionCheckbox === 'view' || permissions.includes(check.dataset.permissionCheckbox); });
+            accessModal.hidden = false; document.body.style.overflow = 'hidden';
+        });
+    });
+    accessForm?.addEventListener('submit', function (event) {
+        event.preventDefault();
+        const submit = function () { const button = accessForm.querySelector('button[type="submit"]'); if (button) { button.disabled = true; button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving'; } accessForm.submit(); };
+        if (window.Swal?.fire) Swal.fire({ title: 'Save MIS Support access?', text: 'The selected duties will be applied to this staff member.', icon: 'question', showCancelButton: true, reverseButtons: true, confirmButtonText: 'Save access', cancelButtonText: 'Cancel', confirmButtonColor: '#087ab6', cancelButtonColor: '#64748b' }).then(result => { if (result.isConfirmed) submit(); }); else submit();
+    });
     selectAll?.addEventListener('change', function () {
         checks.forEach(function (check) {
             const row = check.closest('.ms-row');

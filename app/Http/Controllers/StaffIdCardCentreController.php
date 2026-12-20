@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\ProfilePhotoProcessor;
 use App\Support\PortalPermission;
+use App\Support\IdCardAudit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -287,6 +288,7 @@ class StaffIdCardCentreController extends Controller
                         ]);
                 }
             });
+            IdCardAudit::record('documents_updated', 'staff', (int) $staff->id, ['staff_number' => (string) $staff->username, 'photo_changed' => $request->hasFile('picture') || $request->boolean('process_existing'), 'signature_changed' => $request->hasFile('signiture')]);
             return response()->json(['message' => 'Staff card document(s) updated successfully.']);
         } catch (\Throwable $e) {
             Log::error('Staff ID-card media update failed', ['staff_id' => $staff->id, 'error' => $e->getMessage()]);
@@ -344,6 +346,7 @@ class StaffIdCardCentreController extends Controller
                     $values + ['created_at' => $existing->created_at ?? now()]
                 );
             });
+            IdCardAudit::record($stage . '_' . (string) $request->decision, 'staff', (int) $request->staff_id, ['comment' => $request->input('comment')]);
             return response()->json(['message' => $request->decision === 'rejected' ? 'The staff card was returned with your correction note.' : ($stage === 'verify' ? 'The staff card documents were verified.' : 'The staff card was approved for production.')]);
         } catch (\Throwable $exception) {
             return response()->json(['message' => $exception->getMessage() ?: 'The staff card review could not be completed.'], 422);
@@ -381,6 +384,7 @@ class StaffIdCardCentreController extends Controller
             ['generated_by' => session('username'), 'generated_at' => now(), 'collected_at' => null,
                 'collected_by' => null, 'updated_at' => now(), 'created_at' => now()]
         );
+        IdCardAudit::record('card_generated', 'staff', (int) $id, ['reprint' => (bool) $workflow->generated_at]);
         return $response;
     }
 
@@ -421,6 +425,7 @@ class StaffIdCardCentreController extends Controller
         if (!$updated) {
             return response()->json(['message' => 'This staff card is either not generated yet or has already been marked as collected.'], 422);
         }
+        IdCardAudit::record('card_collected', 'staff', (int) $id);
         return response()->json(['message' => 'The staff card was marked as collected.']);
     }
 
@@ -432,7 +437,7 @@ class StaffIdCardCentreController extends Controller
         if ($items->isEmpty()) return response()->json(['message' => 'Select at least one generated staff card.'], 422);
         $done = 0;
         foreach ($items as $id) {
-            $done += (int) DB::transaction(function () use ($id): int {
+            $collected = (int) DB::transaction(function () use ($id): int {
                 $row = DB::table('staff_id_card_generations')->where('staff_id', (int) $id)
                     ->whereNotNull('generated_at')->whereNull('collected_at')->lockForUpdate()->first(['id']);
                 if (!$row) return 0;
@@ -440,6 +445,8 @@ class StaffIdCardCentreController extends Controller
                     'collected_at' => now(), 'collected_by' => (string) (session('username') ?: session('id')), 'updated_at' => now(),
                 ]);
             });
+            $done += $collected;
+            if ($collected > 0) IdCardAudit::record('card_collected', 'staff', (int) $id, ['bulk' => true]);
         }
         return response()->json(['message' => $done . ' staff card(s) marked as collected.', 'done' => $done]);
     }

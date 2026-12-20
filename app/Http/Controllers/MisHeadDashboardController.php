@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use App\Support\MisSupportAccess;
+use App\Support\IdCardAudit;
 
 class MisHeadDashboardController extends Controller
 {
@@ -37,6 +39,9 @@ class MisHeadDashboardController extends Controller
         $this->currentMisHead();
         $unitName = DB::table('units')->where('id', self::UNIT_ID)->value('name') ?: 'Unit 35';
         $staff = $this->unitStaffQuery()->orderBy('s.name')->get();
+        $staff->each(function ($member) {
+            $member->mis_permissions = MisSupportAccess::isSupport($member) ? MisSupportAccess::forStaff((int) $member->id) : [];
+        });
         $supportCount = $staff->filter(fn ($member) => strtoupper(trim((string) ($member->appointment ?? ''))) === self::SUPPORT_APPOINTMENT)->count();
         $availableCount = $staff->filter(function ($member) {
             return in_array(strtoupper(trim((string) ($member->appointment ?? ''))), ['', 'STAFF'], true);
@@ -49,6 +54,7 @@ class MisHeadDashboardController extends Controller
             'misStaff' => $staff,
             'misSupportCount' => $supportCount,
             'misAvailableCount' => $availableCount,
+            'misPermissionDefinitions' => MisSupportAccess::definitions(),
         ]);
     }
 
@@ -201,6 +207,8 @@ class MisHeadDashboardController extends Controller
                     'appointment' => self::SUPPORT_APPOINTMENT,
                     'updated_at' => now(),
                 ]);
+                MisSupportAccess::save((int) $staff->id, ['view'], (int) (session('user_id') ?: 0) ?: null);
+                IdCardAudit::record('mis_support_assigned', 'staff', (int) $staff->id, ['permissions' => ['view']]);
 
                 return ['ok' => true, 'message' => ($staff->name ?: 'Staff member') . ' is now MIS Support.'];
             }, 3);
@@ -232,6 +240,9 @@ class MisHeadDashboardController extends Controller
                         'updated_at' => now(),
                     ]);
             }, 3);
+
+            if ($updated) MisSupportAccess::clear((int) $validated['staff_id']);
+            if ($updated) IdCardAudit::record('mis_support_removed', 'staff', (int) $validated['staff_id']);
 
             return redirect()->back()->with(
                 $updated ? 'success' : 'error',
@@ -272,6 +283,8 @@ class MisHeadDashboardController extends Controller
                             'appointment' => self::SUPPORT_APPOINTMENT,
                             'updated_at' => now(),
                         ]);
+                        MisSupportAccess::save((int) $member->id, ['view'], (int) (session('user_id') ?: 0) ?: null);
+                        IdCardAudit::record('mis_support_assigned', 'staff', (int) $member->id, ['permissions' => ['view'], 'bulk' => true]);
                         $assigned++;
                     } else {
                         $skipped++;
@@ -313,10 +326,41 @@ class MisHeadDashboardController extends Controller
                     ]);
             }, 3);
 
+            foreach ($validated['staff_ids'] as $staffId) {
+                MisSupportAccess::clear((int) $staffId);
+                IdCardAudit::record('mis_support_removed', 'staff', (int) $staffId, ['bulk' => true]);
+            }
+
             return redirect()->back()->with('success', $removed . ' MIS Support responsibility(ies) removed.');
         } catch (\Throwable $exception) {
             report($exception);
             return redirect()->back()->with('error', 'The bulk MIS Support removal could not be completed. No changes were made.');
+        }
+    }
+
+    public function saveSupportAccess(Request $request)
+    {
+        $head = $this->currentMisHead();
+        $validated = $request->validate([
+            'staff_id' => ['required', 'integer', 'min:1'],
+            'permissions' => ['nullable', 'array'],
+            'permissions.*' => ['string'],
+        ]);
+        try {
+            $result = DB::transaction(function () use ($validated, $head) {
+                $staff = DB::table('staff')->where('id', $validated['staff_id'])->where('unit_id', self::UNIT_ID)->where('status', '1')->lockForUpdate()->first(['id', 'name', 'appointment']);
+                if (!$staff) return ['ok' => false, 'message' => 'That staff member is not an active member of the MIS unit.'];
+                $current = strtoupper(trim((string) ($staff->appointment ?? '')));
+                if (!in_array($current, ['', 'STAFF', self::SUPPORT_APPOINTMENT], true)) return ['ok' => false, 'message' => 'This staff member already has another responsibility.'];
+                DB::table('staff')->where('id', $staff->id)->update(['appointment' => self::SUPPORT_APPOINTMENT, 'updated_at' => now()]);
+                MisSupportAccess::save((int) $staff->id, $validated['permissions'] ?? [], (int) ($head->id ?? 0) ?: null);
+                IdCardAudit::record('mis_support_permissions_updated', 'staff', (int) $staff->id, ['permissions' => MisSupportAccess::normalize($validated['permissions'] ?? [])]);
+                return ['ok' => true, 'message' => ($staff->name ?: 'Staff member') . ' access has been saved.'];
+            }, 3);
+            return redirect()->back()->with($result['ok'] ? 'success' : 'error', $result['message']);
+        } catch (\Throwable $exception) {
+            report($exception);
+            return redirect()->back()->with('error', 'The MIS Support access could not be saved. No changes were made.');
         }
     }
 

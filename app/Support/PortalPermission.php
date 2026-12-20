@@ -7,6 +7,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use App\Support\MisSupportAccess;
 
 /**
  * Single source of truth for staff/admin page and action permissions.
@@ -408,7 +409,7 @@ final class PortalPermission
             // Use a normalized comparison instead of a case-sensitive exact
             // match.  This is important for role assignments such as `VC`
             // being used by a staff record saved as `vc` or `VC `.
-            return DB::table('rolls')
+            $rows = DB::table('rolls')
                 ->whereRaw(
                     'LOWER(TRIM(username)) IN (' . implode(',', array_fill(0, count($identityKeys), '?')) . ')',
                     $identityKeys
@@ -462,11 +463,23 @@ final class PortalPermission
                 // every grant for action resolution.
                 ->unique(fn ($row) => self::normalizeLink($row->link))
                 ->values();
+
+            $mis = self::misSupportPermissions('/student id card');
+            if ($mis !== null && in_array('view', $mis, true)) {
+                $page = DB::table('pages')->whereIn('link', self::linkCandidates('/student id card'))->first(['page', 'main', 'link', 'main_order', 'sub_order']);
+                if ($page) {
+                    $rows = $rows->reject(fn ($row) => self::normalizeLink($row->link) === '/student id card');
+                    $rows->push((object) array_merge((array) $page, ['username' => session('username')]));
+                }
+            }
+            return $rows->sortBy([['main_order', 'asc'], ['sub_order', 'asc']])->values();
         });
     }
 
     public static function actionsForLink(?string $link): array
     {
+        $mis = self::misSupportPermissions($link);
+        if ($mis !== null) return $mis;
         return self::rowsForLink($link)
             ->flatMap(function ($row) {
                 return array_map([self::class, 'normalizeAction'], explode(',', (string) $row->action));
@@ -479,6 +492,8 @@ final class PortalPermission
 
     public static function hasPageAccess(?string $link): bool
     {
+        $mis = self::misSupportPermissions($link);
+        if ($mis !== null) return in_array('view', $mis, true);
         return session('accType') === 'Admin' || self::rowsForLink($link)->isNotEmpty();
     }
 
@@ -486,6 +501,12 @@ final class PortalPermission
     {
         if (session('accType') === 'Admin') {
             return true;
+        }
+
+        $mis = self::misSupportPermissions($link);
+        if ($mis !== null) {
+            $requested = self::normalizeAction($action);
+            return $requested === '' || $requested === 'view' || in_array($requested, $mis, true);
         }
 
         $rows = self::rowsForLink($link);
@@ -502,6 +523,19 @@ final class PortalPermission
 
         $actions = self::actionsForLink($link);
         return in_array($requested, $actions, true) || in_array('*', $actions, true);
+    }
+
+    /** MIS Support receives a deliberately separate, per-person grant list. */
+    private static function misSupportPermissions(?string $link): ?array
+    {
+        if (self::normalizeLink($link) !== '/student id card' || session('accType') === 'Admin' || !session()->has('log')) return null;
+        try {
+            $staff = DB::table('staff')->whereRaw('LOWER(TRIM(username)) = ?', [strtolower(trim((string) session('username')) )])->first(['id', 'unit_id', 'appointment']);
+            if (!MisSupportAccess::isSupport($staff)) return null;
+            return MisSupportAccess::forStaff((int) $staff->id);
+        } catch (\Throwable $exception) {
+            return ['view'];
+        }
     }
 
     public static function actionClass(string $action): string

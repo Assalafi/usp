@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\PortalPermission;
+use App\Support\IdCardAudit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -85,6 +86,8 @@ class IdCardInventoryController extends Controller
             ]);
         });
 
+        IdCardAudit::record('inventory_stock_received', 'inventory_item', $id, ['item_name' => trim($data['item_name']), 'quantity' => (int) $data['quantity'], 'expected_production' => (int) $data['expected_production']]);
+
         return response()->json(['message' => 'Inventory item added successfully.', 'id' => $id], 201);
     }
 
@@ -129,6 +132,8 @@ class IdCardInventoryController extends Controller
             ]);
         });
 
+        IdCardAudit::record('inventory_damage_recorded', 'inventory_damage', $id, ['quantity' => $quantity, 'category' => $data['category'], 'date_from' => $data['date_from'], 'date_to' => $data['date_to']]);
+
         return response()->json(['message' => 'Damaged cards recorded successfully.', 'id' => $id], 201);
     }
 
@@ -156,6 +161,7 @@ class IdCardInventoryController extends Controller
         if (!$updated) {
             return response()->json(['message' => 'This record is already cancelled or could not be found.'], 404);
         }
+        IdCardAudit::record('inventory_record_cancelled', $type === 'item' ? 'inventory_item' : 'inventory_damage', $id);
         return response()->json(['message' => 'Inventory record cancelled. The quantity has been removed from active totals.']);
     }
 
