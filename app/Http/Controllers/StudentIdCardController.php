@@ -165,8 +165,8 @@ class StudentIdCardController extends Controller
                     'approval_status' => (string) ($row->approval_status ?: 'pending'),
                     'approval_comment' => $row->approval_comment ? (string) $row->approval_comment : null,
                     'workflow_status' => $this->workflowStatus($row),
-                    'can_verify' => $this->allowsAction('verify') && !$row->generation_generated_at && in_array((string) ($row->verification_status ?: 'pending'), ['pending', 'rejected'], true),
-                    'can_approve' => $this->allowsAction('approve') && !$row->generation_generated_at && (string) $row->verification_status === 'verified' && in_array((string) ($row->approval_status ?: 'pending'), ['pending', 'rejected'], true),
+                    'can_verify' => $this->allowsAction('verify') && !$row->generation_generated_at && (string) ($row->verification_status ?: 'pending') === 'pending',
+                    'can_approve' => $this->allowsAction('approve') && !$row->generation_generated_at && (string) $row->verification_status === 'verified' && (string) ($row->approval_status ?: 'pending') === 'pending',
                     'can_generate' => $this->allowsAction('idcard') && !$row->generation_generated_at && (string) ($row->verification_status ?: 'pending') === 'verified' && (string) ($row->approval_status ?: 'pending') === 'approved' && !$row->issue_id && $this->studentMediaReady($row),
                     'collected_at' => $row->generation_collected_at ? (string) $row->generation_collected_at : null,
                     'collected' => (bool) $row->generation_collected_at,
@@ -681,8 +681,14 @@ class StudentIdCardController extends Controller
 
                 $existing = DB::table('student_id_card_generations')->where('student_id', $student->id)->where('session', $session)->lockForUpdate()->first();
                 if ($existing && $existing->generated_at) throw new \RuntimeException('This card has already been generated.');
+                if ($stage === 'verify' && $existing && (string) ($existing->verification_status ?: 'pending') !== 'pending') {
+                    throw new \RuntimeException('This card has already been reviewed. The student must submit the requested corrections before it can be reviewed again.');
+                }
                 if ($stage === 'approve' && (!$existing || (string) $existing->verification_status !== 'verified')) {
                     throw new \RuntimeException('Verify the card documents before approving production.');
+                }
+                if ($stage === 'approve' && (string) ($existing->approval_status ?: 'pending') !== 'pending') {
+                    throw new \RuntimeException('This card has already been reviewed. The student must submit the requested corrections before it can be reviewed again.');
                 }
 
                 $decision = (string) $request->decision;

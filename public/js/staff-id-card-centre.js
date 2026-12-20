@@ -190,7 +190,7 @@
             tab.classList.toggle('active', tab.dataset.sicTab === status);
             tab.setAttribute('aria-pressed', String(tab.dataset.sicTab === status));
         });
-        load();
+        return load();
     }
     bindSummaryCards();
     form.addEventListener('submit', event => {event.preventDefault(); state.filters=Object.fromEntries([...new FormData(form)].filter(([,value])=>value)); state.page=1; load();});
@@ -262,11 +262,14 @@
     }
     function renderDetails(row) {
         state.current=row;
+        const cardStage=row.collected_at?'Collected':row.generated_at?'Ready for collection':row.approval_status==='approved'?'Approved · ready for production':row.verification_status==='verified'?'Verified · awaiting approval':row.verification_status==='rejected'||row.approval_status==='rejected'?'Returned for correction':'Awaiting verification';
         const fields=[['Staff number',row.username],['Designation',row.designation],['Department / unit',row.department_title],['Staff category',row.staff_category],['State of origin',row.state],['Nationality',row.nationality],['Phone number',row.phone],['Emergency contact',row.kin_name],['Emergency phone',row.kin_phone]];
         const signature=row.signature_url?`<img src="${escape(row.signature_url)}" alt="Signature">`:'<i class="fas fa-pen-nib"></i>';
-        $('sicDetailBody').innerHTML=`<div class="sic-profile"><div class="sic-profile-photo">${row.picture_url?`<img src="${escape(row.picture_url)}" alt="">`:'<i class="fas fa-user"></i>'}</div><div><h3>${display(row.name)}</h3><p>${display(row.username)}</p><span class="sic-badge ${row.generated_at?'green':'amber'}">${row.generated_at?'Card generated':'Awaiting generation'}</span></div><div class="sic-profile-signature">${signature}<small>Signature</small></div></div>${(row.missing||[]).length?`<div class="sic-error"><i class="fas fa-info-circle"></i> Before a card can be generated, add: ${escape(row.missing.join(', '))}.</div>`:''}<h4>Details for the identity card</h4><dl class="sic-details-grid">${fields.map(([label,value])=>`<div><dt>${label}</dt><dd>${display(value)}</dd></div>`).join('')}</dl>${row.generated_at?`<div class="sic-history-note"><i class="far fa-clock"></i> First generated ${escape(row.generated_at)}${row.generated_by?' by '+escape(row.generated_by):''}</div>`:''}`;
+        $('sicDetailBody').innerHTML=`<div class="sic-profile"><div class="sic-profile-photo">${row.picture_url?`<img src="${escape(row.picture_url)}" alt="">`:'<i class="fas fa-user"></i>'}</div><div><h3>${display(row.name)}</h3><p>${display(row.username)}</p><span class="sic-badge ${row.collected_at?'green':row.generated_at||row.approval_status==='approved'?'green':row.verification_status==='verified'?'blue':row.verification_status==='rejected'||row.approval_status==='rejected'?'red':'amber'}">${escape(cardStage)}</span></div><div class="sic-profile-signature">${signature}<small>Signature</small></div></div>${row.verification_comment||row.approval_comment?`<div class="sic-error"><i class="fas fa-comment-dots"></i> Correction requested: ${escape(row.verification_comment||row.approval_comment)}</div>`:''}${(row.missing||[]).length?`<div class="sic-error"><i class="fas fa-info-circle"></i> Before a card can be generated, add: ${escape(row.missing.join(', '))}.</div>`:''}<h4>Details for the identity card</h4><dl class="sic-details-grid">${fields.map(([label,value])=>`<div><dt>${label}</dt><dd>${display(value)}</dd></div>`).join('')}</dl>${row.generated_at?`<div class="sic-history-note"><i class="far fa-clock"></i> First generated ${escape(row.generated_at)}${row.generated_by?' by '+escape(row.generated_by):''}</div>`:''}`;
         $('sicGenerate').hidden=root.dataset.canIssue!=='1'; $('sicGenerate').disabled=!row.can_generate;
         $('sicGenerate').innerHTML='<i class="fas fa-print"></i> '+(row.generated_at?'Generate again':'Generate ID card');
+        const collectAction=$('sicCollect');
+        if(collectAction){collectAction.hidden=root.dataset.canCollect!=='1'||!row.can_collect;collectAction.disabled=false;collectAction.innerHTML='<i class="fas fa-hand-holding-heart"></i> Mark collected';}
         let download=$('sicDownload');
         if (!download) {
             download=document.createElement('a');
@@ -295,8 +298,30 @@
     }
     async function reviewStaff(row, stage, decision, button) {
         let comment=null; if(decision==='rejected'){comment=await reviewComment(stage==='verify'?'Reject document verification':'Reject production approval');if(!comment)return;}
+        else if(window.Swal?.fire){const result=await window.Swal.fire({title:stage==='verify'?'Verify this card?':'Approve this card for production?',text:stage==='verify'?'The submitted photo and signature will move to the approval stage.':'This card will become eligible for generation.',icon:'question',showCancelButton:true,reverseButtons:true,focusCancel:true,confirmButtonText:stage==='verify'?'Verify card':'Approve card',cancelButtonText:'Cancel',confirmButtonColor:'#0879b4',cancelButtonColor:'#64748b'});if(!result.isConfirmed)return;}
+        else if(!window.confirm(stage==='verify'?'Verify this card and send it to approval?':'Approve this card for production?'))return;
         const original=button.innerHTML;button.disabled=true;button.innerHTML='<span class="sic-spinner small"></span> Saving…';
-        try{const response=await fetch(root.dataset[stage+'Url'],{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json','X-CSRF-TOKEN':root.dataset.csrf},body:JSON.stringify({staff_id:row.id,decision,comment})});const data=await readResponse(response);if(window.Swal?.fire)await window.Swal.fire({icon:'success',title:'Saved',text:data.message||'The review was saved.',timer:1700,showConfirmButton:false});else window.alert(data.message||'The review was saved.');await load();const fresh=state.rows.find(item=>String(item.id)===String(row.id));if(fresh)showDetails(fresh);}catch(error){window.alert(error.message);button.disabled=false;button.innerHTML=original;}
+        try {
+            const response=await fetch(root.dataset[stage+'Url'],{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json','X-CSRF-TOKEN':root.dataset.csrf},body:JSON.stringify({staff_id:row.id,decision,comment})});
+            const data=await readResponse(response);
+            // The item leaves its old queue as soon as a stage is completed.
+            // Load its new queue before rendering the still-open details modal,
+            // so Verify becomes Approve and the next valid action is visible.
+            const nextStatus=decision==='rejected'?'rejected':(stage==='verify'?'verified':'approved');
+            const updated={...row,verification_status:stage==='verify'?decision:row.verification_status,approval_status:stage==='approve'?decision:(stage==='verify'?'pending':row.approval_status),workflow_status:nextStatus,verification_comment:stage==='verify'&&decision==='rejected'?comment:null,approval_comment:stage==='approve'&&decision==='rejected'?comment:null,can_verify:false,can_approve:decision!=='rejected'&&stage==='verify'&&root.dataset.canApprove==='1',can_generate:decision==='approved'&&root.dataset.canIssue==='1'&&!(row.missing||[]).length};
+            state.current=updated;
+            toast(data.message||'The review was saved.');
+            // Rebuild the modal immediately from the successful response. The
+            // old button is detached before a background queue refresh begins.
+            showDetails(updated);
+            selectTab(nextStatus).then(()=>{
+                const fresh=state.rows.find(item=>String(item.id)===String(row.id));
+                if(fresh) showDetails(fresh);
+            }).catch(error=>mediaStatus('Review saved. The next stage could not refresh yet: '+error.message,'error'));
+        } catch(error) {
+            if(window.Swal?.fire) await window.Swal.fire({icon:'error',title:'Could not save review',text:error.message,confirmButtonColor:'#0879b4'});
+            else window.alert(error.message);
+        } finally { button.disabled=false; button.innerHTML=original; }
     }
     function attachReviewActions(row) {
         const footer=document.querySelector('#sicDetails footer > div:last-child'); if(!footer)return;
@@ -536,6 +561,24 @@
         load();
     }
     $('sicGenerate').addEventListener('click',()=>{if(state.current?.can_generate)generate([state.current]);});
+    $('sicCollect')?.addEventListener('click', async event => {
+        const button=event.currentTarget, row=state.current;
+        if(!row?.can_collect || root.dataset.canCollect!=='1') return;
+        if(window.Swal?.fire){const answer=await window.Swal.fire({title:'Mark this card as collected?',text:'This records that the printed card has been handed to the staff member.',icon:'question',showCancelButton:true,reverseButtons:true,focusCancel:true,confirmButtonText:'Mark collected',cancelButtonText:'Cancel',confirmButtonColor:'#0879b4',cancelButtonColor:'#64748b'});if(!answer.isConfirmed)return;}
+        else if(!window.confirm('Mark this card as collected?')) return;
+        const original=button.innerHTML;button.disabled=true;button.innerHTML='<span class="sic-spinner small"></span> Saving…';
+        try{
+            const response=await originalFetch(root.dataset.collectUrl+'/'+encodeURIComponent(row.id),{method:'POST',credentials:'same-origin',headers:{Accept:'application/json','X-CSRF-TOKEN':csrf()}});
+            const payload=await readResponse(response);
+            await selectTab('collected');
+            const fresh=state.rows.find(item=>String(item.id)===String(row.id));
+            if(fresh) await showDetails(fresh);
+            else {state.current={...row,can_collect:false,collected_at:new Date().toISOString()};renderDetails(state.current);attachReviewActions(state.current);}
+            if(window.Swal?.fire) await window.Swal.fire({icon:'success',title:'Collection recorded',text:payload.message||'The card was marked as collected.',timer:1500,showConfirmButton:false});
+            else window.alert(payload.message||'The card was marked as collected.');
+        }catch(error){if(window.Swal?.fire)await window.Swal.fire({icon:'error',title:'Could not record collection',text:error.message});else window.alert(error.message);}
+        finally{button.disabled=false;button.innerHTML=original;}
+    });
     $('sicBulk')?.addEventListener('click',()=>generate(state.rows.filter(row=>state.selected.has(row.id) && row.can_generate)));
     $('sicPdfPrev').addEventListener('click',()=>{if(state.cardIndex>0){state.cardIndex--;showCard();}});
     $('sicPdfNext').addEventListener('click',()=>{if(state.cardIndex<state.cards.length-1){state.cardIndex++;showCard();}});
@@ -633,7 +676,6 @@
                 if (!collectButton) return;
                 collectButton.hidden = root.dataset.canCollect !== '1' || !row?.can_collect;
                 collectButton.disabled = false;
-                collectButton.onclick = () => row && collect(row.id, collectButton);
             }, 60);
         }
         if (event.target.closest('[data-sic-tab="collected"]')) {

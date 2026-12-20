@@ -41,7 +41,7 @@
 .sic-intro{display:flex;justify-content:space-between;align-items:center;gap:14px;margin:0 2px 18px}
 .sic-intro h2{font-size:20px;font-weight:750;margin:0 0 6px}.sic-intro p{font-size:13px;color:#657b8d;margin:0}
 .sic-button{display:inline-flex;justify-content:center;align-items:center;gap:8px;min-height:40px;padding:9px 14px;background:#fff!important;color:#285573!important;border:1px solid #ccdce9;border-radius:8px;line-height:1.35;font:600 12px/1.4 Inter,"Segoe UI",sans-serif;cursor:pointer;text-decoration:none!important;white-space:nowrap}
-.sic-button:hover{background:#f0f7fc!important;border-color:#7eb1cf}.sic-button.primary{background:#0879b4!important;color:#fff!important;border-color:#0879b4}.sic-button.primary:hover{background:#06699e!important;color:#fff!important}
+.sic-button:hover{background:#f0f7fc!important;border-color:#7eb1cf}.sic-button.primary{background:#0879b4!important;color:#fff!important;border-color:#0879b4}.sic-button.primary:hover{background:#06699e!important;color:#fff!important}.sic-button.danger{background:#fff3f2!important;color:#a92d26!important;border-color:#efc4c0!important}.sic-button.danger:hover{background:#ffe8e5!important;color:#8f241e!important;border-color:#d9958e!important}.sic-review-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .sic-button:disabled{opacity:.5;cursor:not-allowed}.sic-button i{color:inherit}
 .sic-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:20px}
 .sic-metrics article{background:#fff;border:1px solid #dce6ef;border-radius:13px;display:flex;gap:14px;padding:20px;align-items:flex-start;min-width:0}

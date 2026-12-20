@@ -134,8 +134,8 @@ class StaffIdCardCentreController extends Controller
                 $row->verification_status = (string) ($row->verification_status ?: 'pending');
                 $row->approval_status = (string) ($row->approval_status ?: 'pending');
                 $row->workflow_status = $this->workflowStatus($row);
-                $row->can_verify = PortalPermission::allows('/student id card', 'verify') && !$row->generated_at && in_array($row->verification_status, ['pending', 'rejected'], true);
-                $row->can_approve = PortalPermission::allows('/student id card', 'approve') && !$row->generated_at && $row->verification_status === 'verified' && in_array($row->approval_status, ['pending', 'rejected'], true);
+                $row->can_verify = PortalPermission::allows('/student id card', 'verify') && !$row->generated_at && $row->verification_status === 'pending';
+                $row->can_approve = PortalPermission::allows('/student id card', 'approve') && !$row->generated_at && $row->verification_status === 'verified' && $row->approval_status === 'pending';
                 $row->collected = (bool) $row->collected_at;
                 $row->can_collect = PortalPermission::allows('/student id card', 'collect')
                     && (bool) $row->generated_at && !$row->collected;
@@ -270,6 +270,22 @@ class StaffIdCardCentreController extends Controller
                     $updates['signiture'] = $name;
                 }
                 DB::table('staff')->where('id', $staff->id)->update($updates);
+                // Saving corrected documents is the staff-card resubmission
+                // event. Reopen only rejected workflow rows; routine document
+                // maintenance must not reset a card already moving forward.
+                if (Schema::hasTable('staff_id_card_generations')) {
+                    DB::table('staff_id_card_generations')->where('staff_id', $staff->id)
+                        ->whereNull('generated_at')
+                        ->where(function ($query): void {
+                            $query->where('verification_status', 'rejected')->orWhere('approval_status', 'rejected');
+                        })
+                        ->update([
+                            'verification_status' => 'pending', 'verification_comment' => null,
+                            'verified_by' => null, 'verified_at' => null,
+                            'approval_status' => 'pending', 'approval_comment' => null,
+                            'approved_by' => null, 'approved_at' => null, 'updated_at' => now(),
+                        ]);
+                }
             });
             return response()->json(['message' => 'Staff card document(s) updated successfully.']);
         } catch (\Throwable $e) {
@@ -309,7 +325,9 @@ class StaffIdCardCentreController extends Controller
                 if (!$payment) throw new \RuntimeException('A confirmed ID-card payment is required before review.');
                 $existing = DB::table('staff_id_card_generations')->where('staff_id', $staff->id)->lockForUpdate()->first();
                 if ($existing && $existing->generated_at) throw new \RuntimeException('This card has already been generated.');
+                if ($stage === 'verify' && $existing && (string) ($existing->verification_status ?: 'pending') !== 'pending') throw new \RuntimeException('This card has already been reviewed. The staff member must submit the requested corrections before it can be reviewed again.');
                 if ($stage === 'approve' && (!$existing || (string) $existing->verification_status !== 'verified')) throw new \RuntimeException('Verify the card documents before approving production.');
+                if ($stage === 'approve' && (string) ($existing->approval_status ?: 'pending') !== 'pending') throw new \RuntimeException('This card has already been reviewed. The staff member must submit the requested corrections before it can be reviewed again.');
                 $decision = (string) $request->decision;
                 $values = [
                     'generated_by' => $existing->generated_by ?? null,

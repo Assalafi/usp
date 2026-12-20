@@ -173,7 +173,7 @@
     const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.content || app.dataset.csrfToken || '';
     const setLoading = value => { state.loading=value; $('idcLiveText').textContent=value?'Updating records…':'Updated just now'; $('idcApply').disabled=value; $('idcClear').disabled=value; $('idcPerPage').disabled=value; $('idcBulkGenerate').disabled=value; $('idcSelectAll').disabled=value; $('idcTableBusy').hidden=!value; $('idcTable').setAttribute('aria-busy',value?'true':'false'); if(value)$('idcRange').textContent='Loading the selected records…'; app.querySelector('.idc-tabs')?.classList.toggle('is-loading',value); app.querySelectorAll('.idc-tab[data-status]').forEach(tab=>tab.classList.toggle('is-loading',value&&tab.classList.contains('active'))); document.querySelectorAll('#idcPages button').forEach(button=>button.disabled=value); };
     const updateSummary = summary => { $('idcTotal').textContent=summary.total ?? 0; $('idcGenerated').textContent=summary.generated ?? 0; $('idcAwaiting').textContent=summary.awaiting ?? 0; $('idcPaid').textContent=summary.paid ?? 0; $('idcCovered').textContent=summary.school_fee_covered ?? 0; $('idcAwaitingTab').textContent=summary.verification_pending ?? 0; $('idcAllTab').textContent=summary.total ?? 0; $('idcGeneratedTab').textContent=summary.ready_for_collection ?? summary.generated ?? 0; $('idcIssuesTab').textContent=summary.issues ?? 0; if($('idcCollectedTab'))$('idcCollectedTab').textContent=summary.collected ?? 0; if($('idcCollected'))$('idcCollected').textContent=summary.collected ?? 0; ['verified','approved','rejected'].forEach(stage => { const target=$('idc'+stage.charAt(0).toUpperCase()+stage.slice(1)+'Tab'); if(target)target.textContent=summary[stage] ?? 0; }); };
-    const renderRows = rows => { state.rows=rows||[]; app.idCardRows=state.rows; const body=$('idcRows'); if(!state.rows.length){body.innerHTML='<tr><td colspan="7"><div class="idc-empty"><i class="fas fa-id-card"></i><strong>No matching records</strong><span>Try a different session, filter, or search term.</span></div></td></tr>'; $('idcBulkGenerate').disabled=true; return;} body.innerHTML=state.rows.map((r,i)=>`<tr><td><input type="checkbox" class="idc-row-check" data-student="${r.student_id}" data-session="${esc(r.session)}" ${r.generated?'disabled':''} aria-label="Select ${esc(r.fullname)}"></td><td><div class="idc-name">${esc(r.fullname)}</div><div class="idc-sub">${esc(r.username)} · ${esc(r.phone)}</div></td><td><div>${esc(r.program)}</div><div class="idc-sub">${esc(r.department)} · ${esc(r.faculty)} · Level ${esc(r.level)}</div></td><td>${esc(r.session)}</td><td><span class="idc-status ${r.source_key==='school_fee'?'covered':'generated'}"><i class="fas ${r.source_key==='school_fee'?'fa-graduation-cap':'fa-receipt'}"></i>${esc(r.source)}</span><div class="idc-sub">${r.paid_at?'Paid '+esc(r.paid_at):'Entry-session coverage'}</div></td><td><span class="idc-status ${r.generated?'generated':'awaiting'}"><i class="fas ${r.generated?'fa-check':'fa-hourglass-half'}"></i>${r.generated?'Generated':'Awaiting'}</span>${r.generated_at?`<div class="idc-sub">${esc(r.generated_at)}</div>`:''}</td><td><div class="idc-action-group"><button type="button" class="idc-btn soft idc-preview" data-id="${r.student_id}"><i class="fas fa-eye"></i> View details</button>${!r.generated?`<button type="button" class="idc-btn primary idc-generate" data-id="${r.student_id}" data-session="${esc(r.session)}"><i class="fas fa-print"></i> Generate</button>`:`<a class="idc-btn" href="${esc(r.card_url)}" target="_blank" rel="noopener"><i class="fas fa-file-pdf"></i> Open card</a>`}</div></td></tr>`).join(''); if(app.dataset.canIssue!=='1')body.querySelectorAll('.idc-generate,.idc-action-group a').forEach(x=>x.remove()); $('idcBulkGenerate').style.display=app.dataset.canIssue==='1'?'':'none'; $('idcBulkGenerate').disabled=app.dataset.canIssue!=='1'||!state.rows.some(r=>!r.generated); $('idcSelectAll').checked=false; };
+    const renderRows = rows => { state.rows=rows||[]; app.idCardRows=state.rows; const body=$('idcRows'); if(!state.rows.length){body.innerHTML='<tr><td colspan="7"><div class="idc-empty"><i class="fas fa-id-card"></i><strong>No matching records</strong><span>Try a different session, filter, or search term.</span></div></td></tr>'; $('idcBulkGenerate').disabled=true; return;} body.innerHTML=state.rows.map((r,i)=>`<tr><td><input type="checkbox" class="idc-row-check" data-student="${r.student_id}" data-session="${esc(r.session)}" ${r.generated?'disabled':''} aria-label="Select ${esc(r.fullname)}"></td><td><div class="idc-name">${esc(r.fullname)}</div><div class="idc-sub">${esc(r.username)} · ${esc(r.phone)}</div></td><td><div>${esc(r.program)}</div><div class="idc-sub">${esc(r.department)} · ${esc(r.faculty)} · Level ${esc(r.level)}</div></td><td>${esc(r.session)}</td><td><span class="idc-status ${r.source_key==='school_fee'?'covered':'generated'}"><i class="fas ${r.source_key==='school_fee'?'fa-graduation-cap':'fa-receipt'}"></i>${esc(r.source)}</span><div class="idc-sub">${r.paid_at?'Paid '+esc(r.paid_at):'Entry-session coverage'}</div></td><td><span class="idc-status ${r.generated?'generated':'awaiting'}"><i class="fas ${r.generated?'fa-check':'fa-hourglass-half'}"></i>${r.generated?'Generated':'Awaiting'}</span>${r.generated_at?`<div class="idc-sub">${esc(r.generated_at)}</div>`:''}</td><td><div class="idc-action-group"><button type="button" class="idc-btn soft idc-preview" data-id="${r.student_id}" data-session="${esc(r.session)}"><i class="fas fa-eye"></i> View details</button>${!r.generated?`<button type="button" class="idc-btn primary idc-generate" data-id="${r.student_id}" data-session="${esc(r.session)}"><i class="fas fa-print"></i> Generate</button>`:`<a class="idc-btn" href="${esc(r.card_url)}" target="_blank" rel="noopener"><i class="fas fa-file-pdf"></i> Open card</a>`}</div></td></tr>`).join(''); if(app.dataset.canIssue!=='1')body.querySelectorAll('.idc-generate,.idc-action-group a').forEach(x=>x.remove()); $('idcBulkGenerate').style.display=app.dataset.canIssue==='1'?'':'none'; $('idcBulkGenerate').disabled=app.dataset.canIssue!=='1'||!state.rows.some(r=>!r.generated); $('idcSelectAll').checked=false; };
     const renderPages = pagination => { state.lastPage=pagination.last_page||1; const pages=$('idcPages'); pages.innerHTML=''; const prev=document.createElement('button'); prev.innerHTML='<i class="fas fa-chevron-left"></i>'; prev.disabled=state.page<=1; prev.onclick=()=>{state.page--;load();}; pages.appendChild(prev); const start=Math.max(1,state.page-2),end=Math.min(state.lastPage,start+4); for(let n=start;n<=end;n++){const b=document.createElement('button');b.textContent=n;b.className=n===state.page?'active':'';b.onclick=()=>{state.page=n;load();};pages.appendChild(b);} const next=document.createElement('button');next.innerHTML='<i class="fas fa-chevron-right"></i>';next.disabled=state.page>=state.lastPage;next.onclick=()=>{state.page++;load();};pages.appendChild(next); const from=pagination.total?((state.page-1)*state.perPage)+1:0; const to=Math.min(pagination.total,state.page*state.perPage); $('idcRange').textContent=`Showing ${from}–${to} of ${pagination.total||0} record(s)`; };
     const load = async () => { state.controller?.abort(); const controller=new AbortController(); state.controller=controller; const request=++state.request; const timeout=setTimeout(()=>controller.abort(),30000); setLoading(true); try { const res=await fetch(app.dataset.dataUrl+'?'+params().toString(),{signal:controller.signal,credentials:'same-origin',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}}); const json=await res.json(); if(request!==state.request)return; if(!res.ok)throw new Error(json.message||'Unable to load records.'); if(state.status==='collected'){const count=json.summary?.collected??json.pagination?.total??0;$('idcCollectedTab').textContent=count;if($('idcCollected'))$('idcCollected').textContent=count;}else{updateSummary(json.summary||{});} renderRows(json.rows||[]); renderPages(json.pagination||{}); $('idcTableTitle').textContent=state.status==='awaiting'?'Awaiting generation':state.status==='generated'?'Ready for collection':state.status==='collected'?'Collected cards':state.status==='issues'?'Needs attention':'All eligible records'; $('idcTableSubtitle').textContent=state.status==='awaiting'?'Students ready for review and issue.':state.status==='generated'?'Cards printed and waiting to be handed to students.':state.status==='collected'?'Cards already handed to students. Keep this list as your collection record.':state.status==='issues'?'Resolve the listed record issue before preparing a card.':'Every eligible paid or covered record matching the filters.'; } catch(e){if(request!==state.request)return;const message=e.name==='AbortError'?'This list is taking longer than expected. Please try again.':e.message;$('idcRange').textContent=message;toast(message,true);} finally{clearTimeout(timeout);if(request===state.request){state.controller=null;setLoading(false);}} };
     const populateOptions = async () => { try { const p=new URLSearchParams({faculty:$('idcFaculty').value,department:$('idcDepartment').value}); const res=await fetch(app.dataset.optionsUrl+'?'+p.toString(),{headers:{Accept:'application/json'}}); const json=await res.json(); $('idcDepartment').innerHTML='<option value="all">All departments</option>'+(json.departments||[]).map(x=>`<option value="${esc(x.code)}">${esc(x.title)}</option>`).join(''); $('idcProgram').innerHTML='<option value="all">All programmes</option>'+(json.programs||[]).map(x=>`<option value="${esc(x.code)}">${esc(x.title)}</option>`).join(''); } catch(e){toast('Academic filters could not be refreshed.',true);} };
@@ -185,7 +185,7 @@
     const openGeneratedCard=(results,message)=>{ const list=(Array.isArray(results)?results:[results]).filter(result=>result?.card_url); if(!list.length){toast('The card was generated, but its document could not be opened.',true);return;} generatedState.results=list; generatedState.index=0; generatedState.message=message||''; renderGeneratedCard(); $('idcGeneratedOverlay').classList.add('open'); };
     const generateOne = async (student,session,button) => { const original=button.innerHTML; button.disabled=true;button.innerHTML='<span class="idc-loader">Saving…</span>'; try { const res=await fetch(app.dataset.generateUrl,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':csrfToken()},body:JSON.stringify({student_id:student,session})}); const json=await res.json();if(!res.ok)throw new Error(json.message||'The card could not be marked as generated.');openGeneratedCard(json.result);toast(json.message||'The card was generated and moved to Generation history.');await load(); }catch(e){toast(e.message,true);button.disabled=false;button.innerHTML=original;} };
     const resetOne = async (student,session,button) => { const original=button.innerHTML; button.disabled=true;button.innerHTML='<span class="idc-loader">Updating…</span>'; try { const res=await fetch(app.dataset.resetUrl,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':csrfToken()},body:JSON.stringify({student_id:student,session})}); const json=await res.json();if(!res.ok)throw new Error(json.message||'The card could not be returned to awaiting.');toast(json.message||'Card returned to awaiting.');await load(); }catch(e){toast(e.message,true);button.disabled=false;button.innerHTML=original;} };
-    $('idcRows').addEventListener('click',e=>{const preview=e.target.closest('.idc-preview');if(preview)openPreview(preview.dataset.id);const gen=e.target.closest('.idc-generate');if(gen)generateOne(gen.dataset.id,gen.dataset.session,gen);const reset=e.target.closest('.idc-reset');if(reset)resetOne(reset.dataset.id,reset.dataset.session,reset);}); $('idcGeneratedFrame').addEventListener('load',()=>{$('idcGeneratedLoading').hidden=true;});
+    $('idcRows').addEventListener('click',e=>{const preview=e.target.closest('.idc-preview');if(preview){$('idcMediaStudent').value=preview.dataset.id;$('idcIssueStudent').value=preview.dataset.id;$('idcIssueSession').value=preview.dataset.session||'';openPreview(preview.dataset.id);}const gen=e.target.closest('.idc-generate');if(gen)generateOne(gen.dataset.id,gen.dataset.session,gen);const reset=e.target.closest('.idc-reset');if(reset)resetOne(reset.dataset.id,reset.dataset.session,reset);}); $('idcGeneratedFrame').addEventListener('load',()=>{$('idcGeneratedLoading').hidden=true;});
     $('idcApply').onclick=()=>{state.page=1;load();}; $('idcClear').onclick=()=>{['idcSearch','idcDepartment','idcProgram','idcLevel'].forEach(id=>$(id).value=id==='idcSearch'?'':'all');$('idcSession').value='{{ $idCardCurrentSession }}';$('idcFaculty').value='all';populateOptions();state.page=1;load();}; $('idcFaculty').onchange=()=>{populateOptions();}; $('idcDepartment').onchange=()=>{populateOptions();}; $('idcPerPage').onchange=e=>{state.perPage=Number(e.target.value)||25;state.page=1;load();}; $('idcSelectAll').onchange=e=>document.querySelectorAll('.idc-row-check:not(:disabled)').forEach(x=>x.checked=e.target.checked); app.querySelectorAll('.idc-tab[data-status]').forEach(tab=>tab.onclick=()=>{app.querySelectorAll('.idc-tab[data-status]').forEach(x=>x.classList.remove('active'));tab.classList.add('active');state.status=tab.dataset.status;state.page=1;load();}); $('idcClose').onclick=closePreview; $('idcOverlay').onclick=e=>{if(e.target.id==='idcOverlay')closePreview();}; $('idcGeneratedClose').onclick=closeGeneratedCard; $('idcGeneratedContinue').onclick=closeGeneratedCard; $('idcGeneratedPrev').onclick=()=>{if(generatedState.index>0){generatedState.index--;renderGeneratedCard();}}; $('idcGeneratedNext').onclick=()=>{if(generatedState.index<generatedState.results.length-1){generatedState.index++;renderGeneratedCard();}}; $('idcGeneratedOverlay').onclick=e=>{if(e.target.id==='idcGeneratedOverlay')closeGeneratedCard();}; $('idcBulkGenerate').onclick=async()=>{const items=[...document.querySelectorAll('.idc-row-check:checked')].map(x=>({student_id:x.dataset.student,session:x.dataset.session}));if(!items.length){toast('Select at least one awaiting card.',true);return;}const btn=$('idcBulkGenerate');btn.disabled=true;btn.innerHTML='<span class="idc-loader">Processing…</span>';try{const res=await fetch(app.dataset.bulkUrl,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':csrfToken()},body:JSON.stringify({items})});const json=await res.json();if(!res.ok)throw new Error(json.message||'Bulk generation failed.');if(json.results?.length)openGeneratedCard(json.results,`${json.done||json.results.length} card(s) generated. Use the arrows to review every generated card.`);toast(json.message||'Selected cards were generated and moved to Generation history.');await load();}catch(e){toast(e.message,true);}finally{btn.innerHTML='<i class="fas fa-print mr-1"></i> Mark selected generated';btn.disabled=false;}};
     // Keep academic selections when the dependent lists refresh. This avoids
     // silently resetting a chosen department or programme before Apply.
@@ -309,6 +309,14 @@
         if (window.swal) return window.swal({title, text, icon});
         return window.alert(text || title);
     };
+    const notice = (message, error = false) => {
+        const toast = document.getElementById('idcToast');
+        if (!toast) return;
+        toast.textContent = message;
+        toast.className = 'idc-toast show' + (error ? ' error' : '');
+        clearTimeout(notice.timer);
+        notice.timer = setTimeout(() => { toast.className = 'idc-toast'; }, 4200);
+    };
     const review = async (row, stage, decision, button) => {
         let comment = null;
         if (decision === 'rejected') {
@@ -319,16 +327,23 @@
             if (!confirmed) return;
         }
         const original = button.innerHTML;
-        button.disabled = true; button.innerHTML = '<span class="idc-loader">Saving…</span>';
+        button.disabled = true; button.innerHTML = '<span class="idc-loader"></span> Saving…';
         try {
             const response = await fetch(app.dataset[stage + 'Url'], {method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json',Accept:'application/json','X-CSRF-TOKEN':csrf()}, body:JSON.stringify({student_id:row.student_id, session:row.session, decision, comment})});
             const json = await response.json();
             if (!response.ok) throw new Error(json.message || 'The review could not be saved.');
-            if (window.Swal?.fire) await window.Swal.fire({icon:'success', title:'Review saved', text:json.message || 'The card review was saved.', timer:1800, showConfirmButton:false, customClass:{popup:'idc-swal-popup'}});
-            else await feedback('success','Review saved',json.message || 'The card review was saved.');
-            app.querySelector('.idc-tab.active')?.click();
+            // Update the open record immediately. The following list request is
+            // allowed to move it into another tab, but must not strand this modal
+            // with an old row (or a permanently spinning action button).
+            const nextStatus = decision === 'rejected' ? 'rejected' : (stage === 'verify' ? 'verified' : 'approved');
+            const updated = {...row, workflow_status:nextStatus, verification_status:stage === 'verify' ? decision : row.verification_status, approval_status:stage === 'approve' ? decision : (stage === 'verify' ? 'pending' : row.approval_status), verification_comment:stage === 'verify' ? (decision === 'rejected' ? comment : null) : row.verification_comment, approval_comment:stage === 'approve' ? (decision === 'rejected' ? comment : null) : row.approval_comment, can_verify:false, can_approve:decision !== 'rejected' && stage === 'verify' && app.dataset.canApprove === '1', can_generate:decision === 'approved' && app.dataset.canIssue === '1' && !!row.media_ready && !row.has_issue};
+            app.idCardRows = (app.idCardRows || []).map(item => String(item.student_id) === String(row.student_id) && String(item.session) === String(row.session) ? updated : item);
+            notice(json.message || 'The card review was saved.');
+            const targetTab = app.querySelector('.idc-tab[data-status="' + nextStatus + '"]');
+            if (targetTab) targetTab.click();
             app.dispatchEvent(new Event('idc:review-saved'));
-        } catch (error) { await feedback('error','Could not save review',error.message); button.disabled = false; button.innerHTML = original; }
+        } catch (error) { await feedback('error','Could not save review',error.message); }
+        finally { button.disabled = false; button.innerHTML = original; }
     };
     const enhance = () => {
         const rows = app.idCardRows || [];
@@ -344,7 +359,7 @@
         });
     };
     const rows = document.getElementById('idcRows');
-    app.addEventListener('click', event => { const button = event.target.closest('[data-review]'); if (!button) return; const studentId = document.getElementById('idcMediaStudent')?.value; const row = (app.idCardRows || []).find(item => String(item.student_id) === String(studentId)); if (row) review(row, button.dataset.review, button.dataset.decision, button); });
+    document.getElementById('idcOverlay')?.addEventListener('click', event => { const button = event.target.closest('[data-review]'); if (!button) return; const studentId = document.getElementById('idcMediaStudent')?.value; const session = document.getElementById('idcIssueSession')?.value; const row = (app.idCardRows || []).find(item => String(item.student_id) === String(studentId) && (!session || String(item.session) === String(session))); if (row) review(row, button.dataset.review, button.dataset.decision, button); });
     if (rows) new MutationObserver(() => setTimeout(enhance, 0)).observe(rows, {childList:true});
     const style = document.createElement('style'); style.textContent = '.idc-status.verified{background:#e8f5ff;color:#1769aa}.idc-status.approved{background:#e8f8ee;color:#157447}.idc-status.rejected{background:#fff0f0;color:#b43c4a}.idc-status.ready{background:#e7f8ef;color:#147a5d}.idc-status.collected{background:#edf1ff;color:#4b56a9}'; document.head.appendChild(style);
     setTimeout(enhance, 50);
@@ -444,7 +459,8 @@
     const close = () => { $('idcOverlay')?.classList.remove('open'); };
     const currentRow = () => {
         const id = $('idcMediaStudent')?.value;
-        return (app.idCardRows || []).find(row => String(row.student_id) === String(id));
+        const session = $('idcIssueSession')?.value;
+        return (app.idCardRows || []).find(row => String(row.student_id) === String(id) && (!session || String(row.session) === String(session)));
     };
     const setActions = () => {
         const row = currentRow();
@@ -468,6 +484,17 @@
         generate.hidden = app.dataset.canIssue !== '1' || !!row?.generated;
         generate.disabled = !canGenerate;
         generate.title = canGenerate ? 'Generate the student ID card' : 'Complete the missing documents first';
+        const status = modal.querySelector('.idc-profile-status');
+        if (status && row) {
+            const labels = {awaiting:'Awaiting verification',verified:'Verified · awaiting approval',approved:'Approved · ready for production',rejected:'Returned for correction',ready:'Ready for collection',collected:'Collected'};
+            status.textContent = labels[row.workflow_status] || 'Awaiting verification';
+            status.className = 'idc-profile-status idc-workflow-' + (row.workflow_status || 'awaiting');
+        }
+        let correction = modal.querySelector('.idc-workflow-note');
+        if (!correction) { correction = document.createElement('div'); correction.className = 'idc-workflow-note'; modal.querySelector('.idc-profile-hero')?.after(correction); }
+        const comment = row?.verification_comment || row?.approval_comment;
+        correction.hidden = row?.workflow_status !== 'rejected';
+        correction.textContent = comment ? 'Returned for correction: ' + comment + ' The student must update the documents and send the card for review again.' : 'Returned for correction. The student must update the documents and send the card for review again.';
     };
     const notice = (message, error = false) => {
         const toast = $('idcToast'); if (!toast) return;
@@ -506,7 +533,13 @@
 })();
 </script>
 <style>
+    #idcOverlay .idc-modal-actions .idc-btn.primary{background:#0879b4!important;border-color:#0879b4!important;color:#fff!important;text-shadow:none!important}
+    #idcOverlay .idc-modal-actions .idc-btn.primary:hover{background:#06699e!important;border-color:#06699e!important;color:#fff!important}
+    #idcOverlay .idc-modal-actions .idc-btn.danger{background:#fff3f2!important;border-color:#efc4c0!important;color:#a92d26!important;text-shadow:none!important}
+    #idcOverlay .idc-modal-actions .idc-btn.danger:hover{background:#ffe8e5!important;border-color:#d9958e!important;color:#8f241e!important}
+    .swal2-container{z-index:20000!important}
     #idcMediaToggle{display:none!important}.idc-details-modal{width:min(860px,100%);display:flex;flex-direction:column;max-height:calc(100vh - 36px);overflow:hidden}.idc-details-modal .idc-modal-side{border:0;min-height:0;max-height:none;overflow-y:auto}.idc-details-modal .idc-modal-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 18px;border-top:1px solid #dce8f1;background:#f7fafc}.idc-modal-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.idc-modal-actions .idc-btn{display:inline-flex;align-items:center;gap:6px}.idc-modal-actions .idc-btn:disabled{cursor:not-allowed}.idc-details-modal .idc-modal-footer>[data-close-idc]{display:none}@media(max-width:680px){.idc-details-modal{max-height:calc(100dvh - 16px)}.idc-details-modal .idc-modal-footer{display:block;padding:10px 12px}.idc-modal-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px}.idc-modal-actions .idc-btn{width:100%;justify-content:center;min-height:40px;font-size:.68rem}.idc-modal-actions #idcModalBack{grid-column:span 2}.idc-details-modal .idc-modal-footer>[data-close-idc]{display:none}}
+    #idcOverlay .idc-workflow-note{margin:12px 18px 0;padding:11px 13px;border:1px solid #f0c8cc;border-left:4px solid #c34b57;border-radius:10px;background:#fff6f6;color:#81404a;font-size:.76rem;line-height:1.5}#idcOverlay .idc-workflow-note[hidden]{display:none}
     .idc-summary{grid-template-columns:repeat(6,minmax(0,1fr))}
     @media(max-width:1100px){.idc-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
     @media(max-width:680px){.idc-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -749,9 +782,9 @@
         return cache.get(id);
     };
     const refreshList = () => app.querySelector('.idc-tab[data-status].active')?.click();
-    const showPanels = student => {
+    const showPanels = (student, selectedSession = '') => {
         currentStudent = student.id;
-        currentSession = $('idcSession')?.value || '';
+        currentSession = selectedSession || $('idcSession')?.value || '';
         $('idcMediaStudent').value = student.id;
         $('idcIssueStudent').value = student.id;
         $('idcIssueSession').value = currentSession === 'all' ? '' : currentSession;
@@ -810,7 +843,7 @@
         if (!button) return;
         const id = button.dataset.id;
         setTimeout(async () => {
-            try { showPanels(await loadDetails(id)); }
+            try { showPanels(await loadDetails(id), button.dataset.session || ''); }
             catch (error) { notice(error.message, true); }
         }, 180);
     });
