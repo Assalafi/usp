@@ -409,7 +409,7 @@ final class PortalPermission
             // Use a normalized comparison instead of a case-sensitive exact
             // match.  This is important for role assignments such as `VC`
             // being used by a staff record saved as `vc` or `VC `.
-            $rows = DB::table('rolls')
+            return DB::table('rolls')
                 ->whereRaw(
                     'LOWER(TRIM(username)) IN (' . implode(',', array_fill(0, count($identityKeys), '?')) . ')',
                     $identityKeys
@@ -445,7 +445,7 @@ final class PortalPermission
 
         $key = 'portal.permissions.navigation.v' . self::cacheVersion() . '.' . sha1(implode(',', $identityKeys));
         return Cache::remember($key, self::CACHE_SECONDS, function () use ($identityKeys) {
-            return DB::table('rolls')
+            $rows = DB::table('rolls')
                 ->whereRaw(
                     'LOWER(TRIM(username)) IN (' . implode(',', array_fill(0, count($identityKeys), '?')) . ')',
                     $identityKeys
