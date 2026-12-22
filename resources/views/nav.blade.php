@@ -109,7 +109,7 @@
             @endif
         @endif
         @if (session('accType') == 'Staff')
-            @foreach ($role->where('page', '!=', 'Dashboard')->where('link', '!=', '/admin-applicant')->whereNotIn('link', ['/mis-head', '/mis-head/staff']) as $role)
+            @foreach ($role->where('page', '!=', 'Dashboard')->where('link', '!=', '/admin-applicant')->whereNotIn('link', ['/mis-head', '/mis-head/staff', '/nelfund-officer']) as $role)
                 @if (!in_array($role->link, $skiplinks))
                     @php
                         $skiplinks[] = $role->link;
@@ -207,6 +207,16 @@
                         </a>
                     </li>
                 @endif
+            @endif
+
+            @if (\App\Support\PortalPermission::hasRole('NELFUND OFFICER') && !in_array('/nelfund-officer', $skiplinks, true))
+                @php $skiplinks[] = '/nelfund-officer'; @endphp
+                <li class="nav-item @if (in_array($page, ['nelfund officer management', 'nelfund officer activity'], true)) active @endif">
+                    <a href="{{ route('nelfund-officer.manage') }}" class="nav-link">
+                        <span class="pcoded-micon"><i class="fas fa-hand-holding-usd"></i></span>
+                        <span class="pcoded-mtext">NELFUND Records</span>
+                    </a>
+                </li>
             @endif
 
             @if (!in_array('/election general', $skiplinks, true))

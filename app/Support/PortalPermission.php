@@ -29,12 +29,15 @@ final class PortalPermission
         'upload' => 'Upload',
         'approve' => 'Approve',
         'export' => 'Export',
+        'download' => 'Download generated records',
         'restore' => 'Restore',
         'verify' => 'Verify',
         'cancel' => 'Cancel',
         'assign' => 'Assign',
         'remove' => 'Remove responsibility',
         'bulk_assign' => 'Bulk assign',
+        'bulk_create' => 'Create payments in bulk',
+        'bulk_delete' => 'Delete payments in bulk',
         'bulk_remove' => 'Bulk remove',
         'flag' => 'Flag',
         'unflag' => 'Unflag',
@@ -119,6 +122,7 @@ final class PortalPermission
         'student-id-card/summary' => '/student id card',
         'id card' => '/student id card',
         'mis-head/staff' => '/mis-head/staff',
+        'nelfund-officer' => '/nelfund-officer',
         // Alumni management is one permission page.  Every nested action
         // must resolve back to it so an authorised staff member does not
         // lose access simply because a form posts to a legacy endpoint.
@@ -608,12 +612,27 @@ final class PortalPermission
             return 'view';
         }
 
+        if (str_starts_with($path, 'nelfund-officer/')) {
+            if (str_starts_with($path, 'nelfund-officer/receipt/')) return 'getpdf';
+            if (str_starts_with($path, 'nelfund-officer/export')) return 'export';
+            if ($path === 'nelfund-officer/students') return 'create';
+            if ($path === 'nelfund-officer/students/bulk') return 'bulk_create';
+            if ($path === 'nelfund-officer/template') return 'upload';
+            if (preg_match('#^nelfund-officer/(preview|commit)/(single|bulk|upload)$#', $path, $match)) {
+                return ['single'=>'create','bulk'=>'bulk_create','upload'=>'upload'][$match[2]];
+            }
+            if ($path === 'nelfund-officer/payments/bulk') return 'bulk_delete';
+            if (preg_match('#^nelfund-officer/payments/\d+$#', $path)) return strtoupper($method) === 'DELETE' ? 'delete' : 'update';
+            return 'view';
+        }
+
         // The ID-card centre has one page permission plus independent action
         // permissions for every state-changing or reporting endpoint. Keep
         // this explicit: the generic path heuristics below must never turn a
         // media, issue, inventory, or summary action into a plain page view.
         if (str_starts_with($path, 'student-id-card/')) {
             $httpMethod = strtoupper($method);
+            if (preg_match('#^student-id-card/staff/download/[^/]+$#', $path)) return 'download';
             if (str_starts_with($path, 'student-id-card/summary/export')) return 'export';
             if (str_starts_with($path, 'student-id-card/summary')) return 'summary';
             if (str_starts_with($path, 'student-id-card/inventory/items')) return 'inventory_item_create';

@@ -280,7 +280,7 @@
             download.innerHTML='<i class="fas fa-download"></i> Download card';
             $('sicGenerate')?.parentElement?.insertBefore(download,$('sicGenerate'));
         }
-        const canDownload=!!row.generated_at && !!root.dataset.downloadUrl;
+        const canDownload=root.dataset.canDownload==='1' && !!row.generated_at && !!root.dataset.downloadUrl;
         download.hidden=!canDownload;
         if (canDownload) {
             download.href=root.dataset.downloadUrl.replace('__ID__',encodeURIComponent(row.id));

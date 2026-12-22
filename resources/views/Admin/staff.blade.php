@@ -134,6 +134,9 @@
                                         @foreach ($appointment as $roww)
                                             <option value="{{ $roww->appointment }}">{{ $roww->appointment }}</option>
                                         @endforeach
+                                        @if (!$appointment->contains(function ($roww) { return strtoupper(trim((string) ($roww->appointment ?? ''))) === 'NELFUND OFFICER'; }))
+                                            <option value="NELFUND OFFICER">NELFUND Officer</option>
+                                        @endif
                                         @if (!$appointment->contains(function ($roww) { return strtoupper(trim((string) ($roww->appointment ?? ''))) === 'MIS SUPPORT'; }))
                                             <option value="MIS SUPPORT">MIS Support</option>
                                         @endif

@@ -10,6 +10,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 //use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Collection;
+use App\Support\NelfundActivity;
 use Maatwebsite\Excel\Concerns\ToCollection;
 
 class PaymentImport implements ToCollection
@@ -173,7 +174,7 @@ class PaymentImport implements ToCollection
                     try {
                         if($this->sponsor == 'nelfund' && $this->service == 'school fees'){
                             // first update any existing record with the same description and session and username to description = "REFUND", before adding new record
-                            $id = DB::table('invoices')->where(['serviceTypeId' => $serviceTypeId, 'session' => $session, 'username' => $username, 'status' => 'Paid'])->where('fees_type', '!=', 'nelfund')->pluck('id');
+                            $id = DB::table('invoices')->where(['serviceTypeId' => $serviceTypeId, 'session' => $session, 'username' => $username, 'status' => 'Paid'])->where('fees_type', '!=', 'nelfund')->where('description', 'UNIVERSITY OF MAIDUGURI-1000127 FEES')->pluck('id');
                             // dd($id);
                             Invoice::whereIn('id', $id)
                                 ->where('fees_type', '!=', 'nelfund')
@@ -184,15 +185,24 @@ class PaymentImport implements ToCollection
                                     'serviceTypeId' => $serviceTypeId,
                                     'updated_at' => now()
                                 ]);
-                            Invoice::updateOrCreate(
+                            $invoice = Invoice::updateOrCreate(
                                 ['rrr' => $ref],
                                 $datas
                             );
                         }else{
-                            Invoice::updateOrCreate(
+                            $invoice = Invoice::updateOrCreate(
                                 ['rrr' => $ref],
                                 $datas
                             );
+                        }
+                        if (strtolower((string) $this->sponsor) === 'nelfund') {
+                            NelfundActivity::record('payment_imported', (int) ($invoice->id ?? 0), [
+                                'student_user_id' => (int) $username, 'student_number' => (string) $student_id,
+                                'rrr' => (string) $ref, 'session' => (string) $session,
+                                'amount' => (float) $amount, 'service' => (string) $this->service,
+                                'upload_type' => (string) $this->upload_type,
+                                'payment_method' => 'Upload',
+                            ]);
                         }
                     } catch (QueryException $e) {
                         dd($e->getMessage(), $datas);

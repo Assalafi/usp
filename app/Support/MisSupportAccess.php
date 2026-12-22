@@ -14,6 +14,7 @@ final class MisSupportAccess
         'verify' => ['label' => 'Verify documents', 'help' => 'Confirm that a photo and signature are suitable for production.', 'group' => 'Review'],
         'approve' => ['label' => 'Approve production', 'help' => 'Approve a verified record for card production.', 'group' => 'Review'],
         'idcard' => ['label' => 'Generate cards', 'help' => 'Generate or open a finished identity card.', 'group' => 'Production'],
+        'download' => ['label' => 'Download generated cards', 'help' => 'Download a staff card after it has been generated.', 'group' => 'Production'],
         'media' => ['label' => 'Update photo and signature', 'help' => 'Prepare or replace card documents.', 'group' => 'Documents'],
         'collect' => ['label' => 'Record collection', 'help' => 'Mark a printed card as collected.', 'group' => 'Collection'],
         'issue' => ['label' => 'Record an issue', 'help' => 'Record a problem with a card or its documents.', 'group' => 'Issues'],

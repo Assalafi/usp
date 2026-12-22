@@ -743,7 +743,7 @@ class StaffController extends Controller
         $canDownloadExistingFromCentre = $fromCardCentre
             && $existingCard
             && $isOtherStaffRecord
-            && \App\Support\PortalPermission::allows('/student id card', 'view');
+            && \App\Support\PortalPermission::allows('/student id card', 'download');
         if (session('accType') !== 'Admin' && !$canGenerateFromCentre && !$canDownloadExistingFromCentre) {
             abort(403, 'Staff ID cards are available to administrators only.');
         }

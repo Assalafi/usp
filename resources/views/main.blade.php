@@ -301,10 +301,22 @@
                         @endphp
                     @empty
                         @php
+                            // MIS Support has its own per-person ID-card grants,
+                            // so it is intentionally absent from the legacy rolls
+                            // loop above. Let that scoped appointment reach the
+                            // ID-card centre; the route middleware still checks
+                            // the individual view/action grant before requests.
+                            $misSupportStaff = $page == 'student id card'
+                                ? DB::table('staff')->whereRaw('LOWER(TRIM(username)) = ?', [strtolower(trim((string) session('username')))])
+                                    ->first(['unit_id', 'appointment'])
+                                : null;
+                            $isMisSupportCardCentre = $page == 'student id card'
+                                && \App\Support\MisSupportAccess::isSupport($misSupportStaff);
                             if (
                                 session('accType') != 'Admin' &&
                                 session('accType') != 'Student' &&
                                 session('accType') != 'Transfer' &&
+                                !$isMisSupportCardCentre &&
                                 ($page != 'dashboards' &&
                                     $page != 'update password' &&
                                     $page != 'reset password' &&
@@ -508,6 +520,12 @@
                         @include('Admin.college-results')
                     @elseif ($page == 'mis head dashboard' && session('accType') == 'Staff')
                         @include('Admin.mis-head-dashboard')
+                    @elseif ($page == 'nelfund officer' && session('accType') == 'Staff')
+                        @include('Admin.nelfund-officer-summary')
+                    @elseif ($page == 'nelfund officer management' && session('accType') == 'Staff')
+                        @include('Admin.nelfund-officer-dashboard')
+                    @elseif ($page == 'nelfund officer activity' && session('accType') == 'Staff')
+                        @include('Admin.nelfund-officer-activity')
                     @elseif ($page == 'mis head staff' && session('accType') == 'Staff')
                         @include('Admin.mis-head-staff-modern')
                      @elseif ($page == 'mis head records' && session('accType') == 'Staff')

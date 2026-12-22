@@ -9,6 +9,7 @@ use Dompdf\Dompdf;
 use Dompdf\Options;
 use setasign\Fpdi\Fpdi;
 use Illuminate\Support\Facades\Session;
+use App\Support\PortalPermission;
 use Excel;
 
 class RecruitmentController extends Controller
@@ -27,7 +28,36 @@ class RecruitmentController extends Controller
      */
     private function getAccess()
     {
-        return DB::table('recruitment_access')->where('username', session('username'))->first();
+        $username = strtoupper(trim((string) session('username')));
+        if ($username === '') {
+            return null;
+        }
+
+        $access = DB::table('recruitment_access')
+            ->whereRaw('LOWER(TRIM(username)) = ?', [strtolower($username)])
+            ->first();
+
+        if ($access) {
+            return $access;
+        }
+
+        // Page assignments are the primary portal permission. The optional
+        // recruitment_access row only adds scope and export/CV switches.
+        // Without this fallback, a staff member assigned Recruitment in Rolls
+        // is redirected simply because a legacy access row was not seeded.
+        if (session('accType') === 'Admin' || PortalPermission::hasPageAccess('/recruitment')) {
+            return (object) [
+                'username' => $username,
+                'name' => session('name', $username),
+                'can_access' => 1,
+                'can_export' => PortalPermission::allows('/recruitment', 'export') ? 1 : 0,
+                'can_view_cv' => PortalPermission::allows('/recruitment', 'download') ? 1 : 0,
+                'departments' => '[]',
+                'posts' => '[]',
+            ];
+        }
+
+        return null;
     }
 
     /**

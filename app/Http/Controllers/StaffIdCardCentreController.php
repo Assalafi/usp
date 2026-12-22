@@ -391,7 +391,7 @@ class StaffIdCardCentreController extends Controller
     /** Download a card that has already been generated without creating a new generation record. */
     public function downloadExisting($id, StaffController $staffController)
     {
-        $this->authorizeAction('view');
+        $this->authorizeAction('download');
         abort_unless(Schema::hasTable('staff_id_card_generations'), 503, 'Staff card records are not ready yet.');
         abort_unless(DB::table('staff')->where('id', $id)->exists(), 404, 'This staff record could not be found.');
         $generated = DB::table('staff_id_card_generations')
