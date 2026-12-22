@@ -134,7 +134,7 @@
                     @endif
                 @endif
             @endforeach
-            @foreach ($nav->where('page', '!=', 'Dashboard')->where('link', '!=', '/staff-record')->where('link', '!=', '/staff-record-update')->where('link', '!=', '/admin-applicant')->whereNotIn('link', ['/mis-head', '/mis-head/staff']) as $nav)
+            @foreach ($nav->where('page', '!=', 'Dashboard')->where('link', '!=', '/staff-record')->where('link', '!=', '/staff-record-update')->where('link', '!=', '/admin-applicant')->whereNotIn('link', ['/mis-head', '/mis-head/staff', '/nelfund-officer']) as $nav)
                 @if (!in_array($nav->link, $skiplinks))
                     @php
                         $skiplinks[] = $nav->link;
