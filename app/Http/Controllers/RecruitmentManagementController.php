@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
+use App\Support\PortalPermission;
 
 class RecruitmentManagementController extends Controller
 {
@@ -29,17 +30,15 @@ class RecruitmentManagementController extends Controller
 
     public function index()
     {
-        if (!session()->has('log') || session('accType') != 'Admin') {
+        if (!session()->has('log')
+            || (session('accType') != 'Admin'
+                && !PortalPermission::allows('/recruitment/management', 'view'))) {
             return redirect('/')->with('error', 'Unauthorized access');
         }
 
-        // Get statistics
-        $stats = $this->apiCall('get', 'statistics');
-        $statistics = $stats['data'] ?? [];
-
         $data['page'] = 'recruitment-management';
         $data['title'] = 'RECRUITMENT MANAGEMENT';
-        $data['statistics'] = $statistics;
+        $data['statistics'] = [];
         $data['accessList'] = \Illuminate\Support\Facades\DB::table('recruitment_access')->orderBy('name', 'ASC')->get();
 
         return view('main', $data);

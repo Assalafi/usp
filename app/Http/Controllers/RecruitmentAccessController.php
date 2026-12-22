@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use App\Support\PortalPermission;
 
 class RecruitmentAccessController extends Controller
 {
@@ -28,15 +29,33 @@ class RecruitmentAccessController extends Controller
         return $response->json();
     }
 
+    private function canUse(string $action = 'view'): bool
+    {
+        return session()->has('log')
+            && (session('accType') === 'Admin'
+                || PortalPermission::allows('/recruitment/access', $action));
+    }
+
     public function index(Request $request)
     {
-        if (!session()->has('log') || session('accType') != 'Admin') {
+        if (!$this->canUse('view')) {
+            if ($request->expectsJson()) {
+                return response()->json(['success' => false, 'message' => 'You do not have access to these records.'], 403);
+            }
             return redirect('/')->with('error', 'Unauthorized access');
+        }
+
+        if ($request->expectsJson()) {
+            $access = DB::table('recruitment_access')
+                ->select('id', 'name', 'username', 'can_access', 'can_export', 'can_view_cv', 'departments', 'posts')
+                ->orderBy('name', 'ASC')->get();
+
+            return response()->json(['success' => true, 'data' => $access]);
         }
 
         $data['page'] = 'recruitment-management';
         $data['title'] = 'RECRUITMENT MANAGEMENT';
-        $data['statistics'] = $this->apiCall('get', 'statistics')['data'] ?? [];
+        $data['statistics'] = [];
 
         $access = DB::table('recruitment_access')->orderBy('name', 'ASC')->get();
         $data['accessList'] = $access;
@@ -46,7 +65,7 @@ class RecruitmentAccessController extends Controller
 
     public function store(Request $request)
     {
-        if (!session()->has('log') || session('accType') != 'Admin') {
+        if (!$this->canUse('create') && !$this->canUse('update')) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
         }
 
@@ -78,7 +97,7 @@ class RecruitmentAccessController extends Controller
 
     public function update(Request $request, $id)
     {
-        if (!session()->has('log') || session('accType') != 'Admin') {
+        if (!$this->canUse('update')) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
         }
 
@@ -101,7 +120,7 @@ class RecruitmentAccessController extends Controller
 
     public function destroy($id)
     {
-        if (!session()->has('log') || session('accType') != 'Admin') {
+        if (!$this->canUse('delete')) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
         }
 
@@ -112,7 +131,7 @@ class RecruitmentAccessController extends Controller
 
     public function users(Request $request)
     {
-        if (!session()->has('log') || session('accType') != 'Admin') {
+        if (!$this->canUse('view')) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
         }
 
@@ -136,7 +155,7 @@ class RecruitmentAccessController extends Controller
 
     public function departments()
     {
-        if (!session()->has('log') || session('accType') != 'Admin') {
+        if (!$this->canUse('view')) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
         }
 
@@ -148,7 +167,7 @@ class RecruitmentAccessController extends Controller
 
     public function posts()
     {
-        if (!session()->has('log') || session('accType') != 'Admin') {
+        if (!$this->canUse('view')) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
         }
 
