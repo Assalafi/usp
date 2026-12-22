@@ -944,6 +944,26 @@ Route::post('/mis-head/staff/access', [MisHeadDashboardController::class, 'saveS
 Route::post('/mis-head/staff/remove', [MisHeadDashboardController::class, 'removeSupport'])->name('mis-head.staff.remove')->middleware('role');
 Route::post('/mis-head/staff/bulk-assign', [MisHeadDashboardController::class, 'bulkAssignSupport'])->name('mis-head.staff.bulk-assign')->middleware('role');
 Route::post('/mis-head/staff/bulk-remove', [MisHeadDashboardController::class, 'bulkRemoveSupport'])->name('mis-head.staff.bulk-remove')->middleware('role');
+Route::get('/nelfund-officer', [\App\Http\Controllers\NelfundOfficerController::class, 'index'])->name('nelfund-officer.dashboard')->middleware('role');
+Route::get('/nelfund-officer/manage', [\App\Http\Controllers\NelfundOfficerController::class, 'manage'])->name('nelfund-officer.manage')->middleware('role');
+Route::get('/nelfund-officer/manage/data', [\App\Http\Controllers\NelfundOfficerController::class, 'records'])->name('nelfund-officer.records')->middleware('role');
+Route::get('/nelfund-officer/overview/data', [\App\Http\Controllers\NelfundOfficerController::class, 'overview'])->name('nelfund-officer.overview-data')->middleware('role');
+Route::get('/nelfund-officer/activity', [\App\Http\Controllers\NelfundOfficerController::class, 'activity'])->name('nelfund-officer.activity')->middleware('role');
+Route::get('/nelfund-officer/activity/data', [\App\Http\Controllers\NelfundOfficerController::class, 'activityRecords'])->name('nelfund-officer.activity-data')->middleware('role');
+Route::get('/nelfund-officer/export', [\App\Http\Controllers\NelfundOfficerController::class, 'export'])->name('nelfund-officer.export')->middleware('role');
+Route::get('/nelfund-officer/receipt/bulk/plan', [\App\Http\Controllers\NelfundOfficerController::class, 'receiptBulkPlan'])->name('nelfund-officer.receipts.plan')->middleware('role');
+Route::get('/nelfund-officer/receipt/bulk/download', [\App\Http\Controllers\NelfundOfficerController::class, 'receiptBulkDownload'])->name('nelfund-officer.receipts.download')->middleware('role');
+Route::get('/nelfund-officer/receipt/{rrr}', [\App\Http\Controllers\NelfundOfficerController::class, 'receipt'])->name('nelfund-officer.receipt')->middleware('role');
+Route::middleware('role')->prefix('nelfund-officer')->name('nelfund-officer.')->group(function () {
+    Route::get('/students', [\App\Http\Controllers\NelfundPaymentController::class, 'students'])->name('students');
+    Route::get('/students/bulk', [\App\Http\Controllers\NelfundPaymentController::class, 'students'])->defaults('mode','bulk')->name('students.bulk');
+    Route::get('/template', [\App\Http\Controllers\NelfundPaymentController::class, 'template'])->name('template');
+    Route::post('/preview/{mode}', [\App\Http\Controllers\NelfundPaymentController::class, 'preview'])->where('mode', 'single|bulk|upload')->name('preview');
+    Route::post('/commit/{mode}', [\App\Http\Controllers\NelfundPaymentController::class, 'commit'])->where('mode', 'single|bulk|upload')->name('commit');
+    Route::delete('/payments/bulk', [\App\Http\Controllers\NelfundPaymentController::class, 'bulkDestroy'])->name('bulk-destroy');
+    Route::patch('/payments/{id}', [\App\Http\Controllers\NelfundPaymentController::class, 'update'])->whereNumber('id')->name('update');
+    Route::delete('/payments/{id}', [\App\Http\Controllers\NelfundPaymentController::class, 'destroy'])->whereNumber('id')->name('destroy');
+});
 Route::get('/hod staff roles', [HodStaffRoleController::class, 'index'])->name('hod.staff.roles')->middleware('role');
 Route::post('/hod staff roles/assign', [HodStaffRoleController::class, 'assign'])->name('hod.staff.roles.assign')->middleware('role');
 Route::post('/hod staff roles/remove', [HodStaffRoleController::class, 'remove'])->name('hod.staff.roles.remove')->middleware('role');
@@ -1109,6 +1129,10 @@ Route::get('dash', function () {
         return redirect('/');
     }
     if (session('accType') == 'Staff') {
+        $nelfundOfficer = DB::table('staff')->where('username', session('username'))->value('appointment');
+        if (strtoupper(trim((string) $nelfundOfficer)) === 'NELFUND OFFICER') {
+            return redirect('/nelfund-officer');
+        }
         $misHead = DB::table('staff')->where('username', session('username'))->first(['appointment', 'unit_id']);
         if ($misHead
             && strtoupper(trim((string) ($misHead->appointment ?? ''))) === 'MIS HEAD'
