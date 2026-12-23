@@ -73,6 +73,97 @@ class ChangeOfCourseController extends Controller
     }
 
     /**
+     * Keep the workflow status column in sync with the individual approval
+     * decisions. Older records (and administrative edits) can contain the
+     * correct approval fields while retaining the status from an earlier
+     * stage. The student timeline reads the fields and the header/admin lists
+     * read status, so both must be derived from the same workflow state.
+     */
+    private function synchronizeWorkflowStatus($application, bool $persist = true): string
+    {
+        if (!$application) {
+            return '';
+        }
+
+        $currentStatus = trim((string) ($application->status ?? ''));
+        $paymentStatus = strtolower(trim((string) ($application->payment_status ?? '')));
+
+        if ($paymentStatus !== '' && $paymentStatus !== 'paid') {
+            $nextStatus = 'Payment Pending';
+        } else {
+            $isApproved = static function ($value, array $approvedValues = ['Yes']): bool {
+                return in_array(strtolower(trim((string) $value)), array_map('strtolower', $approvedValues), true);
+            };
+            $isRejected = static function ($value, array $rejectedValues = ['No', 'Rejected']): bool {
+                return in_array(strtolower(trim((string) $value)), array_map('strtolower', $rejectedValues), true);
+            };
+
+            if ($currentStatus === 'Rejected'
+                || $isRejected($application->new_hod_willing ?? null)
+                || $isRejected($application->new_dean_recommendation ?? null)
+                || $isRejected($application->current_hod_willing ?? null)
+                || $isRejected($application->current_dean_recommendation ?? null)
+                || $isRejected($application->provost_recommendation ?? null)
+                || $isRejected($application->registrar_decision ?? null)
+                || $isRejected($application->vc_decision ?? null)) {
+                $nextStatus = 'Rejected';
+            } elseif ($currentStatus === 'Approved' || $currentStatus === 'Completed') {
+                // Preserve a completed record even if an old database row did
+                // not store the final VC decision value.
+                $nextStatus = $currentStatus;
+            } else {
+                $newProgramIsSpecial = $this->isMedicalOrDentalProgram($application->new_program ?? null);
+                $currentProgramIsSpecial = $this->isMedicalOrDentalProgram($application->current_program ?? null);
+
+                $newFaculty = !empty($application->new_faculty)
+                    ? DB::table('faculty')->where('code', $application->new_faculty)->first(['college'])
+                    : null;
+                $currentFaculty = !empty($application->current_faculty)
+                    ? DB::table('faculty')->where('code', $application->current_faculty)->first(['college'])
+                    : null;
+                $requiresProvost = $newProgramIsSpecial
+                    || $currentProgramIsSpecial
+                    || ($newFaculty && (int) $newFaculty->college === 1)
+                    || ($currentFaculty && (int) $currentFaculty->college === 1);
+
+                // MBBS/DBS transfers start with the Provost. The Provost
+                // action fills the new-side HOD/Dean approvals automatically.
+                if ($newProgramIsSpecial && !$isApproved($application->provost_recommendation ?? null)) {
+                    $nextStatus = 'Awaiting Provost';
+                } elseif (!$newProgramIsSpecial && !$isApproved($application->new_hod_willing ?? null)) {
+                    $nextStatus = 'Awaiting New HOD';
+                } elseif (!$newProgramIsSpecial && !$isApproved($application->new_dean_recommendation ?? null)) {
+                    $nextStatus = 'Awaiting New Dean';
+                } elseif ($currentProgramIsSpecial && !$isApproved($application->provost_recommendation ?? null)) {
+                    // The current MBBS/DBS side is released by the Provost.
+                    $nextStatus = 'Awaiting Provost';
+                } elseif (!$currentProgramIsSpecial && !$isApproved($application->current_hod_willing ?? null)) {
+                    $nextStatus = 'Awaiting Current HOD';
+                } elseif (!$currentProgramIsSpecial && !$isApproved($application->current_dean_recommendation ?? null)) {
+                    $nextStatus = 'Awaiting Current Dean';
+                } elseif ($requiresProvost && !$isApproved($application->provost_recommendation ?? null)) {
+                    $nextStatus = 'Awaiting Provost';
+                } elseif (!$isApproved($application->registrar_decision ?? null, ['Approved', 'Yes'])) {
+                    $nextStatus = 'Awaiting Registrar';
+                } elseif (!$isApproved($application->vc_decision ?? null, ['Approved', 'Yes'])) {
+                    $nextStatus = 'Awaiting VC';
+                } else {
+                    $nextStatus = 'Approved';
+                }
+            }
+        }
+
+        if ($persist && !empty($application->id) && $nextStatus !== $currentStatus) {
+            DB::table('change_of_course')->where('id', $application->id)->update([
+                'status' => $nextStatus,
+                'updated_at' => now(),
+            ]);
+        }
+
+        return $nextStatus;
+    }
+
+    /**
      * Administrative Change of Course access is permission based. The old
      * implementation additionally required a hard-coded appointment, so a
      * staff member with the page permission could not open records or edit.
@@ -132,6 +223,12 @@ class ChangeOfCourseController extends Controller
             ->where('session', $currentSession)
             ->orderBy('id', 'desc')
             ->get();
+
+        // Repair any legacy record whose stage fields and status column have
+        // drifted apart before rendering the student-facing badge.
+        foreach ($applications as $application) {
+            $application->status = $this->synchronizeWorkflowStatus($application);
+        }
 
         $previousUnapproved = $this->previousUnapprovedApplication(
             (string) session('id_number'),
@@ -985,6 +1082,8 @@ class ChangeOfCourseController extends Controller
             return redirect()->back()->with('error', 'Application not found');
         }
 
+        $application->status = $this->synchronizeWorkflowStatus($application);
+
         $historicalActionBlocked = $this->isHistoricalUnfinishedApplication($application);
 
         // Check if staff can view this application
@@ -1173,6 +1272,7 @@ class ChangeOfCourseController extends Controller
         }
 
         DB::table('change_of_course')->where('id', $id)->update($updateData);
+        $this->synchronizeWorkflowStatus(DB::table('change_of_course')->where('id', $id)->first());
 
         return response()->json([
             'success' => true,
@@ -1230,6 +1330,7 @@ class ChangeOfCourseController extends Controller
         }
 
         DB::table('change_of_course')->where('id', $id)->update($updateData);
+        $this->synchronizeWorkflowStatus(DB::table('change_of_course')->where('id', $id)->first());
 
         return response()->json([
             'success' => true,
@@ -1282,6 +1383,7 @@ class ChangeOfCourseController extends Controller
         }
 
         DB::table('change_of_course')->where('id', $id)->update($updateData);
+        $this->synchronizeWorkflowStatus(DB::table('change_of_course')->where('id', $id)->first());
 
         return response()->json([
             'success' => true,
@@ -1346,6 +1448,7 @@ class ChangeOfCourseController extends Controller
         }
 
         DB::table('change_of_course')->where('id', $id)->update($updateData);
+        $this->synchronizeWorkflowStatus(DB::table('change_of_course')->where('id', $id)->first());
 
         return response()->json([
             'success' => true,
@@ -1426,6 +1529,7 @@ class ChangeOfCourseController extends Controller
         }
 
         DB::table('change_of_course')->where('id', $id)->update($updateData);
+        $this->synchronizeWorkflowStatus(DB::table('change_of_course')->where('id', $id)->first());
 
         return response()->json([
             'success' => true,
@@ -1480,6 +1584,7 @@ class ChangeOfCourseController extends Controller
         }
 
         DB::table('change_of_course')->where('id', $id)->update($updateData);
+        $this->synchronizeWorkflowStatus(DB::table('change_of_course')->where('id', $id)->first());
 
         return response()->json([
             'success' => true,
@@ -1743,6 +1848,11 @@ class ChangeOfCourseController extends Controller
         }
 
         DB::table('change_of_course')->where('id', $id)->update($updateData);
+
+        // The status is derived from all approval fields so an administrative
+        // edit cannot leave the application displaying an earlier stage.
+        $updatedApplication = DB::table('change_of_course')->where('id', $id)->first();
+        $this->synchronizeWorkflowStatus($updatedApplication);
 
         // Log the admin action
         \Log::info('Change of Course Bulk Updated by Admin', [
