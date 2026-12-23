@@ -148,9 +148,21 @@
                                 <div class="alert alert-success mt-2 mb-2">
                                     <i class="fas fa-check-circle me-2"></i><strong>Payment Completed</strong> — Application is being processed.
                                 </div>
+                                @php
+                                    $newFaculty = DB::table('faculty')->where('code', $app->new_faculty)->first();
+                                    $currentFaculty = DB::table('faculty')->where('code', $app->current_faculty)->first();
+                                    $isNewProgramMedical = in_array($app->new_program, ['MBBS', 'DBS'], true);
+                                    $isCurrentProgramMedical = in_array($app->current_program, ['MBBS', 'DBS'], true);
+                                    $showProvost = $isNewProgramMedical || $isCurrentProgramMedical
+                                        || ($newFaculty && (int) $newFaculty->college === 1)
+                                        || ($currentFaculty && (int) $currentFaculty->college === 1);
+                                @endphp
                                 <div class="timeline mt-3">
                                     <small class="text-muted"><strong>Progress:</strong></small>
-                                    <div class="timeline-item {{ $app->new_hod_willing != 'Pending' ? 'completed' : '' }}">
+                                    @if ($isNewProgramMedical)
+                                    <div class="timeline-item completed"><i class="fas fa-user-check"></i><span>New HOD: <span class="badge bg-secondary">Handled by Provost</span></span></div>
+                                    @else
+                                    <div class="timeline-item {{ in_array($app->new_hod_willing, ['Yes', 'No'], true) ? 'completed' : '' }}">
                                         <i class="fas fa-user-check"></i>
                                         <span>New HOD:
                                             @if ($app->new_hod_willing == 'Yes') <span class="badge bg-success">Approved</span>
@@ -158,7 +170,11 @@
                                             @else <span class="badge bg-secondary">Pending</span> @endif
                                         </span>
                                     </div>
-                                    <div class="timeline-item {{ $app->new_dean_recommendation != 'Pending' ? 'completed' : '' }}">
+                                    @endif
+                                    @if ($isNewProgramMedical)
+                                    <div class="timeline-item completed"><i class="fas fa-user-tie"></i><span>New Dean: <span class="badge bg-secondary">Handled by Provost</span></span></div>
+                                    @else
+                                    <div class="timeline-item {{ in_array($app->new_dean_recommendation, ['Yes', 'No'], true) ? 'completed' : '' }}">
                                         <i class="fas fa-user-tie"></i>
                                         <span>New Dean:
                                             @if ($app->new_dean_recommendation == 'Yes') <span class="badge bg-success">Approved</span>
@@ -166,7 +182,20 @@
                                             @else <span class="badge bg-secondary">Pending</span> @endif
                                         </span>
                                     </div>
-                                    <div class="timeline-item {{ $app->current_hod_willing != 'Pending' ? 'completed' : '' }}">
+                                    @endif
+                                    @if ($showProvost)
+                                    <div class="timeline-item {{ in_array($app->provost_recommendation, ['Yes', 'No'], true) ? 'completed' : '' }}">
+                                        <i class="fas fa-university"></i><span>Provost:
+                                            @if ($app->provost_recommendation == 'Yes') <span class="badge bg-success">Approved</span>
+                                            @elseif($app->provost_recommendation == 'No') <span class="badge bg-danger">Rejected</span>
+                                            @else <span class="badge bg-secondary">Pending</span> @endif
+                                        </span>
+                                    </div>
+                                    @endif
+                                    @if ($isCurrentProgramMedical)
+                                    <div class="timeline-item completed"><i class="fas fa-user-minus"></i><span>Current HOD: <span class="badge bg-secondary">Handled by Provost</span></span></div>
+                                    @else
+                                    <div class="timeline-item {{ in_array($app->current_hod_willing, ['Yes', 'No'], true) ? 'completed' : '' }}">
                                         <i class="fas fa-user-minus"></i>
                                         <span>Current HOD:
                                             @if ($app->current_hod_willing == 'Yes') <span class="badge bg-success">Approved</span>
@@ -174,7 +203,11 @@
                                             @else <span class="badge bg-secondary">Pending</span> @endif
                                         </span>
                                     </div>
-                                    <div class="timeline-item {{ $app->current_dean_recommendation != 'Pending' ? 'completed' : '' }}">
+                                    @endif
+                                    @if ($isCurrentProgramMedical)
+                                    <div class="timeline-item completed"><i class="fas fa-user-shield"></i><span>Current Dean: <span class="badge bg-secondary">Handled by Provost</span></span></div>
+                                    @else
+                                    <div class="timeline-item {{ in_array($app->current_dean_recommendation, ['Yes', 'No'], true) ? 'completed' : '' }}">
                                         <i class="fas fa-user-shield"></i>
                                         <span>Current Dean:
                                             @if ($app->current_dean_recommendation == 'Yes') <span class="badge bg-success">Approved</span>
@@ -182,11 +215,20 @@
                                             @else <span class="badge bg-secondary">Pending</span> @endif
                                         </span>
                                     </div>
-                                    <div class="timeline-item {{ $app->registrar_decision != 'Pending' ? 'completed' : '' }}">
+                                    @endif
+                                    <div class="timeline-item {{ in_array($app->registrar_decision, ['Approved', 'Rejected'], true) ? 'completed' : '' }}">
                                         <i class="fas fa-gavel"></i>
                                         <span>Registrar:
                                             @if ($app->registrar_decision == 'Approved') <span class="badge bg-success">Approved</span>
                                             @elseif($app->registrar_decision == 'Rejected') <span class="badge bg-danger">Rejected</span>
+                                            @else <span class="badge bg-secondary">Pending</span> @endif
+                                        </span>
+                                    </div>
+                                    <div class="timeline-item {{ in_array($app->vc_decision, ['Approved', 'Rejected'], true) ? 'completed' : '' }}">
+                                        <i class="fas fa-stamp"></i>
+                                        <span>VC:
+                                            @if ($app->vc_decision == 'Approved') <span class="badge bg-success">Approved</span>
+                                            @elseif($app->vc_decision == 'Rejected') <span class="badge bg-danger">Rejected</span>
                                             @else <span class="badge bg-secondary">Pending</span> @endif
                                         </span>
                                     </div>

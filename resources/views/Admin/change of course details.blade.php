@@ -173,13 +173,16 @@
                     $showProvost = $isNewProgramMedical || $isCurrentProgramMedical || ($newFaculty && $newFaculty->college == 1) || ($currentFaculty && $currentFaculty->college == 1);
 
                     // Step status helpers
-                    $hodDone = $application->new_hod_willing != 'Pending';
-                    $deanDone = $application->new_dean_recommendation != 'Pending';
-                    $provostDone = $application->provost_recommendation != 'Pending';
-                    $cHodDone = $application->current_hod_willing != 'Pending';
-                    $cDeanDone = $application->current_dean_recommendation != 'Pending';
-                    $regDone = $application->registrar_decision != 'Pending';
-                    $vcDone = $application->vc_decision != 'Pending';
+                    $hodDone = in_array($application->new_hod_willing, ['Yes', 'No'], true);
+                    $deanDone = in_array($application->new_dean_recommendation, ['Yes', 'No'], true);
+                    $provostDone = in_array($application->provost_recommendation, ['Yes', 'No'], true);
+                    $cHodDone = in_array($application->current_hod_willing, ['Yes', 'No'], true);
+                    $cDeanDone = in_array($application->current_dean_recommendation, ['Yes', 'No'], true);
+                    $regDone = in_array($application->registrar_decision, ['Approved', 'Rejected'], true);
+                    $vcDone = in_array($application->vc_decision, ['Approved', 'Rejected'], true);
+                    $isPendingApproval = function ($value) {
+                        return in_array(strtolower(trim((string) $value)), ['', 'pending'], true);
+                    };
                 @endphp
 
                 <!-- Approval Workflow -->
@@ -212,7 +215,7 @@
                                     @if($hodDone)<span class="status-pill {{ $application->new_hod_willing=='Yes' ? 'bg-success text-white' : 'bg-danger text-white' }} ms-2" style="font-size:11px"><i class="fas {{ $application->new_hod_willing=='Yes' ? 'fa-check-circle' : 'fa-times-circle' }}"></i>{{ $application->new_hod_willing=='Yes' ? 'Accepted' : 'Rejected' }}</span>@endif
                                 </div>
                                 <div class="card-body">
-                                    @if ($application->new_hod_willing == 'Pending' && $application->status == 'Awaiting New HOD' && ($canApproveNewHOD ?? false))
+                                    @if ($isPendingApproval($application->new_hod_willing) && $application->status == 'Awaiting New HOD' && ($canApproveNewHOD ?? false))
                                     <form id="newHodForm">
                                         <div class="row mb-3">
                                             <div class="col-md-6">
@@ -230,6 +233,10 @@
                                                     <option value="100">100 Level</option>
                                                     <option value="200">200 Level</option>
                                                     <option value="300">300 Level</option>
+                                                    <option value="400">400 Level</option>
+                                                    <option value="500">500 Level</option>
+                                                    <option value="600">600 Level</option>
+                                                    <option value="700">700 Level</option>
                                                 </select>
                                             </div>
                                         </div>
@@ -272,7 +279,7 @@
                                     @if($deanDone)<span class="status-pill {{ $application->new_dean_recommendation=='Yes' ? 'bg-success text-white' : 'bg-danger text-white' }} ms-2" style="font-size:11px"><i class="fas {{ $application->new_dean_recommendation=='Yes' ? 'fa-check-circle' : 'fa-times-circle' }}"></i>{{ $application->new_dean_recommendation=='Yes' ? 'Approved' : 'Rejected' }}</span>@endif
                                 </div>
                                 <div class="card-body">
-                                    @if ($application->new_dean_recommendation == 'Pending' && $application->status == 'Awaiting New Dean' && ($canApproveNewDean ?? false))
+                                    @if ($isPendingApproval($application->new_dean_recommendation) && $application->status == 'Awaiting New Dean' && ($canApproveNewDean ?? false))
                                     <form id="newDeanForm">
                                         <div class="row mb-3">
                                             <div class="col-md-6">
@@ -317,7 +324,7 @@
                                     @if($provostDone)<span class="status-pill {{ $application->provost_recommendation=='Yes' ? 'bg-success text-white' : 'bg-danger text-white' }} ms-2" style="font-size:11px"><i class="fas {{ $application->provost_recommendation=='Yes' ? 'fa-check-circle' : 'fa-times-circle' }}"></i>{{ $application->provost_recommendation=='Yes' ? 'Approved' : 'Rejected' }}</span>@endif
                                 </div>
                                 <div class="card-body">
-                                    @if ($application->provost_recommendation == 'Pending' && $application->status == 'Awaiting Provost' && ($canApproveProvost ?? false))
+                                    @if ($isPendingApproval($application->provost_recommendation) && $application->status == 'Awaiting Provost' && ($canApproveProvost ?? false))
                                     <form id="provostForm">
                                         <div class="row mb-3">
                                             <div class="col-md-6">
@@ -336,6 +343,10 @@
                                                     <option value="100">100 Level</option>
                                                     <option value="200">200 Level</option>
                                                     <option value="300">300 Level</option>
+                                                    <option value="400">400 Level</option>
+                                                    <option value="500">500 Level</option>
+                                                    <option value="600">600 Level</option>
+                                                    <option value="700">700 Level</option>
                                                 </select>
                                             </div>
                                             @endif
@@ -378,7 +389,7 @@
                                     @if($cHodDone)<span class="status-pill {{ $application->current_hod_willing=='Yes' ? 'bg-success text-white' : 'bg-danger text-white' }} ms-2" style="font-size:11px"><i class="fas {{ $application->current_hod_willing=='Yes' ? 'fa-check-circle' : 'fa-times-circle' }}"></i>{{ $application->current_hod_willing=='Yes' ? 'Released' : 'Not Released' }}</span>@endif
                                 </div>
                                 <div class="card-body">
-                                    @if ($application->current_hod_willing == 'Pending' && $application->status == 'Awaiting Current HOD' && ($canApproveCurrentHOD ?? false))
+                                    @if ($isPendingApproval($application->current_hod_willing) && $application->status == 'Awaiting Current HOD' && ($canApproveCurrentHOD ?? false))
                                     <form id="currentHodForm">
                                         <div class="row mb-3">
                                             <div class="col-md-6">
@@ -428,7 +439,7 @@
                                     @if($cDeanDone)<span class="status-pill {{ $application->current_dean_recommendation=='Yes' ? 'bg-success text-white' : 'bg-danger text-white' }} ms-2" style="font-size:11px"><i class="fas {{ $application->current_dean_recommendation=='Yes' ? 'fa-check-circle' : 'fa-times-circle' }}"></i>{{ $application->current_dean_recommendation=='Yes' ? 'Approved' : 'Rejected' }}</span>@endif
                                 </div>
                                 <div class="card-body">
-                                    @if ($application->current_dean_recommendation == 'Pending' && $application->status == 'Awaiting Current Dean' && ($canApproveCurrentDean ?? false))
+                                    @if ($isPendingApproval($application->current_dean_recommendation) && $application->status == 'Awaiting Current Dean' && ($canApproveCurrentDean ?? false))
                                     <form id="currentDeanForm">
                                         <div class="row mb-3">
                                             <div class="col-md-6">
@@ -471,7 +482,7 @@
                                     @if($regDone)<span class="status-pill {{ $application->registrar_decision=='Approved' ? 'bg-success text-white' : 'bg-danger text-white' }} ms-2" style="font-size:11px"><i class="fas {{ $application->registrar_decision=='Approved' ? 'fa-check-circle' : 'fa-times-circle' }}"></i>{{ $application->registrar_decision }}</span>@endif
                                 </div>
                                 <div class="card-body">
-                                    @if ($application->registrar_decision == 'Pending' && $application->status == 'Awaiting Registrar' && ($canApproveRegistrar ?? false))
+                                    @if ($isPendingApproval($application->registrar_decision) && $application->status == 'Awaiting Registrar' && ($canApproveRegistrar ?? false))
                                     <form id="registrarForm">
                                         <div class="row mb-3">
                                             <div class="col-md-6">
@@ -489,6 +500,10 @@
                                                     <option value="100">100 Level</option>
                                                     <option value="200">200 Level</option>
                                                     <option value="300">300 Level</option>
+                                                    <option value="400">400 Level</option>
+                                                    <option value="500">500 Level</option>
+                                                    <option value="600">600 Level</option>
+                                                    <option value="700">700 Level</option>
                                                 </select>
                                                 <small class="text-muted">Registrar can override HOD's level recommendation</small>
                                             </div>
@@ -524,7 +539,7 @@
                                     @if($vcDone)<span class="status-pill {{ $application->vc_decision=='Approved' ? 'bg-success text-white' : 'bg-danger text-white' }} ms-2" style="font-size:11px"><i class="fas {{ $application->vc_decision=='Approved' ? 'fa-check-circle' : 'fa-times-circle' }}"></i>{{ $application->vc_decision }}</span>@endif
                                 </div>
                                 <div class="card-body">
-                                    @if($application->vc_decision == 'Pending' && $application->status == 'Awaiting VC' && ($canApproveVC ?? false))
+                                    @if($isPendingApproval($application->vc_decision) && $application->status == 'Awaiting VC' && ($canApproveVC ?? false))
                                     <form id="vcForm">
                                         <div class="row mb-3">
                                             <div class="col-md-6">

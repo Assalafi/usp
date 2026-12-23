@@ -13,6 +13,7 @@ class ChangeOfCourseController extends Controller
 {
     private $merchantId;
     private $apiKey;
+    private $facultyCollegeCache = [];
     
     public function __construct()
     {
@@ -107,24 +108,21 @@ class ChangeOfCourseController extends Controller
                 || $isRejected($application->registrar_decision ?? null)
                 || $isRejected($application->vc_decision ?? null)) {
                 $nextStatus = 'Rejected';
-            } elseif ($currentStatus === 'Approved' || $currentStatus === 'Completed') {
-                // Preserve a completed record even if an old database row did
-                // not store the final VC decision value.
+            } elseif (!$this->isCurrentWorkflowSession($application)
+                && ($currentStatus === 'Approved' || $currentStatus === 'Completed')) {
+                // Preserve genuinely historical completed records from older
+                // data models that did not store every final decision field.
                 $nextStatus = $currentStatus;
             } else {
                 $newProgramIsSpecial = $this->isMedicalOrDentalProgram($application->new_program ?? null);
                 $currentProgramIsSpecial = $this->isMedicalOrDentalProgram($application->current_program ?? null);
 
-                $newFaculty = !empty($application->new_faculty)
-                    ? DB::table('faculty')->where('code', $application->new_faculty)->first(['college'])
-                    : null;
-                $currentFaculty = !empty($application->current_faculty)
-                    ? DB::table('faculty')->where('code', $application->current_faculty)->first(['college'])
-                    : null;
+                $newFacultyCollege = $this->facultyCollegeValue($application->new_faculty ?? null);
+                $currentFacultyCollege = $this->facultyCollegeValue($application->current_faculty ?? null);
                 $requiresProvost = $newProgramIsSpecial
                     || $currentProgramIsSpecial
-                    || ($newFaculty && (int) $newFaculty->college === 1)
-                    || ($currentFaculty && (int) $currentFaculty->college === 1);
+                    || $newFacultyCollege === 1
+                    || $currentFacultyCollege === 1;
 
                 // MBBS/DBS transfers start with the Provost. The Provost
                 // action fills the new-side HOD/Dean approvals automatically.
@@ -161,6 +159,74 @@ class ChangeOfCourseController extends Controller
         }
 
         return $nextStatus;
+    }
+
+    private function isCurrentWorkflowSession($application): bool
+    {
+        return $application
+            && trim((string) ($application->session ?? '')) === $this->currentAcademicSession();
+    }
+
+    private function facultyCollegeValue($code): int
+    {
+        $code = trim((string) $code);
+        if ($code === '') {
+            return 0;
+        }
+
+        if (!array_key_exists($code, $this->facultyCollegeCache)) {
+            $this->facultyCollegeCache[$code] = (int) (DB::table('faculty')->where('code', $code)->value('college') ?? 0);
+        }
+
+        return $this->facultyCollegeCache[$code];
+    }
+
+    private function isApprovalAccepted($value, array $accepted = ['Yes']): bool
+    {
+        return in_array(strtolower(trim((string) $value)), array_map('strtolower', $accepted), true);
+    }
+
+    private function isApprovalPending($value): bool
+    {
+        return in_array(strtolower(trim((string) $value)), ['', 'pending'], true);
+    }
+
+    /**
+     * Every approval endpoint uses this guard. UI visibility is not security:
+     * a direct POST must also be rejected when the application is not waiting
+     * for that officer or the officer has already decided.
+     */
+    private function ensureWorkflowStage($application, string $expectedStage, string $field, string $stageLabel)
+    {
+        $actualStage = $this->synchronizeWorkflowStatus($application);
+
+        if ($actualStage !== $expectedStage) {
+            return response()->json([
+                'error' => "This application is currently {$actualStage}. It cannot be processed at the {$stageLabel} stage.",
+            ], 409);
+        }
+
+        if (!$this->isApprovalPending($application->{$field} ?? null)) {
+            return response()->json([
+                'error' => "The {$stageLabel} decision has already been recorded.",
+            ], 409);
+        }
+
+        return null;
+    }
+
+    private function synchronizeCurrentWorkflowStatuses(): void
+    {
+        $currentSession = $this->currentAcademicSession();
+
+        DB::table('change_of_course')
+            ->where('session', $currentSession)
+            ->orderBy('id')
+            ->chunkById(100, function ($applications) {
+                foreach ($applications as $application) {
+                    $this->synchronizeWorkflowStatus($application);
+                }
+            });
     }
 
     /**
@@ -962,6 +1028,11 @@ class ChangeOfCourseController extends Controller
             return $this->rejectAdminPageAccess(false, 'You do not have access to the Change of Course page.');
         }
 
+        // Repair current-session stage/status drift before filtering or
+        // calculating summary cards so officers see records in the correct
+        // queue immediately.
+        $this->synchronizeCurrentWorkflowStatuses();
+
         // Check if Admin or Staff with appropriate appointment
         $isAdmin = session('accType') == 'Admin';
         $appointment = strtoupper(trim((string) session('appointment')));
@@ -1248,10 +1319,14 @@ class ChangeOfCourseController extends Controller
             return response()->json(['error' => 'You are not authorized to approve this application'], 403);
         }
 
+        if ($stageError = $this->ensureWorkflowStage($application, 'Awaiting New HOD', 'new_hod_willing', 'New HOD')) {
+            return $stageError;
+        }
+
         $request->validate([
             'decision' => 'required|in:Yes,No',
-            'recommended_level' => 'required_if:decision,Yes',
-            'remarks' => 'nullable',
+            'recommended_level' => 'nullable|required_if:decision,Yes|in:100,200,300,400,500,600,700',
+            'remarks' => 'required_if:decision,No|nullable',
         ]);
 
         $approverName = $this->getApproverName();
@@ -1303,9 +1378,14 @@ class ChangeOfCourseController extends Controller
             return response()->json(['error' => 'You are not authorized to approve this application'], 403);
         }
 
+        if ($stageError = $this->ensureWorkflowStage($application, 'Awaiting New Dean', 'new_dean_recommendation', 'New Dean')) {
+            return $stageError;
+        }
+
         $request->validate([
             'decision' => 'required|in:Yes,No',
-            'remarks' => 'nullable',
+            'remarks' => 'required_if:decision,No|nullable',
+            'recommended_level' => 'nullable|in:100,200,300,400,500,600,700',
         ]);
 
         $approverName = $this->getApproverName();
@@ -1361,6 +1441,10 @@ class ChangeOfCourseController extends Controller
             return response()->json(['error' => 'You are not authorized to approve this application'], 403);
         }
 
+        if ($stageError = $this->ensureWorkflowStage($application, 'Awaiting Current HOD', 'current_hod_willing', 'Current HOD')) {
+            return $stageError;
+        }
+
         $request->validate([
             'decision' => 'required|in:Yes,No',
             'reason' => 'required_if:decision,No',
@@ -1414,9 +1498,14 @@ class ChangeOfCourseController extends Controller
             return response()->json(['error' => 'You are not authorized to approve this application'], 403);
         }
 
+        if ($stageError = $this->ensureWorkflowStage($application, 'Awaiting Current Dean', 'current_dean_recommendation', 'Current Dean')) {
+            return $stageError;
+        }
+
         $request->validate([
             'decision' => 'required|in:Yes,No',
-            'remarks' => 'nullable',
+            'remarks' => 'required_if:decision,No|nullable',
+            'recommended_level' => 'nullable|in:100,200,300,400,500,600,700',
         ]);
 
         $approverName = $this->getApproverName();
@@ -1431,7 +1520,7 @@ class ChangeOfCourseController extends Controller
 
         if ($request->decision == 'Yes') {
             // If Provost already acted (new program was MBBS/DBS), skip Provost → Registrar
-            if ($application->provost_recommendation !== 'Pending') {
+            if ($this->isApprovalAccepted($application->provost_recommendation, ['Yes'])) {
                 $updateData['status'] = 'Awaiting Registrar';
             } else {
                 // Check if either faculty has college = 1, then route to Provost
@@ -1479,9 +1568,14 @@ class ChangeOfCourseController extends Controller
             return response()->json(['error' => 'You are not authorized to approve this application'], 403);
         }
 
+        if ($stageError = $this->ensureWorkflowStage($application, 'Awaiting Provost', 'provost_recommendation', 'Provost')) {
+            return $stageError;
+        }
+
         $request->validate([
             'decision' => 'required|in:Yes,No',
-            'remarks' => 'nullable',
+            'remarks' => 'required_if:decision,No|nullable',
+            'recommended_level' => 'nullable|in:100,200,300,400,500,600,700',
         ]);
 
         $approverName = $this->getApproverName();
@@ -1553,8 +1647,8 @@ class ChangeOfCourseController extends Controller
 
         $request->validate([
             'decision' => 'required|in:Approved,Rejected',
-            'remarks' => 'nullable',
-            'recommended_level' => 'required_if:decision,Approved|in:100,200,300',
+            'remarks' => 'required_if:decision,Rejected|nullable',
+            'recommended_level' => 'nullable|required_if:decision,Approved|in:100,200,300,400,500,600,700',
         ]);
 
         $application = DB::table('change_of_course')->where('id', $id)->first();
@@ -1565,6 +1659,10 @@ class ChangeOfCourseController extends Controller
 
         if ($this->isHistoricalUnfinishedApplication($application)) {
             return response()->json(['error' => $this->historicalApplicationActionMessage()], 409);
+        }
+
+        if ($stageError = $this->ensureWorkflowStage($application, 'Awaiting Registrar', 'registrar_decision', 'Registrar')) {
+            return $stageError;
         }
 
         $approverName = $this->getApproverName();
@@ -1603,7 +1701,7 @@ class ChangeOfCourseController extends Controller
         if (!$this->canApproveAsVC()) {
             return response()->json(['error' => 'You are not authorized as VC'], 403);
         }
-        $request->validate(['decision' => 'required|in:Approved,Rejected', 'remarks' => 'nullable']);
+        $request->validate(['decision' => 'required|in:Approved,Rejected', 'remarks' => 'required_if:decision,Rejected|nullable']);
 
         $application = DB::table('change_of_course')->where('id', $id)->first();
         if (!$application) {
@@ -1612,6 +1710,10 @@ class ChangeOfCourseController extends Controller
 
         if ($this->isHistoricalUnfinishedApplication($application)) {
             return response()->json(['error' => $this->historicalApplicationActionMessage()], 409);
+        }
+
+        if ($stageError = $this->ensureWorkflowStage($application, 'Awaiting VC', 'vc_decision', 'VC')) {
+            return $stageError;
         }
 
         $approverName = $this->getApproverName();
