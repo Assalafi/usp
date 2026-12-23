@@ -158,42 +158,10 @@ class RecruitmentController extends Controller
         $data['assignedDepartments'] = session('accType') == 'Admin' ? [] : (json_decode($access->departments ?? '[]', true) ?: []);
         $data['assignedPosts'] = session('accType') == 'Admin' ? [] : (json_decode($access->posts ?? '[]', true) ?: []);
 
-        // Fetch counts for stats cards
-        $apiUrl = 'https://employee.umstad.online/api/applicants';
-        $apiKey = config('app.recruitment_api_key', env('RECRUITMENT_API_KEY'));
-
-        if ($apiKey) {
-            try {
-                $headers = ['X-API-Key' => $apiKey, 'Accept' => 'application/json'];
-
-                // Base params; apply access restrictions for non-admin users so
-                // summary counts reflect only the user's assigned departments/posts
-                $baseParams = ['per_page' => 1, 'api_key' => $apiKey];
-                if (session('accType') != 'Admin') {
-                    $baseParams = $this->applyAccessRestrictions($baseParams, $access);
-                }
-
-                // Fetch total count
-                $totalResp = Http::withHeaders($headers)->withoutVerifying()->get($apiUrl, $baseParams);
-                if ($totalResp->successful() && ($totalResp->json()['success'] ?? false)) {
-                    $data['totalCount'] = $totalResp->json()['data']['total_count'] ?? 0;
-                }
-
-                // Fetch submitted (NEW) count
-                $submittedResp = Http::withHeaders($headers)->withoutVerifying()->get($apiUrl, array_merge($baseParams, ['status' => 'NEW']));
-                if ($submittedResp->successful() && ($submittedResp->json()['success'] ?? false)) {
-                    $data['submittedCount'] = $submittedResp->json()['data']['total_count'] ?? 0;
-                }
-
-                // Fetch draft count
-                $draftResp = Http::withHeaders($headers)->withoutVerifying()->get($apiUrl, array_merge($baseParams, ['status' => 'DRAFT']));
-                if ($draftResp->successful() && ($draftResp->json()['success'] ?? false)) {
-                    $data['draftCount'] = $draftResp->json()['data']['total_count'] ?? 0;
-                }
-            } catch (\Exception $e) {
-                \Log::error('Failed to fetch stats: ' . $e->getMessage());
-            }
-        }
+        // Render the workspace immediately. Counts and applicant records load
+        // independently with the same scoped data endpoint.
+        $data['canManageRecruitment'] = session('accType') === 'Admin'
+            || PortalPermission::allows('/recruitment/management', 'view');
 
         return view('main', $data);
     }
@@ -208,12 +176,12 @@ class RecruitmentController extends Controller
 
         // Check if user is logged in
         if (!session()->has('log')) {
-            return response()->json($emptyResponse);
+            return response()->json($emptyResponse + ['error' => 'Your session has expired. Please sign in again.'], 401);
         }
 
         $access = $this->getAccess();
         if (session('accType') != 'Admin' && (!$access || !$access->can_access)) {
-            return response()->json($emptyResponse);
+            return response()->json($emptyResponse + ['error' => 'You do not have access to these applications.'], 403);
         }
 
         // API configuration
@@ -221,14 +189,14 @@ class RecruitmentController extends Controller
         $apiKey = config('app.recruitment_api_key', env('RECRUITMENT_API_KEY'));
 
         if (!$apiKey) {
-            return response()->json($emptyResponse);
+            return response()->json($emptyResponse + ['error' => 'Recruitment records are temporarily unavailable.'], 503);
         }
 
         try {
             // DataTables sends start (offset) and length (per page)
-            $start = intval($request->input('start', 0));
+            $start = max(0, intval($request->input('start', 0)));
             $length = intval($request->input('length', 100));
-            if ($length < 0) $length = 10000; // "All" option
+            $length = max(1, min(200, $length));
             $page = ($length > 0) ? floor($start / $length) + 1 : 1;
 
             // Build query parameters for API
@@ -257,16 +225,20 @@ class RecruitmentController extends Controller
 
             if (!$response->successful()) {
                 \Log::error('Recruitment data API failed: ' . $response->status());
-                return response()->json($emptyResponse);
+                return response()->json($emptyResponse + ['error' => 'Applications could not be loaded. Please try again.'], 502);
             }
 
             $responseData = $response->json();
             if (!($responseData['success'] ?? false)) {
-                return response()->json($emptyResponse);
+                return response()->json($emptyResponse + ['error' => 'Applications could not be loaded. Please try again.'], 502);
             }
 
             $applications = $responseData['data']['applications'] ?? [];
             $totalCount = $responseData['data']['total_count'] ?? 0;
+
+            if ($request->boolean('count_only')) {
+                return response()->json(['count' => (int) $totalCount]);
+            }
 
             $canViewCv = session('accType') == 'Admin' || ($access && $access->can_view_cv);
 
@@ -288,13 +260,13 @@ class RecruitmentController extends Controller
                     'HIRED' => 'badge-success', 'REJECTED' => 'badge-danger', 'WITHDRAWN' => 'badge-secondary',
                 ];
 
-                $statusLabel = $status;
+                $statusLabel = ucfirst(strtolower(str_replace('_', ' ', $status ?: 'Unknown')));
                 if ($status === 'NEW') {
-                    $statusLabel = 'SUBMITTED';
+                    $statusLabel = 'Submitted';
                 } elseif ($status === 'DRAFT' && isset($application['current_step'])) {
-                    $statusLabel = 'DRAFT (' . ($application['current_step'] + 1) . ')';
+                    $statusLabel = 'Draft · Step ' . ((int) $application['current_step'] + 1);
                 }
-                $statusBadge = '<span class="badge ' . ($statusColors[$status] ?? 'badge-secondary') . '">' . $statusLabel . '</span>';
+                $statusBadge = '<span class="ra-status ' . ($statusColors[$status] ?? 'badge-secondary') . '">' . e($statusLabel) . '</span>';
 
                 $firstName = $application['personal']['first_name'] ?? '';
                 $lastName = $application['personal']['last_name'] ?? '';
@@ -307,20 +279,21 @@ class RecruitmentController extends Controller
                 $lga = $application['personal']['local_govt_of_origin'] ?? '';
                 $gender = $application['personal']['gender'] ?? 'N/A';
 
-                $actions = '<div class="btn-group btn-group-sm">';
-                $actions .= '<a href="/recruitment/' . $applicantId . '" class="btn btn-outline-info btn-sm" title="View"><i class="fas fa-eye"></i></a>';
+                $safeId = rawurlencode((string) $applicantId);
+                $actions = '<div class="ra-row-actions">';
+                $actions .= '<a href="/recruitment/' . $safeId . '" class="ra-button ra-secondary" title="View application"><i class="fas fa-eye" aria-hidden="true"></i> View</a>';
                 if ($canViewCv) {
                     if ($status !== 'DRAFT') {
-                        $actions .= '<a href="/recruitment/download-cv/' . $applicantId . '" class="btn btn-outline-success btn-sm" title="CV" target="_blank"><i class="fas fa-file-pdf"></i></a>';
+                        $actions .= '<a href="/recruitment/download-cv/' . $safeId . '" class="ra-button ra-secondary" title="Download CV" target="_blank" rel="noopener"><i class="fas fa-file-pdf" aria-hidden="true"></i> CV</a>';
                     } else {
-                        $actions .= '<button class="btn btn-outline-secondary btn-sm" title="CV not available for drafts" disabled><i class="fas fa-file-pdf"></i></button>';
+                        $actions .= '<button type="button" class="ra-button ra-secondary" title="CV not available for drafts" disabled><i class="fas fa-file-pdf" aria-hidden="true"></i> CV</button>';
                     }
                 }
                 $actions .= '</div>';
 
                 $data[] = [
                     'row_number' => $rowNum,
-                    'applicant' => '<strong>' . e($firstName . ' ' . $lastName) . '</strong><br><small class="text-muted">' . e($appNumber) . '</small>',
+                    'applicant' => '<strong>' . e(trim($firstName . ' ' . ($application['personal']['middle_name'] ?? '') . ' ' . $lastName) ?: 'Name not provided') . '</strong><br><small class="text-muted">' . e($appNumber) . '</small>',
                     'contact' => '<small>' . e($phone) . '</small><br><small class="text-muted">' . e($email) . '</small>',
                     'position' => '<strong>' . e($jobTitle) . '</strong><br><small class="text-muted">' . e($deptName) . '</small>',
                     'location' => '<small>' . e($stateOrigin) . '</small>' . ($lga ? '<br><small class="text-muted">' . e($lga) . '</small>' : ''),
@@ -339,7 +312,7 @@ class RecruitmentController extends Controller
 
         } catch (\Exception $e) {
             \Log::error('Recruitment data error: ' . $e->getMessage());
-            return response()->json($emptyResponse);
+            return response()->json($emptyResponse + ['error' => 'Applications could not be loaded. Please try again.'], 502);
         }
     }
 
@@ -872,6 +845,7 @@ class RecruitmentController extends Controller
         try {
             // Build query params from export form
             $queryParams = ['per_page' => 10000, 'export' => 1]; // Fetch all with education for export
+            if ($request->filled('search')) $queryParams['search'] = $request->input('search');
             if ($request->filled('status')) $queryParams['status'] = $request->input('status');
             if ($request->filled('department')) $queryParams['department'] = $request->input('department');
             if ($request->filled('post_applied')) $queryParams['post'] = $request->input('post_applied');
@@ -893,15 +867,21 @@ class RecruitmentController extends Controller
 
             if ($response->successful()) {
                 $responseData = $response->json();
-                if ($responseData['success']) {
-                    return $responseData['data']['applications'] ?? [];
+                if ($responseData['success'] ?? false) {
+                    $applications = $responseData['data']['applications'] ?? [];
+                    if ((int) ($responseData['data']['total_count'] ?? count($applications)) > count($applications)) {
+                        abort(422, 'Please narrow your filters before exporting this many applications.');
+                    }
+                    return $applications;
                 }
             }
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+            throw $e;
         } catch (\Exception $e) {
             \Log::error('Export API error: ' . $e->getMessage());
         }
-        
-        return [];
+
+        abort(503, 'The recruitment report could not be prepared. Please try again.');
     }
 
     /**
