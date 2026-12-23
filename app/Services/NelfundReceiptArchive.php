@@ -14,7 +14,8 @@ use ZipArchive;
  */
 final class NelfundReceiptArchive
 {
-    public const BATCH_SIZE = 75;
+    /** Keep a single download practical while allowing large officer batches. */
+    public const BATCH_SIZE = 500;
 
     public function create(Collection $records): string
     {

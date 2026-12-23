@@ -280,6 +280,9 @@ class NelfundOfficerController extends Controller
 
     public function receiptBulkDownload(Request $request, NelfundReceiptArchive $archive): BinaryFileResponse
     {
+        // Generating 500 individual PDFs is intentionally bounded, but can
+        // take longer than PHP's default execution window on production data.
+        set_time_limit(600);
         $query = $this->receiptBulkQuery($request);
         $batch = $request->validate([
             'part' => 'required|integer|min:1',

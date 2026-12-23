@@ -254,7 +254,7 @@
                 <tr>
                     <td class="label">ID Number:</td>
                     <td class="value">
-                        {{ session('username') ?? 'N/A' }}
+                        {{ $studentUsername ?? 'N/A' }}
                     </td>
                 </tr>
                 <tr>
