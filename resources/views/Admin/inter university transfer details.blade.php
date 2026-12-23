@@ -48,11 +48,14 @@
 $sc = ['Awaiting UNIMAID HOD'=>'warning','Awaiting UNIMAID Dean'=>'warning','Awaiting Provost'=>'purple','Awaiting Registrar'=>'info','Awaiting VC'=>'info','Approved'=>'success','Rejected'=>'danger'];
 $isMedical = in_array($application->new_program, ['MBBS', 'DBS']);
 $levelOptions = $isMedical ? [200, 400] : [100, 200, 300];
-$hodDone = $application->unimaid_hod_recommendation != 'Pending';
-$deanDone = $application->unimaid_dean_recommendation != 'Pending';
-$provostDone = $application->provost_recommendation != 'Pending';
-$regDone = $application->registrar_decision != 'Pending';
-$vcDone = $application->vc_decision != 'Pending';
+$decisionRecorded = static function ($value): bool {
+    return !in_array(strtolower(trim((string) $value)), ['', 'pending'], true);
+};
+$hodDone = $decisionRecorded($application->unimaid_hod_recommendation);
+$deanDone = $decisionRecorded($application->unimaid_dean_recommendation);
+$provostDone = $decisionRecorded($application->provost_recommendation);
+$regDone = $decisionRecorded($application->registrar_decision);
+$vcDone = $decisionRecorded($application->vc_decision);
 $newFaculty = DB::table('faculty')->where('code', $application->new_faculty)->first();
 $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 @endphp
@@ -198,7 +201,7 @@ $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 @if($hodDone)<span class="status-pill {{ $application->unimaid_hod_recommendation=='Yes' ? 'bg-success text-white' : 'bg-danger text-white' }} ms-2" style="font-size:11px"><i class="fas {{ $application->unimaid_hod_recommendation=='Yes' ? 'fa-check-circle' : 'fa-times-circle' }}"></i>{{ $application->unimaid_hod_recommendation=='Yes' ? 'Recommended' : 'Not Recommended' }}</span>@endif
 </div>
 <div class="card-body">
-@if($application->unimaid_hod_recommendation == 'Pending' && $application->status == 'Awaiting UNIMAID HOD' && ($canApproveHOD ?? false))
+@if(!$hodDone && $application->status == 'Awaiting UNIMAID HOD' && ($canApproveHOD ?? false))
 <form id="hodForm">
 <div class="row mb-3"><div class="col-md-6">
 <label class="form-label fw-semibold">Decision *</label>
@@ -207,7 +210,7 @@ $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 <label class="form-label fw-semibold">Recommended Level *</label>
 <select class="form-control" name="recommended_level"><option value="">Select Level</option>@foreach($levelOptions as $level)<option value="{{ $level }}">{{ $level }} Level</option>@endforeach</select>
 </div></div>
-<div class="mb-3"><label class="form-label fw-semibold">Remarks</label><textarea class="form-control" name="remarks" rows="2" placeholder="Optional remarks..."></textarea></div>
+<div class="mb-3"><label class="form-label fw-semibold">Remarks <small class="text-muted">(required when rejecting)</small></label><textarea class="form-control" name="remarks" rows="2" placeholder="Add a reason when rejecting..."></textarea></div>
 <button type="submit" class="btn btn-approve"><i class="fas fa-paper-plane me-2"></i>Submit</button>
 </form>
 @elseif($hodDone)
@@ -242,13 +245,13 @@ $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 @if($deanDone)<span class="status-pill {{ $application->unimaid_dean_recommendation=='Yes' ? 'bg-success text-white' : 'bg-danger text-white' }} ms-2" style="font-size:11px"><i class="fas {{ $application->unimaid_dean_recommendation=='Yes' ? 'fa-check-circle' : 'fa-times-circle' }}"></i>{{ $application->unimaid_dean_recommendation=='Yes' ? 'Recommended' : 'Not Recommended' }}</span>@endif
 </div>
 <div class="card-body">
-@if($application->unimaid_dean_recommendation == 'Pending' && $application->status == 'Awaiting UNIMAID Dean' && ($canApproveDean ?? false))
+@if(!$deanDone && $application->status == 'Awaiting UNIMAID Dean' && ($canApproveDean ?? false))
 <form id="deanForm">
 <div class="row mb-3"><div class="col-md-6">
 <label class="form-label fw-semibold">Decision *</label>
 <select class="form-control" name="decision" required><option value="">Select</option><option value="Yes">Recommend</option><option value="No">Do Not Recommend</option></select>
 </div></div>
-<div class="mb-3"><label class="form-label fw-semibold">Remarks</label><textarea class="form-control" name="remarks" rows="2" placeholder="Optional remarks..."></textarea></div>
+<div class="mb-3"><label class="form-label fw-semibold">Remarks <small class="text-muted">(required when rejecting)</small></label><textarea class="form-control" name="remarks" rows="2" placeholder="Add a reason when rejecting..."></textarea></div>
 <button type="submit" class="btn btn-approve"><i class="fas fa-paper-plane me-2"></i>Submit</button>
 </form>
 @elseif($deanDone)
@@ -277,7 +280,7 @@ $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 @if($provostDone)<span class="status-pill {{ $application->provost_recommendation=='Yes' ? 'bg-success text-white' : 'bg-danger text-white' }} ms-2" style="font-size:11px"><i class="fas {{ $application->provost_recommendation=='Yes' ? 'fa-check-circle' : 'fa-times-circle' }}"></i>{{ $application->provost_recommendation=='Yes' ? 'Recommended' : 'Not Recommended' }}</span>@endif
 </div>
 <div class="card-body">
-@if($application->provost_recommendation == 'Pending' && $application->status == 'Awaiting Provost' && ($canApproveProvost ?? false))
+@if(!$provostDone && $application->status == 'Awaiting Provost' && ($canApproveProvost ?? false))
 <form id="provostForm">
 <div class="row mb-3"><div class="col-md-6">
 <label class="form-label fw-semibold">Decision *</label>
@@ -286,7 +289,7 @@ $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 <label class="form-label fw-semibold">Recommended Level *</label>
 <select class="form-control" name="recommended_level"><option value="">Select Level</option>@foreach($levelOptions as $level)<option value="{{ $level }}">{{ $level }} Level</option>@endforeach</select>
 </div>@endif</div>
-<div class="mb-3"><label class="form-label fw-semibold">Remarks</label><textarea class="form-control" name="remarks" rows="2" placeholder="Optional remarks..."></textarea></div>
+<div class="mb-3"><label class="form-label fw-semibold">Remarks <small class="text-muted">(required when rejecting)</small></label><textarea class="form-control" name="remarks" rows="2" placeholder="Add a reason when rejecting..."></textarea></div>
 <button type="submit" class="btn btn-provost"><i class="fas fa-paper-plane me-2"></i>Submit</button>
 </form>
 @elseif($provostDone)
@@ -314,7 +317,7 @@ $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 @if($regDone)<span class="status-pill {{ $application->registrar_decision=='Approved' ? 'bg-success text-white' : 'bg-danger text-white' }} ms-2" style="font-size:11px"><i class="fas {{ $application->registrar_decision=='Approved' ? 'fa-check-circle' : 'fa-times-circle' }}"></i>{{ $application->registrar_decision }}</span>@endif
 </div>
 <div class="card-body">
-@if($application->registrar_decision == 'Pending' && $application->status == 'Awaiting Registrar' && ($canApproveRegistrar ?? false))
+@if(!$regDone && $application->status == 'Awaiting Registrar' && ($canApproveRegistrar ?? false))
 <form id="registrarForm">
 <div class="row mb-3"><div class="col-md-6">
 <label class="form-label fw-semibold">Decision *</label>
@@ -323,7 +326,7 @@ $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 <label class="form-label fw-semibold">Approved Level *</label>
 <select class="form-control" name="recommended_level"><option value="">Select Level</option>@foreach($levelOptions as $level)<option value="{{ $level }}">{{ $level }} Level</option>@endforeach</select>
 </div></div>
-<div class="mb-3"><label class="form-label fw-semibold">Remarks</label><textarea class="form-control" name="remarks" rows="2" placeholder="Optional remarks..."></textarea></div>
+<div class="mb-3"><label class="form-label fw-semibold">Remarks <small class="text-muted">(required when rejecting)</small></label><textarea class="form-control" name="remarks" rows="2" placeholder="Add a reason when rejecting..."></textarea></div>
 <button type="submit" class="btn btn-approve"><i class="fas fa-paper-plane me-2"></i>Submit</button>
 </form>
 @elseif($regDone)
@@ -350,13 +353,13 @@ $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 @if($vcDone)<span class="status-pill {{ $application->vc_decision=='Approved' ? 'bg-success text-white' : 'bg-danger text-white' }} ms-2" style="font-size:11px"><i class="fas {{ $application->vc_decision=='Approved' ? 'fa-check-circle' : 'fa-times-circle' }}"></i>{{ $application->vc_decision }}</span>@endif
 </div>
 <div class="card-body">
-@if($application->vc_decision=='Pending' && $application->status=='Awaiting VC' && ($canApproveVC ?? false))
+@if(!$vcDone && $application->status=='Awaiting VC' && ($canApproveVC ?? false))
 <form id="vcForm">
 <div class="row mb-3"><div class="col-md-6">
 <label class="form-label fw-semibold">Decision *</label>
 <select class="form-control" name="decision" required><option value="">Select</option><option value="Approved">Approve</option><option value="Rejected">Reject</option></select>
 </div></div>
-<div class="mb-3"><label class="form-label fw-semibold">Remarks</label><textarea class="form-control" name="remarks" rows="2" placeholder="Optional remarks..."></textarea></div>
+<div class="mb-3"><label class="form-label fw-semibold">Remarks <small class="text-muted">(required when rejecting)</small></label><textarea class="form-control" name="remarks" rows="2" placeholder="Add a reason when rejecting..."></textarea></div>
 <button type="submit" class="btn btn-approve"><i class="fas fa-stamp me-2"></i>Submit Final Decision</button>
 </form>
 @elseif($vcDone)

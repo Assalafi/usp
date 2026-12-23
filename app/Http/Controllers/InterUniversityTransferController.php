@@ -15,6 +15,7 @@ class InterUniversityTransferController extends Controller
 {
     private $merchantId;
     private $apiKey;
+    private $facultyCollegeCache = [];
 
     public function __construct()
     {
@@ -59,6 +60,139 @@ class InterUniversityTransferController extends Controller
     private function historicalTransferActionMessage(): string
     {
         return 'This application belongs to a previous academic session and was not approved. No further action is available; a new current-session application and payment are required.';
+    }
+
+    /**
+     * Keep the status column in sync with the approval fields. Some older
+     * transfer records were advanced by one stage without updating status,
+     * which made the applicant timeline and the staff action page disagree.
+     */
+    private function synchronizeWorkflowStatus($application, bool $persist = true): string
+    {
+        if (!$application) {
+            return '';
+        }
+
+        $currentStatus = trim((string) ($application->status ?? ''));
+        $paymentStatus = strtolower(trim((string) ($application->payment_status ?? '')));
+
+        if ($paymentStatus !== '' && !in_array($paymentStatus, ['paid', 'successful', 'completed'], true)) {
+            $nextStatus = 'Payment Pending';
+        } elseif ($this->isHistoricalUnfinishedTransfer($application)) {
+            // Previous-session unfinished records are read-only. Do not
+            // rewrite their historical stage while a new session is active.
+            $nextStatus = $currentStatus;
+        } else {
+            $isAccepted = function ($value, array $accepted = ['Yes']): bool {
+                return in_array(strtolower(trim((string) $value)), array_map('strtolower', $accepted), true);
+            };
+            $isRejected = function ($value): bool {
+                return in_array(strtolower(trim((string) $value)), ['no', 'rejected'], true);
+            };
+
+            if ($currentStatus === 'Rejected'
+                || $isRejected($application->unimaid_hod_recommendation ?? null)
+                || $isRejected($application->unimaid_dean_recommendation ?? null)
+                || $isRejected($application->provost_recommendation ?? null)
+                || $isRejected($application->registrar_decision ?? null)
+                || $isRejected($application->vc_decision ?? null)) {
+                $nextStatus = 'Rejected';
+            } elseif (empty($application->certificates_upload) || empty($application->present_institution_approval)) {
+                $nextStatus = 'Awaiting Documents';
+            } else {
+                $isMedical = $this->isMedicalOrDentalProgram($application->new_program ?? null);
+                $requiresProvost = $isMedical || $this->facultyCollegeValue($application->new_faculty ?? null) === 1;
+
+                // Medical/dental transfers are handled by the Provost first;
+                // other programmes pass through the new HOD and Dean.
+                if (!$isMedical && !$this->isApprovalAccepted($application->unimaid_hod_recommendation ?? null)) {
+                    $nextStatus = 'Awaiting UNIMAID HOD';
+                } elseif (!$isMedical && !$this->isApprovalAccepted($application->unimaid_dean_recommendation ?? null)) {
+                    $nextStatus = 'Awaiting UNIMAID Dean';
+                } elseif ($requiresProvost && !$this->isApprovalAccepted($application->provost_recommendation ?? null)) {
+                    $nextStatus = 'Awaiting Provost';
+                } elseif (!$this->isApprovalAccepted($application->registrar_decision ?? null, ['Approved', 'Yes'])) {
+                    $nextStatus = 'Awaiting Registrar';
+                } elseif (!$this->isApprovalAccepted($application->vc_decision ?? null, ['Approved', 'Yes'])) {
+                    $nextStatus = 'Awaiting VC';
+                } else {
+                    $nextStatus = 'Approved';
+                }
+            }
+        }
+
+        if ($persist && !empty($application->id) && $nextStatus !== $currentStatus) {
+            DB::table('inter_university_transfer')->where('id', $application->id)->update([
+                'status' => $nextStatus,
+                'updated_at' => now(),
+            ]);
+        }
+
+        return $nextStatus;
+    }
+
+    private function isCurrentWorkflowSession($application): bool
+    {
+        return $application
+            && trim((string) ($application->session ?? '')) === $this->currentAcademicSession();
+    }
+
+    private function facultyCollegeValue($code): int
+    {
+        $code = trim((string) $code);
+        if ($code === '') {
+            return 0;
+        }
+
+        if (!array_key_exists($code, $this->facultyCollegeCache)) {
+            $this->facultyCollegeCache[$code] = (int) (DB::table('faculty')->where('code', $code)->value('college') ?? 0);
+        }
+
+        return $this->facultyCollegeCache[$code];
+    }
+
+    private function isApprovalAccepted($value, array $accepted = ['Yes']): bool
+    {
+        return in_array(strtolower(trim((string) $value)), array_map('strtolower', $accepted), true);
+    }
+
+    private function isApprovalPending($value): bool
+    {
+        return in_array(strtolower(trim((string) $value)), ['', 'pending'], true);
+    }
+
+    /** UI visibility is not security: every action endpoint also uses this guard. */
+    private function ensureWorkflowStage($application, string $expectedStage, string $field, string $stageLabel)
+    {
+        $actualStage = $this->synchronizeWorkflowStatus($application);
+
+        if ($actualStage !== $expectedStage) {
+            return response()->json([
+                'error' => "This application is currently {$actualStage}. It cannot be processed at the {$stageLabel} stage.",
+            ], 409);
+        }
+
+        if (!$this->isApprovalPending($application->{$field} ?? null)) {
+            return response()->json([
+                'error' => "The {$stageLabel} decision has already been recorded.",
+            ], 409);
+        }
+
+        return null;
+    }
+
+    private function synchronizeCurrentWorkflowStatuses(): void
+    {
+        $currentSession = $this->currentAcademicSession();
+
+        DB::table('inter_university_transfer')
+            ->where('session', $currentSession)
+            ->orderBy('id')
+            ->chunkById(100, function ($applications) {
+                foreach ($applications as $application) {
+                    $this->synchronizeWorkflowStatus($application);
+                }
+            });
     }
 
     // ==========================================
@@ -124,6 +258,10 @@ class InterUniversityTransferController extends Controller
             ->where('session', $currentSession)
             ->orderBy('id', 'desc')
             ->first();
+
+        if ($application) {
+            $application->status = $this->synchronizeWorkflowStatus($application);
+        }
 
         // Payment data can contain legacy spacing/casing differences. Use the
         // same normalized check everywhere so a verified invoice unlocks the
@@ -605,15 +743,11 @@ class InterUniversityTransferController extends Controller
 
         DB::table('inter_university_transfer')->where('id', $application->id)->update($updateData);
 
-        // Check if all required docs are uploaded - if so, move to approval
+        // Reconcile the workflow from the complete record. This handles both
+        // new submissions and legacy records whose approval fields already
+        // contain decisions but whose status was left behind.
         $updated = DB::table('inter_university_transfer')->where('id', $application->id)->first();
-        if ($updated->certificates_upload && $updated->present_institution_approval) {
-            // MBBS/DBS programs skip HOD/Dean, go directly to Provost
-            $nextStatus = $this->isMedicalOrDentalProgram($updated->new_program) ? 'Awaiting Provost' : 'Awaiting UNIMAID HOD';
-            DB::table('inter_university_transfer')->where('id', $application->id)->update([
-                'status' => $nextStatus,
-            ]);
-        }
+        $this->synchronizeWorkflowStatus($updated);
 
         return redirect('/inter-university-transfer')->with('success', 'Documents uploaded successfully!');
     }
@@ -712,28 +846,32 @@ class InterUniversityTransferController extends Controller
     private function canApproveAsHOD($department)
     {
         if (session('accType') == 'Admin') return true;
-        if (session('accType') == 'Staff' && session('appointment') == 'HOD' && session('department') == $department) return true;
+        if (session('accType') == 'Staff'
+            && strtoupper(trim((string) session('appointment'))) == 'HOD'
+            && session('department') == $department) return true;
         return false;
     }
 
     private function canApproveAsDean($faculty)
     {
         if (session('accType') == 'Admin') return true;
-        if (session('accType') == 'Staff' && session('appointment') == 'DEAN' && session('faculty') == $faculty) return true;
+        if (session('accType') == 'Staff'
+            && strtoupper(trim((string) session('appointment'))) == 'DEAN'
+            && session('faculty') == $faculty) return true;
         return false;
     }
 
     private function canApproveAsProvost()
     {
         if (session('accType') == 'Admin') return true;
-        if (session('accType') == 'Staff' && session('appointment') == 'PROVOST') return true;
+        if (session('accType') == 'Staff' && strtoupper(trim((string) session('appointment'))) == 'PROVOST') return true;
         return false;
     }
 
     private function canApproveAsRegistrar()
     {
         if (session('accType') == 'Admin') return true;
-        if (session('accType') == 'Staff' && session('appointment') == 'REGISTRAR') return true;
+        if (session('accType') == 'Staff' && strtoupper(trim((string) session('appointment'))) == 'REGISTRAR') return true;
         return false;
     }
 
@@ -774,16 +912,21 @@ class InterUniversityTransferController extends Controller
         }
 
         $isAdmin = session('accType') == 'Admin';
-        $isHOD = session('accType') == 'Staff' && session('appointment') == 'HOD';
-        $isDean = session('accType') == 'Staff' && session('appointment') == 'DEAN';
-        $isProvost = session('accType') == 'Staff' && session('appointment') == 'PROVOST';
-        $isRegistrar = session('accType') == 'Staff' && session('appointment') == 'REGISTRAR';
+        $appointment = strtoupper(trim((string) session('appointment')));
+        $isHOD = session('accType') == 'Staff' && $appointment == 'HOD';
+        $isDean = session('accType') == 'Staff' && $appointment == 'DEAN';
+        $isProvost = session('accType') == 'Staff' && $appointment == 'PROVOST';
+        $isRegistrar = session('accType') == 'Staff' && $appointment == 'REGISTRAR';
         $isVC = session('accType') == 'Staff' && PortalPermission::hasRole('VC');
-        $isCOC = session('accType') == 'Staff' && session('appointment') == 'COC';
+        $isCOC = session('accType') == 'Staff' && $appointment == 'COC';
 
         if (!$isAdmin && !$isHOD && !$isDean && !$isProvost && !$isRegistrar && !$isVC && !$isCOC) {
             return redirect('/')->with('error', 'Unauthorized access');
         }
+
+        // Repair legacy records before the list and its filters are built so
+        // counts, badges and available actions all use the same stage.
+        $this->synchronizeCurrentWorkflowStatuses();
 
         $query = DB::table('inter_university_transfer')
             ->whereNotIn('status', ['Draft', 'Payment Pending', 'Awaiting Documents']);
@@ -876,12 +1019,13 @@ class InterUniversityTransferController extends Controller
         }
 
         $isAdmin = session('accType') == 'Admin';
-        $isHOD = session('accType') == 'Staff' && session('appointment') == 'HOD';
-        $isDean = session('accType') == 'Staff' && session('appointment') == 'DEAN';
-        $isProvost = session('accType') == 'Staff' && session('appointment') == 'PROVOST';
-        $isRegistrar = session('accType') == 'Staff' && session('appointment') == 'REGISTRAR';
+        $appointment = strtoupper(trim((string) session('appointment')));
+        $isHOD = session('accType') == 'Staff' && $appointment == 'HOD';
+        $isDean = session('accType') == 'Staff' && $appointment == 'DEAN';
+        $isProvost = session('accType') == 'Staff' && $appointment == 'PROVOST';
+        $isRegistrar = session('accType') == 'Staff' && $appointment == 'REGISTRAR';
         $isVC = session('accType') == 'Staff' && PortalPermission::hasRole('VC');
-        $isCOC = session('accType') == 'Staff' && session('appointment') == 'COC';
+        $isCOC = session('accType') == 'Staff' && $appointment == 'COC';
 
         if (!$isAdmin && !$isHOD && !$isDean && !$isProvost && !$isRegistrar && !$isVC && !$isCOC) {
             return redirect('/')->with('error', 'Unauthorized access');
@@ -892,6 +1036,7 @@ class InterUniversityTransferController extends Controller
             return redirect()->back()->with('error', 'Application not found');
         }
 
+        $application->status = $this->synchronizeWorkflowStatus($application);
         $historicalActionBlocked = $this->isHistoricalUnfinishedTransfer($application);
 
         $newFacultyTitle = DB::table('faculty')->where('code', $application->new_faculty)->value('title');
@@ -945,10 +1090,14 @@ class InterUniversityTransferController extends Controller
             return response()->json(['error' => 'You are not authorized to approve this application'], 403);
         }
 
+        if ($stageError = $this->ensureWorkflowStage($application, 'Awaiting UNIMAID HOD', 'unimaid_hod_recommendation', 'UNIMAID HOD')) {
+            return $stageError;
+        }
+
         $levelRule = 'in:' . implode(',', $this->transferLevelOptions($application->new_program));
         $request->validate([
             'decision' => 'required|in:Yes,No',
-            'remarks' => 'nullable',
+            'remarks' => 'required_if:decision,No|nullable|string|max:2000',
             'recommended_level' => 'required_if:decision,Yes|' . $levelRule,
         ]);
 
@@ -970,6 +1119,7 @@ class InterUniversityTransferController extends Controller
         }
 
         DB::table('inter_university_transfer')->where('id', $id)->update($updateData);
+        $this->synchronizeWorkflowStatus(DB::table('inter_university_transfer')->where('id', $id)->first());
 
         return response()->json(['success' => true, 'message' => 'Your recommendation has been recorded.']);
     }
@@ -996,9 +1146,13 @@ class InterUniversityTransferController extends Controller
             return response()->json(['error' => 'You are not authorized to approve this application'], 403);
         }
 
+        if ($stageError = $this->ensureWorkflowStage($application, 'Awaiting UNIMAID Dean', 'unimaid_dean_recommendation', 'UNIMAID Dean')) {
+            return $stageError;
+        }
+
         $request->validate([
             'decision' => 'required|in:Yes,No',
-            'remarks' => 'nullable',
+            'remarks' => 'required_if:decision,No|nullable|string|max:2000',
         ]);
 
         $approverName = $this->getApproverName();
@@ -1024,6 +1178,7 @@ class InterUniversityTransferController extends Controller
         }
 
         DB::table('inter_university_transfer')->where('id', $id)->update($updateData);
+        $this->synchronizeWorkflowStatus(DB::table('inter_university_transfer')->where('id', $id)->first());
 
         return response()->json(['success' => true, 'message' => 'Your recommendation has been recorded.']);
     }
@@ -1050,9 +1205,13 @@ class InterUniversityTransferController extends Controller
             return response()->json(['error' => 'You are not authorized to approve this application'], 403);
         }
 
+        if ($stageError = $this->ensureWorkflowStage($application, 'Awaiting Provost', 'provost_recommendation', 'Provost')) {
+            return $stageError;
+        }
+
         $rules = [
             'decision' => 'required|in:Yes,No',
-            'remarks' => 'nullable',
+            'remarks' => 'required_if:decision,No|nullable|string|max:2000',
         ];
         if ($this->isMedicalOrDentalProgram($application->new_program)) {
             $rules['recommended_level'] = 'required_if:decision,Yes|in:200,400';
@@ -1086,6 +1245,7 @@ class InterUniversityTransferController extends Controller
         }
 
         DB::table('inter_university_transfer')->where('id', $id)->update($updateData);
+        $this->synchronizeWorkflowStatus(DB::table('inter_university_transfer')->where('id', $id)->first());
 
         return response()->json(['success' => true, 'message' => 'Your recommendation has been recorded.']);
     }
@@ -1112,10 +1272,14 @@ class InterUniversityTransferController extends Controller
             return response()->json(['error' => $this->historicalTransferActionMessage()], 409);
         }
 
+        if ($stageError = $this->ensureWorkflowStage($application, 'Awaiting Registrar', 'registrar_decision', 'Registrar')) {
+            return $stageError;
+        }
+
         $levelRule = 'in:' . implode(',', $this->transferLevelOptions($application->new_program));
         $request->validate([
             'decision' => 'required|in:Approved,Rejected',
-            'remarks' => 'nullable',
+            'remarks' => 'required_if:decision,Rejected|nullable|string|max:2000',
             'recommended_level' => 'required_if:decision,Approved|' . $levelRule,
         ]);
 
@@ -1135,6 +1299,7 @@ class InterUniversityTransferController extends Controller
         }
 
         DB::table('inter_university_transfer')->where('id', $id)->update($updateData);
+        $this->synchronizeWorkflowStatus(DB::table('inter_university_transfer')->where('id', $id)->first());
 
         return response()->json(['success' => true, 'message' => 'Forwarded to VC for final approval.']);
     }
@@ -1154,7 +1319,7 @@ class InterUniversityTransferController extends Controller
 
         $request->validate([
             'decision' => 'required|in:Approved,Rejected',
-            'remarks' => 'nullable',
+            'remarks' => 'required_if:decision,Rejected|nullable|string|max:2000',
         ]);
 
         $application = DB::table('inter_university_transfer')->where('id', $id)->first();
@@ -1164,6 +1329,10 @@ class InterUniversityTransferController extends Controller
 
         if ($this->isHistoricalUnfinishedTransfer($application)) {
             return response()->json(['error' => $this->historicalTransferActionMessage()], 409);
+        }
+
+        if ($stageError = $this->ensureWorkflowStage($application, 'Awaiting VC', 'vc_decision', 'VC')) {
+            return $stageError;
         }
 
         if ($request->decision == 'Approved' && empty($application->new_hod_recommended_level)) {

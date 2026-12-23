@@ -73,6 +73,7 @@
                                             'Awaiting Documents' => 'info',
                                             'Awaiting UNIMAID HOD' => 'warning',
                                             'Awaiting UNIMAID Dean' => 'warning',
+                                            'Awaiting Provost' => 'warning',
                                             'Awaiting Registrar' => 'warning',
                                             'Awaiting VC' => 'warning',
                                             'Approved' => 'success',
@@ -302,6 +303,21 @@
                                                 <td>{{ $application->unimaid_dean_remarks ?? '-' }}</td>
                                             </tr>
                                             <tr>
+                                                <td><strong>Provost</strong></td>
+                                                <td>
+                                                    @if ($application->provost_recommendation == 'Yes')
+                                                        <span class="badge bg-success">Recommended</span>
+                                                    @elseif($application->provost_recommendation == 'No')
+                                                        <span class="badge bg-danger">Not Recommended</span>
+                                                    @else
+                                                        <span class="badge bg-secondary">Pending</span>
+                                                    @endif
+                                                </td>
+                                                <td>{{ $application->provost_name ?? '-' }}</td>
+                                                <td>{{ $application->provost_date ? date('d M Y', strtotime($application->provost_date)) : '-' }}</td>
+                                                <td>{{ $application->provost_remarks ?? '-' }}</td>
+                                            </tr>
+                                            <tr>
                                                 <td><strong>Registrar</strong></td>
                                                 <td>
                                                     @if ($application->registrar_decision == 'Approved')
@@ -316,6 +332,21 @@
                                                 <td>{{ $application->registrar_date ? date('d M Y', strtotime($application->registrar_date)) : '-' }}
                                                 </td>
                                                 <td>{{ $application->registrar_remarks ?? '-' }}</td>
+                                            </tr>
+                                            <tr>
+                                                <td><strong>Vice-Chancellor</strong></td>
+                                                <td>
+                                                    @if ($application->vc_decision == 'Approved')
+                                                        <span class="badge bg-success">Approved</span>
+                                                    @elseif($application->vc_decision == 'Rejected')
+                                                        <span class="badge bg-danger">Rejected</span>
+                                                    @else
+                                                        <span class="badge bg-secondary">Pending</span>
+                                                    @endif
+                                                </td>
+                                                <td>{{ $application->vc_name ?? '-' }}</td>
+                                                <td>{{ $application->vc_date ? date('d M Y', strtotime($application->vc_date)) : '-' }}</td>
+                                                <td>{{ $application->vc_remarks ?? '-' }}</td>
                                             </tr>
                                         </tbody>
                                     </table>
