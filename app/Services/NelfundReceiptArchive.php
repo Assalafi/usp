@@ -27,6 +27,9 @@ final class NelfundReceiptArchive
         if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
             throw new RuntimeException('Unable to create the receipt archive directory.');
         }
+        if (!is_writable($directory)) {
+            throw new RuntimeException('The receipt archive directory is not writable.');
+        }
         $path = tempnam($directory, 'nf-receipts-');
         if ($path === false) {
             throw new RuntimeException('Unable to prepare the receipt archive.');
