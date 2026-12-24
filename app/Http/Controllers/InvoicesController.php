@@ -470,6 +470,7 @@ class InvoicesController extends Controller
         }
 
         $hostelId = null;
+        $remitaProfile = RemitaPaymentService::ugProfile();
         if ($req->page == 'hostel') {
             $datas['session'] = \App\Http\Controllers\SystemSettingsController::getHostelFeesSession();
             $name = $datas['name'] = $name . ' (' . session('id_number') . ')';
@@ -480,7 +481,7 @@ class InvoicesController extends Controller
             $studentSpaces = DB::table('hostel')
                 ->where('occupant', session('id_number'))
                 ->orderBy('id')
-                ->get(['id', 'amount', 'hostel_payment']);
+                ->get(['id', 'amount', 'hostel_payment', 'bed_type']);
             if (!$hostelId && $studentSpaces->count() === 1) {
                 $hostelId = (int) $studentSpaces->first()->id;
             }
@@ -496,8 +497,17 @@ class InvoicesController extends Controller
                 return redirect()->back()->with('error', 'This hostel space has already been paid for.');
             }
 
+            // The space owns the payment account. PG beds (online, reserved
+            // and new-student categories) must never create a UG Remita RRR,
+            // even when the occupant is an undergraduate student assigned by
+            // the PG hostel office.
+            if (in_array((int) ($hostel->bed_type ?? 0), [4, 5, 6], true)) {
+                $remitaProfile = RemitaPaymentService::pgProfile();
+            }
+
             $description = config('services.remita.hostel_description');
-            $serviceTypeId = \App\Http\Controllers\SystemSettingsController::getRemitaServiceType('hostel', config('services.remita.hostel_key'));
+            $serviceTypeId = $remitaProfile['service_type_id']
+                ?: \App\Http\Controllers\SystemSettingsController::getRemitaServiceType('hostel', config('services.remita.hostel_key'));
             $amount = $hostel->amount;
             if ($amount > 0) {
             } else {
@@ -633,7 +643,10 @@ class InvoicesController extends Controller
                 $amount,
                 $orderId,
                 ['name' => $name, 'email' => $email, 'phone' => $phone],
-                $description
+                $description,
+                [],
+                null,
+                $remitaProfile
             );
         } catch (\Throwable $exception) {
             Log::error('UG Remita payment preparation failed', [
@@ -1053,17 +1066,18 @@ class InvoicesController extends Controller
                 return $this->verificationNotice($req, 'success', 'Payment already verified. Your receipt is available.');
             }
 
-            $baseUrl = (string) SystemSettingsController::getRemitaBaseUrl();
+            $remitaProfile = $this->remitaProfileForInvoice($existingInvoice);
+            $baseUrl = (string) $remitaProfile['base_url'];
             $cacheKey = 'remita-check-v2-' . hash('sha256', implode('|', [
                 $existingInvoice->id, $existingInvoice->rrr, $existingInvoice->orderId,
                 $existingInvoice->amount, $existingInvoice->serviceTypeId,
-                $existingInvoice->status, $baseUrl, (string) $this->merchantId,
+                $existingInvoice->status, $baseUrl, (string) $remitaProfile['merchant_id'],
             ]));
             $cache = \Illuminate\Support\Facades\Cache::store('file');
             $result = $cache->get($cacheKey);
             if (!is_array($result)) {
                 $result = app(\App\Services\RemitaVerificationService::class)->verify(
-                    $existingInvoice, $baseUrl, (string) $this->merchantId, (string) $this->apiKey
+                    $existingInvoice, $baseUrl, (string) $remitaProfile['merchant_id'], (string) $remitaProfile['api_key']
                 );
                 // Briefly share the result across repeat clicks. Never cache
                 // pending long enough to hide a newly settled payment.
@@ -1107,6 +1121,23 @@ class InvoicesController extends Controller
     private function invoiceIsConfirmed($invoice): bool
     {
         return $invoice && (string) $invoice->status === 'Paid';
+    }
+
+    /** Resolve the Remita account from the bed being paid, never from portal. */
+    private function remitaProfileForInvoice($invoice): array
+    {
+        if ((string) ($invoice->payment_source ?? '') === 'pg') {
+            return RemitaPaymentService::pgProfile();
+        }
+
+        if (!empty($invoice->hostel_id)) {
+            $bedType = DB::table('hostel')->where('id', (int) $invoice->hostel_id)->value('bed_type');
+            if (in_array((int) $bedType, [4, 5, 6], true)) {
+                return RemitaPaymentService::pgProfile();
+            }
+        }
+
+        return RemitaPaymentService::ugProfile();
     }
 
     private function studentSchoolFeeRedirect(Request $request, $invoice)

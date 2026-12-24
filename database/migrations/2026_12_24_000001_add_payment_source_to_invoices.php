@@ -1,0 +1,28 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        if (Schema::hasTable('invoices') && !Schema::hasColumn('invoices', 'payment_source')) {
+            Schema::table('invoices', function (Blueprint $table) {
+                $table->string('payment_source', 20)->nullable()->after('serviceTypeId');
+                $table->index('payment_source', 'invoices_payment_source_idx');
+            });
+        }
+    }
+
+    public function down(): void
+    {
+        if (Schema::hasTable('invoices') && Schema::hasColumn('invoices', 'payment_source')) {
+            Schema::table('invoices', function (Blueprint $table) {
+                $table->dropIndex('invoices_payment_source_idx');
+                $table->dropColumn('payment_source');
+            });
+        }
+    }
+};

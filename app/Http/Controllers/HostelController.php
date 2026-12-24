@@ -233,7 +233,7 @@ class HostelController extends Controller
 
         $check = DB::table('hostel')->select('id', 'occupant', 'amount')->where('occupant', $studentId)->first();
         $data['data'] = DB::table('hostel')
-            ->select('id', 'hall', 'block', 'room', 'bed', 'occupant', 'amount', 'payment_method', 'hostel_payment')
+            ->select('id', 'hall', 'block', 'room', 'bed', 'occupant', 'amount', 'payment_method', 'hostel_payment', 'bed_type')
             ->where('occupant', $studentId)
             ->orderBy('id')
             ->get();

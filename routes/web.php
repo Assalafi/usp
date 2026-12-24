@@ -1680,8 +1680,11 @@ Route::get('/verify/{rrr}', [InvoicesController::class, 'verify']);
 Route::get('/admin/bulk-verify-progress', [InvoicesController::class, 'showBulkVerifyProgress'])->name('admin.bulk_verify_progress')->middleware('role');
 Route::get('/admin/bulk-verify-stream', [InvoicesController::class, 'bulkVerifyStream'])->name('admin.bulk_verify_stream')->middleware('role');
 Route::get('/response', function () {
-    // if(session()->has('log')){return redirect('/dash');}
-    return view('response');
+    // Delegate every gateway callback to the normal verifier. It resolves the
+    // Remita account from the invoice/bed type, so PG beds are checked with PG
+    // credentials even when the callback lands on the UG portal.
+    $rrr = trim((string) (request()->query('RRR') ?: request()->query('rrr')));
+    return redirect()->to('/verify' . ($rrr !== '' ? '?rrr=' . rawurlencode($rrr) : ''));
 });
 
 Route::post('/voting', [ElectionVotingController::class, 'voting']);

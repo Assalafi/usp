@@ -33,8 +33,11 @@ class RemitaPaymentService
         $invoiceData['rrr_status'] = '01';
         $invoiceData['created_at'] = $invoiceData['created_at'] ?? now();
         $invoiceData['updated_at'] = now();
+        if (Schema::hasColumn('invoices', 'payment_source') && !empty($prepared['payment_source'])) {
+            $invoiceData['payment_source'] = (string) $prepared['payment_source'];
+        }
 
-        $existing = DB::table('invoices')
+        $existingQuery = DB::table('invoices')
             ->where('username', $invoiceData['username'] ?? null)
             ->where('description', $invoiceData['description'] ?? null)
             ->where('session', $invoiceData['session'] ?? null)
@@ -42,11 +45,15 @@ class RemitaPaymentService
             ->where('serviceTypeId', $invoiceData['serviceTypeId'] ?? null)
             ->where('email', $invoiceData['email'] ?? null)
             ->where('status', 'Processing')->whereNull('rrr')
-            ->whereNotNull('orderId')->orderByDesc('id')->first();
+            ->whereNotNull('orderId');
+        if (Schema::hasColumn('invoices', 'payment_source') && !empty($prepared['payment_source'])) {
+            $existingQuery->where('payment_source', (string) $prepared['payment_source']);
+        }
+        $existing = $existingQuery->orderByDesc('id')->first();
         if ($existing) {
+            $profile = self::profileFromPrepared($prepared);
             $check = app(RemitaVerificationService::class)->verify(
-                $existing, SystemSettingsController::getRemitaBaseUrl(),
-                (string) config('services.remita.merchant_id'), (string) config('services.remita.api_key')
+                $existing, $profile['base_url'], $profile['merchant_id'], $profile['api_key']
             );
             if (!empty($check['rrr'])) {
                 DB::table('invoices')->where('id', $existing->id)->update([
@@ -109,14 +116,21 @@ class RemitaPaymentService
         array $payer,
         string $description,
         array $customFields = [],
-        ?array $primaryBeneficiaryOverride = null
+        ?array $primaryBeneficiaryOverride = null,
+        ?array $remitaProfile = null
     ): array {
+        $profile = self::normaliseProfile($remitaProfile);
         $baseKobo = self::toKobo($baseAmount);
         if ($baseKobo < 0) {
             throw new \InvalidArgumentException('Payment amount cannot be negative.');
         }
 
-        $serviceTypeId = SystemSettingsController::getRemitaServiceType($serviceKey, '');
+        $serviceTypeId = trim((string) ($profile['service_type_id'] ?? ''));
+        // PG payments must have their own service type. Do not use the UG
+        // settings as a fallback when the selected profile is PG.
+        if ($serviceTypeId === '' && (string) ($profile['key'] ?? 'ug') !== 'pg') {
+            $serviceTypeId = SystemSettingsController::getRemitaServiceType($serviceKey, '');
+        }
         if ($serviceTypeId === '') {
             throw new \InvalidArgumentException('No Remita service type is configured for this payment.');
         }
@@ -191,8 +205,8 @@ class RemitaPaymentService
             $payload['customFields'] = array_values($customFields);
         }
 
-        $merchantId = (string) config('services.remita.merchant_id');
-        $apiKey = (string) config('services.remita.api_key');
+        $merchantId = (string) $profile['merchant_id'];
+        $apiKey = (string) $profile['api_key'];
         $amountForHash = self::formatKobo($totalKobo);
         $hash = hash('sha512', $merchantId . $serviceTypeId . $orderId . $amountForHash . $apiKey);
 
@@ -200,6 +214,8 @@ class RemitaPaymentService
             'payload' => $payload,
             'hash' => $hash,
             'service_type_id' => (string) $serviceTypeId,
+            'payment_source' => (string) $profile['key'],
+            'remita_profile' => $profile,
             'base_amount' => self::fromKobo($baseKobo),
             'surcharge_amount' => self::fromKobo($surchargeKobo),
             'total_amount' => self::fromKobo($totalKobo),
@@ -219,9 +235,10 @@ class RemitaPaymentService
      */
     public static function createReference(array $prepared, string $context = 'UG Remita payment'): array
     {
-        $configuredBaseUrl = trim((string) SystemSettingsController::getRemitaBaseUrl());
-        $merchantId = trim((string) config('services.remita.merchant_id'));
-        $apiKey = trim((string) config('services.remita.api_key'));
+        $profile = self::profileFromPrepared($prepared);
+        $configuredBaseUrl = trim((string) $profile['base_url']);
+        $merchantId = trim((string) $profile['merchant_id']);
+        $apiKey = trim((string) $profile['api_key']);
         if ($merchantId === '' || $apiKey === '') {
             return [
                 'success' => false,
@@ -434,6 +451,51 @@ class RemitaPaymentService
         }
 
         return $lineItems;
+    }
+
+    /** Return the configured UG profile for callers that need an explicit account. */
+    public static function ugProfile(): array
+    {
+        return self::normaliseProfile(['key' => 'ug']);
+    }
+
+    /** Return the configured PG profile used by PG-designated hostel beds. */
+    public static function pgProfile(): array
+    {
+        return self::normaliseProfile(['key' => 'pg']);
+    }
+
+    private static function normaliseProfile(?array $profile): array
+    {
+        $key = strtolower(trim((string) ($profile['key'] ?? 'ug')));
+        if ($key === 'pg') {
+            $configured = (array) config('services.remita_pg', []);
+            return [
+                'key' => 'pg',
+                'merchant_id' => trim((string) ($configured['merchant_id'] ?? '')),
+                'api_key' => trim((string) ($configured['api_key'] ?? '')),
+                'public_key' => trim((string) ($configured['public_key'] ?? '')),
+                'base_url' => trim((string) ($configured['base_url'] ?? SystemSettingsController::getRemitaBaseUrl())),
+                'service_type_id' => trim((string) ($configured['service_type_id'] ?? '')),
+            ];
+        }
+
+        return [
+            'key' => 'ug',
+            'merchant_id' => trim((string) config('services.remita.merchant_id')),
+            'api_key' => trim((string) config('services.remita.api_key')),
+            'public_key' => trim((string) config('services.remita.public_key')),
+            'base_url' => trim((string) SystemSettingsController::getRemitaBaseUrl()),
+            'service_type_id' => '',
+        ];
+    }
+
+    private static function profileFromPrepared(array $prepared): array
+    {
+        $profile = $prepared['remita_profile'] ?? null;
+        return is_array($profile) && !empty($profile['key'])
+            ? self::normaliseProfile($profile)
+            : self::normaliseProfile(['key' => $prepared['payment_source'] ?? 'ug']);
     }
 
     private static function decodeResponse(string $body): array

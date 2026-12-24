@@ -42,6 +42,18 @@ return [
         'change_of_course_key' => env('REMITA_CHANGE_OF_COURSE_KEY'),
         'inter_transfer_key' => env('REMITA_INTER_TRANSFER_KEY'),
     ],
+    // PG hostel payments may be initiated from the UG portal when an UG
+    // student has been assigned a PG bed. Keep a separate profile so the bed
+    // category, not the portal used to open the page, determines the Remita
+    // account. These values are intentionally independent of the UG profile;
+    // a PG bed must never silently fall back to the UG merchant.
+    'remita_pg' => [
+        'merchant_id' => env('PG_REMITA_MERCHANT_ID', ''),
+        'api_key' => env('PG_REMITA_API_KEY', ''),
+        'public_key' => env('PG_REMITA_PUBLIC_KEY', ''),
+        'base_url' => env('PG_REMITA_BASE_URL', env('REMITA_BASE_URL')),
+        'service_type_id' => env('PG_REMITA_SERVICE_TYPE_ID', ''),
+    ],
     'remita_split_report' => [
         'api_key' => env('REMITA_SPLIT_REPORT_API_KEY', ''),
         'source' => env('REMITA_SPLIT_REPORT_SOURCE', 'ug'),
