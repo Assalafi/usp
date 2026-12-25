@@ -62,7 +62,7 @@ class TransferWorkspaceTest extends TestCase
             'application'=>$this->record(), 'userRole'=>'Staff', 'newFacultyTitle'=>'Science',
             'newProgramTitle'=>'Science', 'newDepartmentTitle'=>'Environmental Management and Toxicology',
             'historicalActionMessage'=>'Read only', 'canEdit'=>false, 'specialProgram'=>false,
-            'transferLevelOptions'=>['100','200','300'], 'canApproveHOD'=>false,
+            'transferLevelOptions'=>['100','200'], 'canApproveHOD'=>false,
         ];
     }
 
@@ -78,7 +78,7 @@ class TransferWorkspaceTest extends TestCase
         $this->assertStringContainsString('id="hodForm"', $html);
         $this->assertStringNotContainsString('id="vcForm"', $html);
         $this->assertStringNotContainsString('id="hodForm"',view($template,['historicalActionBlocked'=>true,'historicalActionMessage'=>'Read only']+$data)->render());
-        $medical = view($template,['specialProgram'=>true,'transferLevelOptions'=>['200','400']]+$data)->render();
+        $medical = view($template,['specialProgram'=>true,'transferLevelOptions'=>['300','400']]+$data)->render();
         $this->assertStringNotContainsString('id="hodForm"', $medical);
         $this->assertStringContainsString('Provost', $medical);
         $this->assertStringNotContainsString('/bulk-edit/', $html);
@@ -90,7 +90,7 @@ class TransferWorkspaceTest extends TestCase
     {
         $data = $this->recordData() + [
             'faculties'=>collect(), 'departments'=>collect(), 'programs'=>collect(),
-            'programLevels'=>collect(['SCI'=>['100','200','300']]),
+            'programLevels'=>collect(['SCI'=>['100','200']]),
         ];
         $html = view('Admin.inter university transfer bulk-edit',$data)->render();
         $this->assertStringContainsString('id="bulkEditForm"',$html);

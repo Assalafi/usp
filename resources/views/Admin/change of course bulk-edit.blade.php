@@ -79,7 +79,7 @@
 
 <div class="col-md-6"><div class="card"><div class="card-header"><h6 class="mb-0">New HOD</h6></div><div class="card-body">
 <div class="form-group mb-2"><label>Willing to Accept</label><select name="new_hod_willing" class="form-control form-control-sm"><option value="">Keep Current</option><option value="Yes" {{ ($application->new_hod_willing ?? '') == 'Yes' ? 'selected' : '' }}>Yes</option><option value="No" {{ ($application->new_hod_willing ?? '') == 'No' ? 'selected' : '' }}>No</option></select></div>
-<div class="form-group mb-2"><label>Recommended Level</label><input type="text" name="new_hod_recommended_level" class="form-control form-control-sm" value="{{ $application->new_hod_recommended_level ?? '' }}"></div>
+<div class="form-group mb-2"><label>Recommended Level</label><select name="new_hod_recommended_level" class="form-control form-control-sm"><option value="">Select level</option>@foreach(($levelOptions ?? ['100', '200']) as $level)<option value="{{ $level }}" {{ (string) ($application->new_hod_recommended_level ?? '') === (string) $level ? 'selected' : '' }}>{{ $level }} Level</option>@endforeach</select></div>
 <div class="form-group mb-2"><label>Remarks</label><textarea name="new_hod_remarks" class="form-control form-control-sm" rows="2">{{ $application->new_hod_remarks ?? '' }}</textarea></div>
 <div class="form-group mb-2"><label>Name</label><input type="text" name="new_hod_name" class="form-control form-control-sm" value="{{ $application->new_hod_name ?? '' }}"></div>
 <div class="form-group"><label>Date</label><input type="date" name="new_hod_date" class="form-control form-control-sm" value="{{ $application->new_hod_date ?? '' }}"></div>

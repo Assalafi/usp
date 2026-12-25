@@ -1248,6 +1248,7 @@ class ChangeOfCourseController extends Controller
             'newFacultyTitle' => $newFacultyTitle,
             'newDepartmentTitle' => $newDepartmentTitle,
             'newProgramTitle' => $newProgramTitle,
+            'levelOptions' => $this->changeLevelOptions($application->new_program),
             'results' => $results,
             'userRole' => $isAdmin ? 'Admin' : ($isCOC ? 'COC' : ($isHOD ? 'HOD' : ($isDean ? 'Dean' : ($isProvost ? 'Provost' : ($isRegistrar ? 'Registrar' : 'VC'))))),
             'canApproveVC' => !$historicalActionBlocked && $this->canApproveAsVC(),
@@ -1366,7 +1367,7 @@ class ChangeOfCourseController extends Controller
 
         $request->validate([
             'decision' => 'required|in:Yes,No',
-            'recommended_level' => 'nullable|required_if:decision,Yes|in:100,200,300,400,500,600,700',
+            'recommended_level' => 'nullable|required_if:decision,Yes|' . $this->levelRuleForProgram($application->new_program),
             'remarks' => 'required_if:decision,No|nullable',
         ]);
 
@@ -1426,7 +1427,7 @@ class ChangeOfCourseController extends Controller
         $request->validate([
             'decision' => 'required|in:Yes,No',
             'remarks' => 'required_if:decision,No|nullable',
-            'recommended_level' => 'nullable|in:100,200,300,400,500,600,700',
+            'recommended_level' => 'nullable|' . $this->levelRuleForProgram($application->new_program),
         ]);
 
         $approverName = $this->getApproverName();
@@ -1546,7 +1547,7 @@ class ChangeOfCourseController extends Controller
         $request->validate([
             'decision' => 'required|in:Yes,No',
             'remarks' => 'required_if:decision,No|nullable',
-            'recommended_level' => 'nullable|in:100,200,300,400,500,600,700',
+            'recommended_level' => 'nullable|' . $this->levelRuleForProgram($application->new_program),
         ]);
 
         $approverName = $this->getApproverName();
@@ -1616,7 +1617,7 @@ class ChangeOfCourseController extends Controller
         $request->validate([
             'decision' => 'required|in:Yes,No',
             'remarks' => 'required_if:decision,No|nullable',
-            'recommended_level' => 'nullable|in:100,200,300,400,500,600,700',
+            'recommended_level' => 'nullable|' . $this->levelRuleForProgram($application->new_program),
         ]);
 
         $approverName = $this->getApproverName();
@@ -1689,7 +1690,7 @@ class ChangeOfCourseController extends Controller
         $request->validate([
             'decision' => 'required|in:Approved,Rejected',
             'remarks' => 'required_if:decision,Rejected|nullable',
-            'recommended_level' => 'nullable|required_if:decision,Approved|in:100,200,300,400,500,600,700',
+            'recommended_level' => 'nullable|required_if:decision,Approved|' . $this->levelRuleForProgram($application->new_program),
         ]);
 
         $application = DB::table('change_of_course')->where('id', $id)->first();
@@ -1885,6 +1886,7 @@ class ChangeOfCourseController extends Controller
             'newFacultyTitle' => $newFacultyTitle,
             'newDepartmentTitle' => $newDepartmentTitle,
             'newProgramTitle' => $newProgramTitle,
+            'levelOptions' => $this->changeLevelOptions($application->new_program),
         ];
 
         return view('main', $data);
@@ -1922,6 +1924,11 @@ class ChangeOfCourseController extends Controller
             'jamb_score' => 'nullable|integer|min:0|max:400',
             'reason_for_change' => 'required|string',
         ]);
+
+        if ($request->filled('new_hod_recommended_level')
+            && !in_array((string) $request->new_hod_recommended_level, $this->changeLevelOptions($request->new_program), true)) {
+            return response()->json(['error' => 'The selected level is not valid for this programme.'], 422);
+        }
 
         $updateData = [
             'student_name' => $request->student_name,
@@ -2086,6 +2093,22 @@ class ChangeOfCourseController extends Controller
     {
         $medicalPrograms = ['MBBS', 'DBS'];
         return in_array($programCode, $medicalPrograms);
+    }
+
+    /**
+     * COC entry levels follow the programme being requested: regular
+     * programmes use 100/200, while MBBS and DBS use 300/400 only.
+     */
+    private function changeLevelOptions($programCode): array
+    {
+        return $this->isMedicalOrDentalProgram($programCode)
+            ? ['300', '400']
+            : ['100', '200'];
+    }
+
+    private function levelRuleForProgram($programCode): string
+    {
+        return 'in:' . implode(',', $this->changeLevelOptions($programCode));
     }
 
     /**

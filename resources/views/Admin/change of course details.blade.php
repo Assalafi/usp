@@ -175,13 +175,9 @@
                                                 <label class="form-label fw-semibold">9. Recommended Level</label>
                                                 <select class="form-control" name="recommended_level" required>
                                                     <option value="">Select Level</option>
-                                                    <option value="100">100 Level</option>
-                                                    <option value="200">200 Level</option>
-                                                    <option value="300">300 Level</option>
-                                                    <option value="400">400 Level</option>
-                                                    <option value="500">500 Level</option>
-                                                    <option value="600">600 Level</option>
-                                                    <option value="700">700 Level</option>
+                                                    @foreach(($levelOptions ?? ['100', '200']) as $level)
+                                                        <option value="{{ $level }}">{{ $level }} Level</option>
+                                                    @endforeach
                                                 </select>
                                             </div>
                                         </div>
@@ -287,13 +283,9 @@
                                                 <label class="form-label fw-semibold">Recommended Level</label>
                                                 <select class="form-control" name="recommended_level">
                                                     <option value="">Select Level</option>
-                                                    <option value="100">100 Level</option>
-                                                    <option value="200">200 Level</option>
-                                                    <option value="300">300 Level</option>
-                                                    <option value="400">400 Level</option>
-                                                    <option value="500">500 Level</option>
-                                                    <option value="600">600 Level</option>
-                                                    <option value="700">700 Level</option>
+                                                    @foreach(($levelOptions ?? ['100', '200']) as $level)
+                                                        <option value="{{ $level }}">{{ $level }} Level</option>
+                                                    @endforeach
                                                 </select>
                                             </div>
                                             @endif
@@ -447,13 +439,9 @@
                                                 <label class="form-label fw-semibold">20. Approved Level</label>
                                                 <select class="form-control" name="recommended_level" id="approvedLevel">
                                                     <option value="">Select Level</option>
-                                                    <option value="100">100 Level</option>
-                                                    <option value="200">200 Level</option>
-                                                    <option value="300">300 Level</option>
-                                                    <option value="400">400 Level</option>
-                                                    <option value="500">500 Level</option>
-                                                    <option value="600">600 Level</option>
-                                                    <option value="700">700 Level</option>
+                                                    @foreach(($levelOptions ?? ['100', '200']) as $level)
+                                                        <option value="{{ $level }}">{{ $level }} Level</option>
+                                                    @endforeach
                                                 </select>
                                                 <small class="text-muted">Registrar can override HOD's level recommendation</small>
                                             </div>

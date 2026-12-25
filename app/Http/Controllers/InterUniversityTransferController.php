@@ -890,14 +890,19 @@ class InterUniversityTransferController extends Controller
     }
 
     /**
-     * Transfer admission levels follow the Change-of-Course workflow. MBBS
-     * and DBS are restricted to the approved 200/400 entry points.
+     * Transfer entry levels are intentionally narrow. Regular programmes
+     * accept 100/200 level, while MBBS and DBS accept 300/400 level only.
      */
     private function transferLevelOptions($programCode): array
     {
         return $this->isMedicalOrDentalProgram($programCode)
-            ? ['200', '400']
-            : ['100', '200', '300'];
+            ? ['300', '400']
+            : ['100', '200'];
+    }
+
+    private function levelRuleForProgram($programCode): string
+    {
+        return 'in:' . implode(',', $this->transferLevelOptions($programCode));
     }
 
     private function canApproveAsVC()
@@ -1255,7 +1260,7 @@ class InterUniversityTransferController extends Controller
             'remarks' => 'required_if:decision,No|nullable|string|max:2000',
         ];
         if ($this->isMedicalOrDentalProgram($application->new_program)) {
-            $rules['recommended_level'] = 'required_if:decision,Yes|in:200,400';
+            $rules['recommended_level'] = 'required_if:decision,Yes|' . $this->levelRuleForProgram($application->new_program);
         }
         $request->validate($rules);
 
