@@ -184,7 +184,7 @@
                                             <div class="card border-info h-100">
                                                 <div class="card-body">
                                                     <label class="form-label fw-bold">
-                                                        <i class="fas fa-{{ $setting->key == 'hostel_application_status' ? 'toggle-on' : ($setting->key == 'hostel_announcement' ? 'bullhorn' : 'comment-alt') }} me-1 text-info"></i>
+                                                        <i class="fas fa-{{ $setting->key == 'hostel_application_status' ? 'toggle-on' : ($setting->key == 'hostel_pin_fee' ? 'naira-sign' : ($setting->key == 'hostel_announcement' ? 'bullhorn' : 'comment-alt')) }} me-1 text-info"></i>
                                                         {{ $setting->label }}
                                                     </label>
                                                     @if ($setting->type == 'boolean')
@@ -199,6 +199,12 @@
                                                                 </span>
                                                             </label>
                                                         </div>
+                                                    @elseif ($setting->key === 'hostel_pin_fee')
+                                                        <div class="input-group mt-2">
+                                                            <span class="input-group-text">₦</span>
+                                                            <input class="form-control" type="number" min="0" step="100" name="{{ $setting->key }}" value="{{ (float) $setting->value }}" inputmode="decimal">
+                                                        </div>
+                                                        <small class="text-muted d-block mt-2">Students must complete this online payment before reserving or using a hostel space. Set to 0 only to waive the PIN fee.</small>
                                                     @else
                                                         @php
                                                             $richValue = \App\Http\Controllers\SystemSettingsController::sanitizeRichText($setting->value);

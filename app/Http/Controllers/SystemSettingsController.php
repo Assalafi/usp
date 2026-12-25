@@ -303,6 +303,12 @@ class SystemSettingsController extends Controller
             if (in_array($key, ['hostel_closed_message', 'hostel_announcement'], true)) {
                 $value = self::sanitizeRichText($value);
             }
+            if ($key === 'hostel_pin_fee') {
+                if (! is_numeric($value) || (float) $value < 0) {
+                    return response()->json(['error' => 'Enter a valid non-negative amount for the hostel PIN fee.'], 422);
+                }
+                $value = number_format((float) $value, 2, '.', '');
+            }
             DB::table('system_settings')
                 ->where('key', $key)
                 ->update([
@@ -432,6 +438,12 @@ class SystemSettingsController extends Controller
 
         if (in_array($key, ['hostel_closed_message', 'hostel_announcement'], true)) {
             $value = self::sanitizeRichText($value);
+        }
+        if ($key === 'hostel_pin_fee') {
+            if (! is_numeric($value) || (float) $value < 0) {
+                return response()->json(['error' => 'Enter a valid non-negative amount for the hostel PIN fee.'], 422);
+            }
+            $value = number_format((float) $value, 2, '.', '');
         }
 
         DB::table('system_settings')
@@ -988,6 +1000,7 @@ class SystemSettingsController extends Controller
             ],
             'hostel' => [
                 'hostel_application_status' => '1',
+                'hostel_pin_fee' => '0',
                 'hostel_closed_message' => 'Hostel applications are currently closed. Please check back later or contact Student Affairs.',
                 'hostel_announcement' => '',
             ],

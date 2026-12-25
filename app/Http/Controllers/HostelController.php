@@ -27,6 +27,14 @@ class HostelController extends Controller
     /** PG allocation categories in the shared UG hostel inventory. */
     private const PG_BED_TYPES = [4, 5, 6];
 
+    private function hasPaidHostelPin(?string $idNumber, string $school = 'ug'): bool
+    {
+        if (!$idNumber || !\Illuminate\Support\Facades\Schema::hasTable('hostel_pin_payments')) return false;
+        return DB::table('hostel_pin_payments')
+            ->where('registration_number', trim((string) $idNumber))
+            ->where('school', strtolower($school))->where('status', 'paid')->exists();
+    }
+
     /**
      * Determine whether the currently signed-in undergraduate may reserve a
      * hostel bed. This is intentionally evaluated before a reservation is
@@ -229,9 +237,14 @@ class HostelController extends Controller
         ));
         $data['hostelAnnouncement'] = SystemSettingsController::sanitizeRichText(SystemSettingsController::get('hostel_announcement', ''));
         $data['hostelPins'] = collect();
+        $data['hostelPinFee'] = (float) SystemSettingsController::get('hostel_pin_fee', 0);
+        $data['hostelPinPaid'] = false;
+        $data['hostelPinInvoice'] = null;
         $data['eligibility'] = $eligibility;
 
         $check = DB::table('hostel')->select('id', 'occupant', 'amount')->where('occupant', $studentId)->first();
+        $assignedPgSpace = DB::table('hostel')->where('occupant', $studentId)->whereIn('bed_type', self::PG_BED_TYPES)->exists();
+        $data['hostelPinSchool'] = $assignedPgSpace ? 'pg' : 'ug';
         $data['data'] = DB::table('hostel')
             ->select('id', 'hall', 'block', 'room', 'bed', 'occupant', 'amount', 'payment_method', 'hostel_payment', 'bed_type')
             ->where('occupant', $studentId)
@@ -243,7 +256,8 @@ class HostelController extends Controller
         // same hall request from many students arriving together.
         if (session('accType') == 'Admin') {
             $data['hall'] = DB::table('hostel')->select('hall')->groupBy('hall')->orderBy('hall', 'asc')->get();
-        } elseif ($isStudent && !$check && $data['hostelApplicationOpen'] && $eligibility['eligible']) {
+        } elseif ($isStudent && !$check && $data['hostelApplicationOpen'] && $eligibility['eligible']
+            && ($data['hostelPins']->isNotEmpty() || $data['hostelPinPaid'])) {
             $new_student_session = \App\Http\Controllers\SystemSettingsController::getPostUtmeSession();
             $bedType = $new_student_session == session('student_session') ? 2 : 0;
             $gender = session('gender');
@@ -269,6 +283,14 @@ class HostelController extends Controller
                     ->orderBy('id')
                     ->get();
             });
+            $data['hostelPinPaid'] = $this->hasPaidHostelPin($studentId, $data['hostelPinSchool']);
+            if (!$data['hostelPinPaid']) {
+                $data['hostelPinInvoice'] = DB::table('invoices')
+                    ->where('username', session('id'))
+                    ->where('description', 'HOSTEL-PIN/FEES')
+                    ->whereIn('status', ['Pending', 'Processing'])
+                    ->orderByDesc('id')->first();
+            }
         }
 
         if ($check) {
@@ -456,8 +478,13 @@ class HostelController extends Controller
             }
         }
         $pin = DB::table('hostel_pin')->select('id', 'username')->where('username', session('id_number'))->first();
-        if (!$pin) {
-            return redirect()->back()->with('error', 'You need to have PIN before Applying');
+        $pinPaid = $this->hasPaidHostelPin(session('id_number'));
+        $pinFee = (float) SystemSettingsController::get('hostel_pin_fee', 0);
+        if (!$pin && !$pinPaid && $pinFee > 0) {
+            return redirect()->back()->with('error', 'Pay the hostel PIN fee before applying for a bed space.');
+        }
+        if (!$pin && !$pinPaid && $pinFee <= 0) {
+            return redirect()->back()->with('error', 'You need to have a hostel PIN before applying.');
         }
         $updated = 0;
 

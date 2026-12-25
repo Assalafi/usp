@@ -39,6 +39,20 @@ class HostelApiController extends Controller
         return $current !== '' && trim($entrySession) !== '' && trim($entrySession) === $current;
     }
 
+    private function hasHostelPin(string $registrationNumber, ?string $school = null): bool
+    {
+        $registrationNumber = trim($registrationNumber);
+        if ($registrationNumber === '') return false;
+        if (DB::table('hostel_pin')->where('username', $registrationNumber)->exists()) return true;
+        if (!\Illuminate\Support\Facades\Schema::hasTable('hostel_pin_payments')) return false;
+
+        return DB::table('hostel_pin_payments')
+            ->where('registration_number', $registrationNumber)
+            ->where('status', 'paid')
+            ->when($school, fn ($query) => $query->where('school', strtolower(trim($school))))
+            ->exists();
+    }
+
     /** PG reserved inventory for the postgraduate administration portal. */
     public function pgAdminSpaces(Request $request)
     {
@@ -173,10 +187,8 @@ class HostelApiController extends Controller
                 'new_student' => $currentSession !== '' && trim((string) $row->session_of_entry) === $currentSession,
             ]);
 
-        $pins = DB::table('hostel_pin')->whereIn('username', $rows->pluck('registration_number')->all())
-            ->pluck('username')->map(fn ($value) => strtoupper(trim((string) $value)))->flip();
-        $rows = $rows->map(function (array $row) use ($pins) {
-            $row['pin_validated'] = $pins->has(strtoupper(trim($row['registration_number'])));
+        $rows = $rows->map(function (array $row) {
+            $row['pin_validated'] = $this->hasHostelPin($row['registration_number'], preg_match('/^PGA\//i', $row['registration_number']) ? 'pg' : 'ug');
             return $row;
         });
 
@@ -195,7 +207,7 @@ class HostelApiController extends Controller
         $registration = trim((string) $request->input('registration_number'));
         return response()->json([
             'success' => true,
-            'data' => ['validated' => DB::table('hostel_pin')->where('username', $registration)->exists()],
+            'data' => ['validated' => $this->hasHostelPin($registration, preg_match('/^PGA\//i', $registration) ? 'pg' : 'ug')],
         ]);
     }
 
@@ -237,8 +249,8 @@ class HostelApiController extends Controller
                     return response()->json(['success' => false, 'message' => 'The student’s gender does not match this bed space.'], 422);
                 }
 
-                if (!DB::table('hostel_pin')->where('username', $registration)->lockForUpdate()->exists()) {
-                    return response()->json(['success' => false, 'message' => 'This student must validate a hostel PIN before a bed can be allocated.'], 422);
+                if (!$this->hasHostelPin($registration, $data['recipient_source'] === 'pg' ? 'pg' : 'ug')) {
+                    return response()->json(['success' => false, 'message' => 'This student must complete the hostel PIN payment before a bed can be allocated.'], 422);
                 }
 
                 $existing = DB::table('hostel')->where('occupant', $registration)->where('status', 1)->lockForUpdate()->first();
@@ -488,13 +500,15 @@ class HostelApiController extends Controller
             return response()->json(['success' => false, 'message' => $validator->errors()->first()], 422);
         }
 
-        $validated = DB::table('hostel_pin')
-            ->where('username', trim((string) $request->registration_number))
-            ->exists();
+        $validated = $this->hasHostelPin(trim((string) $request->registration_number), $request->input('school'));
 
         return response()->json([
             'success' => true,
-            'data' => ['validated' => $validated],
+            'data' => [
+                'validated' => $validated,
+                'payment_required' => !$validated,
+                'fee' => (float) \App\Http\Controllers\SystemSettingsController::get('hostel_pin_fee', 0),
+            ],
         ]);
     }
 
@@ -599,13 +613,10 @@ class HostelApiController extends Controller
                 // A PIN must be assigned before an external-school reservation
                 // can be created. This check is server-side and cannot be
                 // bypassed by calling the API directly.
-                $hasPin = DB::table('hostel_pin')
-                    ->where('username', $registrationNumber)
-                    ->lockForUpdate()
-                    ->exists();
+                $hasPin = $this->hasHostelPin($registrationNumber, $request->input('school'));
 
                 if (!$hasPin) {
-                    return response()->json(['success' => false, 'message' => 'Validate your hostel PIN before reserving a bed space.'], 422);
+                    return response()->json(['success' => false, 'message' => 'Complete the hostel PIN payment before reserving a bed space.'], 422);
                 }
 
                 // Lock both the student's existing allocation and the target
@@ -839,5 +850,44 @@ class HostelApiController extends Controller
             report($e);
             return response()->json(['success' => false, 'message' => 'The hostel payment could not be confirmed right now.'], 500);
         }
+    }
+
+    public function confirmPinPayment(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'registration_number' => 'required|string|max:60',
+            'school' => 'required|in:ug,pg',
+            'rrr' => 'required|string|max:64',
+            'amount' => 'required|numeric|min:0.01',
+        ]);
+        if ($validator->fails()) {
+            return response()->json(['success' => false, 'message' => $validator->errors()->first()], 422);
+        }
+        if (!\Illuminate\Support\Facades\Schema::hasTable('hostel_pin_payments')) {
+            return response()->json(['success' => false, 'message' => 'Hostel PIN payments are not configured yet.'], 503);
+        }
+
+        $data = $validator->validated();
+        $registration = trim((string) $data['registration_number']);
+        $school = strtolower(trim((string) $data['school']));
+        $fee = (float) \App\Http\Controllers\SystemSettingsController::get('hostel_pin_fee', 0);
+        if ($fee > 0 && abs($fee - (float) $data['amount']) > 0.009) {
+            return response()->json(['success' => false, 'message' => 'The PIN payment amount does not match the configured hostel PIN fee.'], 422);
+        }
+
+        DB::table('hostel_pin_payments')->updateOrInsert(
+            ['school' => $school, 'rrr' => trim((string) $data['rrr'])],
+            [
+                'registration_number' => $registration,
+                'amount' => (float) $data['amount'],
+                'status' => 'paid',
+                'payment_source' => $school,
+                'paid_at' => now(),
+                'updated_at' => now(),
+                'created_at' => now(),
+            ]
+        );
+
+        return response()->json(['success' => true, 'message' => 'Hostel PIN payment confirmed.', 'data' => ['validated' => true]]);
     }
 }

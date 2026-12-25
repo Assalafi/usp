@@ -38,6 +38,7 @@ Route::prefix('v1/hostel')->middleware(['hostel.api', 'throttle:120,1'])->group(
     Route::get('status', [\App\Http\Controllers\Api\HostelApiController::class, 'status']);
     Route::post('release', [\App\Http\Controllers\Api\HostelApiController::class, 'release']);
     Route::post('confirm-payment', [\App\Http\Controllers\Api\HostelApiController::class, 'confirmPayment']);
+    Route::post('confirm-pin-payment', [\App\Http\Controllers\Api\HostelApiController::class, 'confirmPinPayment']);
     // PG Hostel Management: only type 5 (PG reserved) inventory is exposed.
     Route::get('pg-admin/spaces', [\App\Http\Controllers\Api\HostelApiController::class, 'pgAdminSpaces']);
     Route::get('pg-admin/ug-lookup', [\App\Http\Controllers\Api\HostelApiController::class, 'pgAdminUgLookup']);

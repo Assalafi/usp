@@ -471,7 +471,38 @@ class InvoicesController extends Controller
 
         $hostelId = null;
         $remitaProfile = RemitaPaymentService::ugProfile();
-        if ($req->page == 'hostel') {
+        if ($req->page == 'hostel-pin') {
+            $datas['session'] = \App\Http\Controllers\SystemSettingsController::getHostelFeesSession();
+            $name = $datas['name'] = $name . ' (' . session('id_number') . ')';
+            $phone = $datas['phone'] = $req->phone ?: ($row->contact_phone ?? '');
+            $email = $datas['email'] = strtolower($req->email ?: ($row->contact_email ?? ''));
+            $description = 'HOSTEL-PIN/FEES';
+            $assignedPgSpace = DB::table('hostel')->where('occupant', session('id_number'))->whereIn('bed_type', [4, 5, 6])->exists();
+            if ($assignedPgSpace) {
+                $remitaProfile = RemitaPaymentService::pgProfile();
+            }
+            $serviceTypeId = \App\Http\Controllers\SystemSettingsController::getRemitaServiceType('hostel', config('services.remita.hostel_key'));
+            $amount = (float) \App\Http\Controllers\SystemSettingsController::get('hostel_pin_fee', 0);
+            if ($amount <= 0) {
+                return redirect()->back()->with('error', 'The hostel PIN fee has not been configured yet. Please contact Student Affairs.');
+            }
+            $pinSchool = $assignedPgSpace ? 'pg' : 'ug';
+            $pinPaid = DB::table('hostel_pin_payments')
+                ->where('registration_number', session('id_number'))
+                ->where('school', $pinSchool)->where('status', 'paid')->exists();
+            if ($pinPaid) {
+                return redirect()->back()->with('info', 'Your hostel PIN payment is already confirmed.');
+            }
+            $pendingPinInvoice = DB::table('invoices')
+                ->where('username', session('id'))
+                ->where('description', $description)
+                ->where('session', $datas['session'])
+                ->whereIn('status', ['Pending', 'Processing'])
+                ->orderByDesc('id')->first();
+            if ($pendingPinInvoice) {
+                return redirect()->back()->with('info', 'A hostel PIN payment reference is already open. Use the existing reference.');
+            }
+        } elseif ($req->page == 'hostel') {
             $datas['session'] = \App\Http\Controllers\SystemSettingsController::getHostelFeesSession();
             $name = $datas['name'] = $name . ' (' . session('id_number') . ')';
             $phone = $datas['phone'] = $req->phone;
@@ -632,7 +663,7 @@ class InvoicesController extends Controller
             return redirect()->back()->with('error', 'Undefined Payment Description');
         }
 
-        $serviceKey = $req->page === 'hostel'
+        $serviceKey = in_array($req->page, ['hostel', 'hostel-pin'], true)
             ? 'hostel'
             : ($req->page === 'id-card' ? 'id_card' : 'school_fees');
 
@@ -1123,6 +1154,33 @@ class InvoicesController extends Controller
         return $invoice && (string) $invoice->status === 'Paid';
     }
 
+    private function recordHostelPinPayment($invoice): void
+    {
+        if (!$invoice || (string) ($invoice->description ?? '') !== 'HOSTEL-PIN/FEES'
+            || !\Illuminate\Support\Facades\Schema::hasTable('hostel_pin_payments')) {
+            return;
+        }
+        $registration = DB::table('students')->where('user_id', $invoice->username)->value('username');
+        if (!$registration) {
+            $registration = DB::table('students')->where('username', $invoice->username)->value('username');
+        }
+        if (!$registration) return;
+
+        $school = (string) ($invoice->payment_source ?? '') === 'pg' ? 'pg' : 'ug';
+        DB::table('hostel_pin_payments')->updateOrInsert(
+            ['school' => $school, 'rrr' => trim((string) ($invoice->rrr ?? ''))],
+            [
+                'registration_number' => trim((string) $registration),
+                'amount' => (float) ($invoice->base_amount ?? $invoice->amount ?? 0),
+                'status' => 'paid',
+                'payment_source' => $school,
+                'paid_at' => now(),
+                'updated_at' => now(),
+                'created_at' => now(),
+            ]
+        );
+    }
+
     /** Resolve the Remita account from the bed being paid, never from portal. */
     private function remitaProfileForInvoice($invoice): array
     {
@@ -1224,6 +1282,8 @@ class InvoicesController extends Controller
             DB::table('invoices')->where('id', $existingInvoice->id)->update([
                 'status' => 'Paid', 'rrr_status' => $status, 'updated_at' => now(),
             ]);
+            $existingInvoice->status = 'Paid';
+            $this->recordHostelPinPayment($existingInvoice);
 
             // Get invoice descriptions for this payment
             $invoices = DB::table('invoices')
@@ -1236,7 +1296,11 @@ class InvoicesController extends Controller
             $assignedIdNumber = null;
             $assignedIdNo = null;
             foreach ($invoices as $invoice) {
-                if ($invoice->description == 'HOSTEL-MAINTENANCE/FEES') {
+                if ($invoice->description == 'HOSTEL-PIN/FEES') {
+                    $invoice->rrr = $rrr;
+                    $invoice->amount = DB::table('invoices')->where('rrr', $rrr)->value('amount');
+                    $this->recordHostelPinPayment($invoice);
+                } elseif ($invoice->description == 'HOSTEL-MAINTENANCE/FEES') {
                     // Update hostel payment status
                     if (!empty($invoice->hostel_id)) {
                         // A verified invoice linked to a bed is authoritative.

@@ -2,6 +2,10 @@
     $eligibilityCheck = $eligibility ?? ['eligible' => true, 'message' => '', 'reasons' => []];
     $hostelPins = $hostelPins ?? collect();
     $hostelPin = $hostelPins->first();
+    $hostelPinPaid = (bool) ($hostelPinPaid ?? false);
+    $hostelPinFee = (float) ($hostelPinFee ?? 0);
+    $hostelPinInvoice = $hostelPinInvoice ?? null;
+    $hostelPinAccess = (bool) ($hostelPin || $hostelPinPaid);
     $studentId = session('id_number');
 @endphp
 
@@ -182,8 +186,27 @@
                     <span class="ug-hostel-status"><i class="fas fa-circle" style="font-size:.45rem" aria-hidden="true"></i> Open</span>
                 </div>
                 <div class="ug-hostel-card__body" id="ug-hostel-form-area">
-                    @if (!$hostelPin)
-                        <div class="ug-hostel-empty"><i class="fas fa-key" aria-hidden="true"></i><div><strong>Hostel PIN required</strong><br>Validate your hostel PIN before trying to reserve a bed space.</div></div>
+                    @if (!$hostelPinAccess)
+                        <div class="ug-hostel-empty"><i class="fas fa-lock" aria-hidden="true"></i><div><strong>Pay for your hostel PIN first</strong><br>A one-time hostel PIN payment of <strong>₦{{ number_format($hostelPinFee, 2) }}</strong> is required before you can view or reserve bed spaces.</div></div>
+                        @if ($hostelPinFee <= 0)
+                            <div class="ug-hostel-note"><strong>Hostel PIN payment is not configured yet.</strong> Student Affairs must set the PIN fee before online applications can continue.</div>
+                        @elseif ($hostelPinInvoice && $hostelPinInvoice->rrr)
+                            @php
+                                $pinProfile = (array) config('services.remita', []);
+                                $pinMerchant = (string) ($pinProfile['merchant_id'] ?? env('REMITA_MERCHANT_ID'));
+                                $pinKey = (string) ($pinProfile['api_key'] ?? env('REMITA_API_KEY'));
+                                $pinBase = rtrim((string) ($pinProfile['base_url'] ?? \App\Http\Controllers\SystemSettingsController::getRemitaBaseUrl()), '/');
+                                $pinHash = hash('sha512', $pinMerchant . $hostelPinInvoice->rrr . $pinKey);
+                            @endphp
+                            <div class="ug-hostel-rrr"><small>Hostel PIN payment reference</small><strong>{{ $hostelPinInvoice->rrr }}</strong><small class="mt-1">Amount: ₦{{ number_format((float) $hostelPinInvoice->amount, 2) }}</small></div>
+                            <div class="d-flex flex-wrap gap-2 mt-3">
+                                <form action="{{ $pinBase }}/remita/ecomm/finalize.reg" method="POST" class="ug-hostel-action-form"><input name="merchantId" value="{{ $pinMerchant }}" type="hidden"><input name="hash" value="{{ $pinHash }}" type="hidden"><input name="rrr" value="{{ $hostelPinInvoice->rrr }}" type="hidden"><input name="responseurl" value="{{ url('/response') }}" type="hidden"><button type="submit" class="ug-hostel-button ug-hostel-button--primary"><i class="fas fa-credit-card"></i> Pay hostel PIN</button></form>
+                                <a class="ug-hostel-button ug-hostel-button--primary" href="{{ url('/verify?rrr=' . rawurlencode($hostelPinInvoice->rrr)) }}"><i class="fas fa-check-circle"></i> Verify payment</a>
+                                <form action="{{ url('/cancel-student-payment/' . $hostelPinInvoice->id) }}" method="POST"><input type="hidden" name="_token" value="{{ csrf_token() }}"><button type="submit" class="ug-hostel-button" style="background:#eef3f7;color:#496276">Cancel reference</button></form>
+                            </div>
+                        @else
+                            <form action="{{ url('invoices/hostel') }}" method="GET" class="mt-3"><input type="hidden" name="page" value="hostel-pin"><div class="ug-hostel-fields"><div class="ug-hostel-field"><label for="hostel-pin-email">Email address</label><input id="hostel-pin-email" type="email" name="email" required autocomplete="email" placeholder="you@example.com"></div><div class="ug-hostel-field"><label for="hostel-pin-phone">Phone number</label><input id="hostel-pin-phone" type="tel" name="phone" required autocomplete="tel" placeholder="080…"></div></div><button type="submit" class="ug-hostel-button ug-hostel-button--primary ug-hostel-button--block"><i class="fas fa-file-invoice"></i> Create hostel PIN payment</button></form>
+                        @endif
                     @elseif (count($hall) === 0)
                         <div class="ug-hostel-empty"><i class="fas fa-bed" aria-hidden="true"></i><div><strong>No spaces are available right now</strong><br>Please check again later or contact Student Affairs for assistance.</div></div>
                     @else
@@ -215,11 +238,14 @@
         </div>
     @elseif ($flag == 6)
         <div class="ug-hostel-section-intro"><h2>Your assigned bed spaces</h2><p>Each bed space has its own payment and permit. Pay only the space you want to activate.</p></div>
+        @if (!$hostelPinAccess)
+            <section class="ug-hostel-card mb-3"><div class="ug-hostel-card__body"><div class="ug-hostel-empty"><i class="fas fa-lock"></i><div><strong>Pay for your hostel PIN first</strong><br>This assigned space is protected until the online hostel PIN fee is paid.</div></div>@if ($hostelPinFee <= 0)<div class="ug-hostel-note"><strong>Hostel PIN payment is not configured yet.</strong> Student Affairs must set the PIN fee before this assignment can be used.</div>@elseif ($hostelPinInvoice && $hostelPinInvoice->rrr)@php $pinProfile=(array) config('services.remita', []); $pinMerchant=(string)($pinProfile['merchant_id'] ?? env('REMITA_MERCHANT_ID')); $pinKey=(string)($pinProfile['api_key'] ?? env('REMITA_API_KEY')); $pinBase=rtrim((string)($pinProfile['base_url'] ?? \App\Http\Controllers\SystemSettingsController::getRemitaBaseUrl()), '/'); $pinHash=hash('sha512', $pinMerchant.$hostelPinInvoice->rrr.$pinKey); @endphp<div class="ug-hostel-rrr"><small>Hostel PIN payment reference</small><strong>{{ $hostelPinInvoice->rrr }}</strong><small class="mt-1">Amount: ₦{{ number_format((float) $hostelPinInvoice->amount, 2) }}</small></div><div class="d-flex flex-wrap gap-2 mt-3"><form action="{{ $pinBase }}/remita/ecomm/finalize.reg" method="POST"><input name="merchantId" value="{{ $pinMerchant }}" type="hidden"><input name="hash" value="{{ $pinHash }}" type="hidden"><input name="rrr" value="{{ $hostelPinInvoice->rrr }}" type="hidden"><input name="responseurl" value="{{ url('/response') }}" type="hidden"><button type="submit" class="ug-hostel-button ug-hostel-button--primary"><i class="fas fa-credit-card"></i> Pay PIN fee</button></form><a class="ug-hostel-button ug-hostel-button--primary" href="{{ url('/verify?rrr=' . rawurlencode($hostelPinInvoice->rrr)) }}"><i class="fas fa-check-circle"></i> Verify PIN payment</a><form action="{{ url('/cancel-student-payment/' . $hostelPinInvoice->id) }}" method="POST"><input type="hidden" name="_token" value="{{ csrf_token() }}"><button type="submit" class="ug-hostel-button" style="background:#eef3f7;color:#496276">Cancel reference</button></form></div>@else<form action="{{ url('invoices/hostel') }}" method="GET" class="mt-3"><input type="hidden" name="page" value="hostel-pin"><div class="ug-hostel-fields"><div class="ug-hostel-field"><label for="assigned-pin-email">Email address</label><input id="assigned-pin-email" type="email" name="email" required placeholder="you@example.com"></div><div class="ug-hostel-field"><label for="assigned-pin-phone">Phone number</label><input id="assigned-pin-phone" type="tel" name="phone" required placeholder="080…"></div></div><button type="submit" class="ug-hostel-button ug-hostel-button--primary ug-hostel-button--block"><i class="fas fa-file-invoice"></i> Create PIN payment (₦{{ number_format($hostelPinFee, 2) }})</button></form>@endif</div></section>
+        @endif
         @foreach ($data as $row)
             @if ($row->hall != 'BOTs')
                 @php
                     $bedInvoice = $row->invoice ?? null;
-                    $bedPaid = (string) $row->hostel_payment === '1' || ($bedInvoice && strtolower((string) ($bedInvoice->status ?? '')) === 'paid');
+                    $bedPaid = $hostelPinAccess && ((string) $row->hostel_payment === '1' || ($bedInvoice && strtolower((string) ($bedInvoice->status ?? '')) === 'paid'));
                     $bedRrr = $bedInvoice->rrr ?? null;
                     $isPgBed = in_array((int) ($row->bed_type ?? 0), [4, 5, 6], true);
                     $remitaProfile = $isPgBed ? (array) config('services.remita_pg', []) : (array) config('services.remita', []);
@@ -234,7 +260,9 @@
                         <div class="ug-hostel-card__body"><div class="ug-hostel-meta"><div class="ug-hostel-meta__row"><span>Space reference</span><strong>00{{ $row->id }}</strong></div><div class="ug-hostel-meta__row"><span>Student ID</span><strong>{{ $studentId }}</strong></div><div class="ug-hostel-meta__row"><span>Amount</span><strong>₦{{ number_format((float) ($row->amount ?? 0), 2) }}</strong></div></div><div class="ug-hostel-location"><div class="ug-hostel-location__item"><small>Hall</small><strong>{{ $row->hall }}</strong></div><div class="ug-hostel-location__item"><small>Block</small><strong>{{ $row->block }}</strong></div><div class="ug-hostel-location__item"><small>Room / bed</small><strong>{{ $row->room }} / {{ $row->bed }}</strong></div></div></div>
                     </section>
                     <section class="ug-hostel-card">
-                        @if ($bedPaid)
+                        @if (!$hostelPinAccess)
+                            <div class="ug-hostel-empty"><i class="fas fa-lock"></i><div><strong>PIN payment required</strong><br>Pay the hostel PIN fee before completing this space or downloading its permit.</div></div>
+                        @elseif ($bedPaid)
                             <div class="ug-hostel-success"><div class="ug-hostel-success__icon"><i class="fas fa-check" aria-hidden="true"></i></div><h3>Permit ready</h3><p>This space has been paid and activated. Download its individual permit below.</p></div><div class="ug-hostel-card__body"><a class="ug-hostel-button ug-hostel-button--primary ug-hostel-button--block" href="{{ url('print-permit/'.$row->id) }}"><i class="fas fa-download" aria-hidden="true"></i> Download permit for this space</a></div>
                         @elseif ($row->payment_method == 'Online' && $bedInvoice && $bedRrr)
                             <div class="ug-hostel-card__head"><div><h3>Complete payment</h3><p>This invoice belongs only to this bed space.</p></div><span class="ug-hostel-status ug-hostel-status--pending">Invoice ready</span></div><div class="ug-hostel-card__body"><div class="ug-hostel-rrr"><small>Remita Retrieval Reference (RRR)</small><strong>{{ $bedRrr }}</strong></div><div class="ug-hostel-meta"><div class="ug-hostel-meta__row"><span>Description</span><strong>{{ $bedInvoice->description }}</strong></div><div class="ug-hostel-meta__row"><span>Amount</span><strong>₦{{ number_format((float) ($bedInvoice->amount ?? $row->amount), 2) }}</strong></div></div><form action="{{ $remitaBaseUrl }}/remita/ecomm/finalize.reg" method="POST" class="ug-hostel-action-form" style="margin-top:1rem"><input name="merchantId" value="{{ $merchantId }}" type="hidden"><input name="hash" value="{{ $paymentHash }}" type="hidden"><input name="rrr" value="{{ $bedRrr }}" type="hidden"><input name="responseurl" value="{{ url('/response') }}" type="hidden"><button type="submit" class="ug-hostel-button ug-hostel-button--danger ug-hostel-button--block" data-loading-label="Opening Remita…"><span class="ug-hostel-spinner" aria-hidden="true"></span><i class="fas fa-credit-card" aria-hidden="true"></i><span>Pay this bed space</span></button></form></div>
