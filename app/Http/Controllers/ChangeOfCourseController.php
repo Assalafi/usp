@@ -1033,6 +1033,11 @@ class ChangeOfCourseController extends Controller
         // queue immediately.
         $this->synchronizeCurrentWorkflowStatuses();
 
+        return $this->courseList($request, false);
+    }
+
+    private function courseRecords()
+    {
         // Check if Admin or Staff with appropriate appointment
         $isAdmin = session('accType') == 'Admin';
         $appointment = strtoupper(trim((string) session('appointment')));
@@ -1076,54 +1081,90 @@ class ChangeOfCourseController extends Controller
             });
         }
         // Registrar, Admin, and VC see all applications
+        return $query;
+    }
 
-        // Filter by status if provided
-        if ($request->has('status') && $request->status != '') {
-            $query->where('status', $request->status);
-        }
-
-        // Use the configured current academic session on a fresh page load.
-        // An explicitly supplied session (including an empty value for all
-        // sessions) is always respected so administrators can broaden the view.
-        $currentSession = trim((string) SystemSettingsController::getSystemSession());
-        $sessionFilterProvided = $request->has('session');
-        $selectedSession = $sessionFilterProvided
-            ? trim((string) $request->input('session'))
-            : $currentSession;
+    private function courseList(Request $request, bool $letters)
+    {
+        $request->validate([
+            'search' => 'nullable|string|max:120',
+            'session' => 'nullable|string|max:60',
+            'status' => 'nullable|string|max:80',
+            'department' => 'nullable|string|max:80',
+            'tab' => 'nullable|string|max:40',
+            'page' => 'nullable|integer|min:1',
+        ]);
+        $query = $this->courseRecords();
+        $currentSession = $this->currentAcademicSession();
+        $selectedSession = trim((string) $request->input('session', $letters ? '' : $currentSession));
+        $search = trim((string) $request->input('search'));
+        $department = trim((string) $request->input('department'));
+        $sessions = DB::table('session')->orderByDesc('title')->pluck('title');
+        $departments = DB::table('department')->orderBy('title')->pluck('title', 'code');
 
         if ($selectedSession !== '') {
             $query->where('session', $selectedSession);
         }
+        if ($department !== '') {
+            $query->where('new_department', $department);
+        }
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('student_name', 'like', "%{$search}%")
+                    ->orWhere('application_no', 'like', "%{$search}%")
+                    ->orWhere('username', 'like', "%{$search}%");
+            });
+        }
 
-        $sessions = DB::table('session')
-            ->select('title')
-            ->orderByDesc('title')
-            ->get();
+        // Summary links are alternatives, so count all stages in the same
+        // search, destination, session and officer scope before paging.
+        if ($letters) {
+            $history = DB::table('change_of_course_downloads')
+                ->selectRaw('application_id, COUNT(*) as copies, MAX(downloaded_at) as last_copy')
+                ->groupBy('application_id');
+            $query->where('status', 'Approved')
+                ->leftJoinSub($history, 'letters', 'letters.application_id', '=', 'change_of_course.id');
+            $counts = (clone $query)->selectRaw('COUNT(*) as total,
+                COUNT(CASE WHEN copies IS NULL THEN 1 END) as awaiting,
+                COUNT(CASE WHEN copies = 1 THEN 1 END) as downloaded,
+                COUNT(CASE WHEN copies > 1 THEN 1 END) as redownloaded')->first();
+            $tab = $request->input('tab', 'all');
+            if ($tab === 'awaiting') {
+                $query->whereNull('letters.copies');
+            } elseif ($tab === 'downloaded') {
+                $query->where('letters.copies', 1);
+            } elseif ($tab === 'redownloaded') {
+                $query->where('letters.copies', '>', 1);
+            } else {
+                $tab = 'all';
+            }
+            $query->select('change_of_course.*', 'letters.copies', 'letters.last_copy');
+        } else {
+            $counts = (clone $query)->selectRaw("COUNT(*) as total,
+                COUNT(CASE WHEN status = 'Payment Pending' THEN 1 END) as unpaid,
+                COUNT(CASE WHEN status NOT IN ('Payment Pending','Approved','Rejected') THEN 1 END) as processing,
+                COUNT(CASE WHEN status = 'Approved' THEN 1 END) as approved,
+                COUNT(CASE WHEN status = 'Rejected' THEN 1 END) as rejected")->first();
+            $stage = trim((string) $request->input('status'));
+            if ($stage === 'processing') {
+                $query->whereNotIn('status', ['Payment Pending', 'Approved', 'Rejected']);
+            } elseif ($stage !== '') {
+                $query->where('status', $stage);
+            }
+        }
 
-        // Keep the summary cards tied to exactly the same role, session and
-        // status scope as the table. Previously the cards queried the whole
-        // change_of_course table, so their numbers did not change when a
-        // user filtered the list.
-        $statusCounts = [
-            'processing' => (clone $query)->whereNotIn('status', ['Payment Pending', 'Approved', 'Rejected'])->count(),
-            'approved' => (clone $query)->where('status', 'Approved')->count(),
-            'rejected' => (clone $query)->where('status', 'Rejected')->count(),
-        ];
-
-        $applications = $query->orderBy('id', 'desc')->paginate(50);
-
-        $data = [
-            'page' => 'change of course admin',
-            'applications' => $applications,
-            'sessions' => $sessions,
-            'currentSession' => $currentSession,
-            'selectedSession' => $selectedSession,
-            'sessionFilterProvided' => $sessionFilterProvided,
-            'statusCounts' => $statusCounts,
-            'userRole' => $isAdmin ? 'Admin' : ($isCOC ? 'COC' : ($isHOD ? 'HOD' : ($isDean ? 'Dean' : ($isProvost ? 'Provost' : ($isRegistrar ? 'Registrar' : ($isVC ? 'VC' : 'Staff')))))),
+        $applications = $query->orderByDesc('change_of_course.id')->paginate($letters ? 15 : 50);
+        $data = compact('letters', 'applications', 'sessions', 'departments', 'currentSession',
+            'selectedSession', 'search', 'department', 'counts') + [
+            'page' => $letters ? 'change of course downloads' : 'change of course admin',
+            'activeStage' => $letters ? $tab : $stage,
             'canEdit' => $this->canUseAdminPage('update'),
             'canExport' => $this->canUseAdminPage('export'),
         ];
+        if ($request->header('X-Course-List') === 'results') {
+            return response()->view('Admin.partials.course-results', $data)
+                ->header('Cache-Control', 'private, no-store');
+        }
 
         return view('main', $data);
     }
@@ -2113,78 +2154,7 @@ class ChangeOfCourseController extends Controller
             return $this->rejectAdminPageAccess(false, 'You do not have permission to manage Change of Course downloads.');
         }
 
-        // Get base query - ONLY approved applications for download management
-        $query = DB::table('change_of_course')->where('status', 'Approved');
-        
-        // Apply filters
-        if ($request->filled('session')) {
-            $query->where('session', $request->session);
-        }
-        
-        if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function($q) use ($search) {
-                $q->where('application_no', 'like', "%{$search}%")
-                  ->orWhere('student_name', 'like', "%{$search}%")
-                  ->orWhere('username', 'like', "%{$search}%");
-            });
-        }
-        
-        // Order and paginate
-        $applications = $query->orderBy('created_at', 'desc')->paginate(15);
-        
-        // Get status counts (all applications for context)
-        $statusCounts = [
-            'processing' => DB::table('change_of_course')->whereNotIn('status',['Payment Pending','Approved','Rejected'])->count(),
-            'approved' => DB::table('change_of_course')->where('status','Approved')->count(),
-            'rejected' => DB::table('change_of_course')->where('status','Rejected')->count(),
-        ];
-        
-        // Get download statistics for approved applications only
-        $approvedIds = DB::table('change_of_course')->where('status','Approved')->pluck('id');
-        $downloadStats = [];
-        if($approvedIds->isNotEmpty()) {
-            $downloads = DB::table('change_of_course_downloads')
-                ->whereIn('application_id', $approvedIds)
-                ->selectRaw('application_id, COUNT(*) as download_count, MAX(downloaded_at) as last_downloaded')
-                ->groupBy('application_id')
-                ->get()
-                ->keyBy('application_id');
-            $downloadStats = $downloads->toArray();
-        }
-        
-        // Calculate download status counts
-        $downloadStatusCounts = [
-            'awaiting_download' => 0,
-            'downloaded' => 0,
-            'redownloaded' => 0
-        ];
-        
-        // Count from all approved applications (not just paginated)
-        $allApprovedApplications = DB::table('change_of_course')->where('status', 'Approved')->get();
-        foreach($allApprovedApplications as $app) {
-            if(isset($downloadStats[$app->id])) {
-                if($downloadStats[$app->id]->download_count == 1) {
-                    $downloadStatusCounts['downloaded']++;
-                } else {
-                    $downloadStatusCounts['redownloaded']++;
-                }
-            } else {
-                $downloadStatusCounts['awaiting_download']++;
-            }
-        }
-        
-        $data = [
-            'page' => 'change of course downloads',
-            'applications' => $applications, 
-            'statusCounts' => $statusCounts, 
-            'downloadStats' => $downloadStats, 
-            'downloadStatusCounts' => $downloadStatusCounts,
-            'canEdit' => $this->canUseAdminPage('update'),
-            'canExport' => $this->canUseAdminPage('export'),
-        ];
-        
-        return view('main', $data);
+        return $this->courseList($request, true);
     }
 
     /**
@@ -2196,85 +2166,76 @@ class ChangeOfCourseController extends Controller
             return $this->rejectAdminPageAccess(true, 'You do not have permission to download Change of Course letters.');
         }
 
-        $downloadOption = $request->input('download_option', 'separate');
-        $namingOption = $request->input('naming_option', 'appno');
-        $markAsDownloaded = $request->input('mark_as_downloaded', true);
-        $isRedownload = $request->input('is_redownload', false);
-        $selectedIds = $request->input('application_ids', []);
-
-        // Get applications to download
-        $query = DB::table('change_of_course')->where('status', 'Approved');
-        
-        if (!empty($selectedIds)) {
-            $query->whereIn('id', $selectedIds);
-        }
-        
-        $approvedApplications = $query->orderBy('application_no', 'ASC')->get();
-
-        if ($approvedApplications->isEmpty()) {
-            return response()->json(['error' => 'No approved applications found'], 404);
+        $validated = $request->validate([
+            'application_ids' => 'required|array|min:1|max:50',
+            'application_ids.*' => 'required|integer|distinct',
+            'download_option' => 'required|in:combined,separate',
+            'naming_option' => 'nullable|in:appno,student',
+            'mark_as_downloaded' => 'boolean',
+        ]);
+        $ids = $validated['application_ids'];
+        $approved = $this->courseRecords()->where('status', 'Approved')->whereIn('id', $ids)
+            ->orderBy('application_no')->get();
+        if ($approved->count() !== count($ids)) {
+            return response()->json(['error'=>'The selection has changed. Refresh the list and try again.'], 409);
         }
 
-        try {
-            if ($downloadOption === 'combined') {
-                // Create combined PDF
-                return $this->createCombinedPDF($approvedApplications, $namingOption, $markAsDownloaded, $isRedownload);
-            } else {
-                // Create separate PDFs
-                return $this->createSeparatePDFs($approvedApplications, $namingOption, $markAsDownloaded, $isRedownload);
+        $track = $request->boolean('mark_as_downloaded', true);
+        $repeat = DB::table('change_of_course_downloads')->whereIn('application_id', $ids)
+            ->pluck('application_id')->flip();
+        if ($validated['download_option'] === 'combined') {
+            $response = $this->createCombinedPDF($approved);
+        } else {
+            $response = $this->courseLetterArchive($approved, $validated['naming_option'] ?? 'appno');
+        }
+        if ($track) {
+            foreach ($approved as $record) {
+                $this->trackDownload($record->id, $repeat->has($record->id) ? 'bulk_redownload' : 'bulk');
             }
-        } catch (\Exception $e) {
-            \Log::error('Bulk download error: ' . $e->getMessage());
-            return response()->json(['error' => 'Failed to generate PDFs: ' . $e->getMessage()], 500);
+        }
+        return $response;
+    }
+
+    private function courseLetterArchive($applications, string $naming)
+    {
+        $dir = storage_path('app/course-letters-' . bin2hex(random_bytes(12)));
+        if (!mkdir($dir, 0700)) {
+            abort(500, 'Could not prepare letters.');
+        }
+        $archive = $dir . '.zip';
+        try {
+            $zip = new \ZipArchive();
+            if ($zip->open($archive, \ZipArchive::CREATE | \ZipArchive::EXCL) !== true) {
+                throw new \RuntimeException('Could not prepare the ZIP file.');
+            }
+            try {
+                foreach ($applications as $app) {
+                    $name = $this->generateSinglePDF($app, $dir, $naming);
+                    if (!$zip->addFile($dir.'/'.$name, $name)) {
+                        throw new \RuntimeException('Unable to add a letter.');
+                    }
+                }
+            } finally {
+                $closed = $zip->close();
+            }
+            if (!$closed) {
+                throw new \RuntimeException('Unable to finish the archive.');
+            }
+            return response()->download($archive, 'Admission-letters.zip')->deleteFileAfterSend(true);
+        } catch (\Throwable $error) {
+            if (is_file($archive)) {
+                unlink($archive);
+            }
+            throw $error;
+        } finally {
+            \Illuminate\Support\Facades\File::deleteDirectory($dir);
         }
     }
 
     /**
      * Create separate PDF files for bulk download
      */
-    private function createSeparatePDFs($applications, $namingOption, $markAsDownloaded, $isRedownload = false)
-    {
-        $files = [];
-        $tempDir = storage_path('app/temp_downloads');
-        
-        // Ensure temp directory exists
-        if (!file_exists($tempDir)) {
-            mkdir($tempDir, 0755, true);
-        }
-
-        foreach ($applications as $application) {
-            try {
-                $filename = $this->generateSinglePDF($application, $tempDir, $namingOption);
-                
-                if ($filename) {
-                    $files[] = [
-                        'url' => url('storage/app/temp_downloads/' . $filename),
-                        'filename' => $filename,
-                        'application_id' => $application->id
-                    ];
-
-                    // Track download
-                    if ($markAsDownloaded) {
-                        $this->trackDownload($application->id, $isRedownload ? 'bulk_redownload' : 'bulk');
-                    }
-                }
-            } catch (\Exception $e) {
-                \Log::error("Error generating PDF for application {$application->id}: " . $e->getMessage());
-                continue;
-            }
-        }
-
-        return response()->json([
-            'success' => true,
-            'files' => $files,
-            'message' => 'Generated ' . count($files) . ' PDF files'
-        ]);
-    }
-
-    /**
-     * Create combined PDF file for bulk download
-     */
-    private function createCombinedPDF($applications, $namingOption, $markAsDownloaded, $isRedownload = false)
+    private function createCombinedPDF($applications)
     {
         $options = new Options();
         $options->set('defaultFont', 'Times');
@@ -2283,7 +2244,7 @@ class ChangeOfCourseController extends Controller
         $options->set('isPhpEnabled', true);
 
         $dompdf = new Dompdf($options);
-        
+
         // Generate combined HTML
         $html = '<div style="page-break-after: always;">';
         $html .= '<h2 style="text-align: center; margin-bottom: 30px;">BULK ADMISSION LETTERS - CHANGE OF COURSE</h2>';
@@ -2292,26 +2253,16 @@ class ChangeOfCourseController extends Controller
         $html .= '</div>';
 
         foreach ($applications as $index => $application) {
-            try {
-                $currentFacultyTitle = DB::table('faculty')->where('code', $application->current_faculty)->value('title');
-                $currentDepartmentTitle = DB::table('department')->where('code', $application->current_department)->value('title');
-                $currentProgramTitle = DB::table('program')->where('code', $application->current_program)->value('title');
-                $jambNo = DB::table('students')->where('username', $application->username)->value('jamb_no');
+            $currentFacultyTitle = DB::table('faculty')->where('code', $application->current_faculty)->value('title');
+            $currentDepartmentTitle = DB::table('department')->where('code', $application->current_department)->value('title');
+            $currentProgramTitle = DB::table('program')->where('code', $application->current_program)->value('title');
+            $jambNo = DB::table('students')->where('username', $application->username)->value('jamb_no');
 
-                $html .= view('admission-letter-coc-pdf', compact('application', 'currentFacultyTitle', 'currentDepartmentTitle', 'currentProgramTitle', 'jambNo'))->render();
-                
-                // Add page break except for last page
-                if ($index < count($applications) - 1) {
-                    $html .= '<div style="page-break-after: always;"></div>';
-                }
+            $html .= view('admission-letter-coc-pdf', compact('application', 'currentFacultyTitle', 'currentDepartmentTitle', 'currentProgramTitle', 'jambNo'))->render();
 
-                // Track download
-                if ($markAsDownloaded) {
-                    $this->trackDownload($application->id, $isRedownload ? 'bulk_redownload' : 'bulk');
-                }
-            } catch (\Exception $e) {
-                \Log::error("Error adding application {$application->id} to combined PDF: " . $e->getMessage());
-                continue;
+            // Add page break except for last page
+            if ($index < count($applications) - 1) {
+                $html .= '<div style="page-break-after: always;"></div>';
             }
         }
 
@@ -2319,26 +2270,12 @@ class ChangeOfCourseController extends Controller
         $dompdf->setPaper('A4', 'portrait');
         $dompdf->render();
 
-        $filename = 'BULK_ADMISSION_LETTERS_COC_' . date('Y-m-d_H-i-s') . '.pdf';
-        
-        // Save to temporary file
-        $tempPath = storage_path('app/temp_downloads/' . $filename);
-        if (!file_exists(dirname($tempPath))) {
-            mkdir(dirname($tempPath), 0755, true);
-        }
-        file_put_contents($tempPath, $dompdf->output());
-
-        return response()->json([
-            'success' => true,
-            'download_url' => url('storage/app/temp_downloads/' . $filename),
-            'filename' => $filename,
-            'message' => 'Combined PDF generated successfully'
+        return response($dompdf->output(), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="Admission-letters.pdf"',
+            'Cache-Control' => 'private, no-store',
         ]);
     }
-
-    /**
-     * Generate single PDF file
-     */
     private function generateSinglePDF($application, $tempDir, $namingOption)
     {
         $currentFacultyTitle = DB::table('faculty')->where('code', $application->current_faculty)->value('title');
@@ -2358,18 +2295,13 @@ class ChangeOfCourseController extends Controller
         $dompdf->setPaper('A4', 'portrait');
         $dompdf->render();
 
-        // Generate filename based on naming option
-        if ($namingOption === 'student') {
-            $studentName = preg_replace('/[^a-zA-Z0-9]/', '_', $application->student_name);
-            $filename = 'Admission_Letter_' . $studentName . '_' . $application->application_no . '.pdf';
-        } else {
-            $filename = 'Admission_Letter_' . $application->application_no . '.pdf';
+        $reference = preg_replace('/[^a-zA-Z0-9_-]/', '_', $application->application_no);
+        $prefix = $namingOption === 'student'
+            ? preg_replace('/[^a-zA-Z0-9_-]/', '_', $application->student_name) . '_' : '';
+        $filename = 'Admission_Letter_' . $prefix . $reference . '_' . $application->id . '.pdf';
+        if (file_put_contents($tempDir . '/' . $filename, $dompdf->output()) === false) {
+            throw new \RuntimeException('Unable to write an admission letter.');
         }
-
-        // Save to temporary file
-        $tempPath = $tempDir . '/' . $filename;
-        file_put_contents($tempPath, $dompdf->output());
-
         return $filename;
     }
 
@@ -2486,7 +2418,7 @@ class ChangeOfCourseController extends Controller
         }
 
         // Get applications with download statistics
-        $applications = DB::table('change_of_course')
+        $applications = $this->courseRecords()
             ->whereIn('id', $applicationIds)
             ->orderBy('application_no', 'ASC')
             ->get();

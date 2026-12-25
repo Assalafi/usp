@@ -1798,6 +1798,7 @@ Route::post('/inter-university-transfer/get-programs', [InterUniversityTransferC
 
 // Admin/Staff routes
 Route::get('/inter-university-transfer/admin', [InterUniversityTransferController::class, 'adminIndex'])->name('inter-transfer.admin')->middleware('role');
+Route::post('/inter-university-transfer/admin/letters', [InterUniversityTransferController::class, 'downloadSelection'])->name('inter-transfer.letters')->middleware('role');
 Route::get('/inter-university-transfer/show/{id}', [InterUniversityTransferController::class, 'show'])->name('inter-transfer.show')->middleware('role');
 Route::get('/inter-university-transfer/bulk-edit/{id}', [InterUniversityTransferController::class, 'bulkEdit'])->name('inter-transfer.bulk-edit')->middleware('role');
 Route::post('/inter-university-transfer/bulk-update/{id}', [InterUniversityTransferController::class, 'bulkUpdate'])->name('inter-transfer.bulk-update')->middleware('role');

@@ -1,63 +1,7 @@
-<style>
-.approval-timeline{position:relative;padding-left:30px;margin:0}
-.approval-timeline::before{content:'';position:absolute;left:14px;top:0;bottom:0;width:3px;background:#e9ecef;border-radius:2px}
-.approval-step{position:relative;margin-bottom:24px}
-.approval-step:last-child{margin-bottom:0}
-.approval-step .step-icon{position:absolute;left:-30px;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;z-index:1;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.15)}
-.step-icon.pending{background:#f8f9fa;color:#6c757d;border-color:#dee2e6}
-.step-icon.active{background:#0d6efd;color:#fff;animation:pulse 2s infinite}
-.step-icon.done{background:#198754;color:#fff}
-.step-icon.rejected{background:#dc3545;color:#fff}
-.step-icon.skipped{background:#adb5bd;color:#fff}
-@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(13,110,253,.4)}70%{box-shadow:0 0 0 10px rgba(13,110,253,0)}}
-.approval-card{border:none;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.06);transition:all .3s ease;overflow:hidden}
-.approval-card:hover{box-shadow:0 4px 20px rgba(0,0,0,.1);transform:translateY(-1px)}
-.approval-card .card-header{border:none;padding:14px 20px;font-weight:600}
-.approval-card .card-body{padding:20px}
-.approval-card.active-step{border-left:4px solid #0d6efd}
-.approval-card.done-step{border-left:4px solid #198754}
-.approval-card.skipped-step{border-left:4px solid #adb5bd;opacity:.7}
-.info-card{border:none;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.06)}
-.info-card .card-header{border:none;border-radius:12px 12px 0 0;padding:16px 20px}
-.info-card .card-header.bg-dark{background:#212529!important;color:#fff!important}
-.info-card .card-header.bg-primary{background:#0d6efd!important;color:#fff!important}
-.info-card .card-header.bg-info{background:#0dcaf0!important;color:#fff!important}
-.info-card .card-body{padding:20px}
-.status-pill{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:20px;font-weight:600;font-size:13px}
-.officer-info th{font-weight:500;color:#6c757d;width:30%;font-size:13px;padding:8px 12px!important}
-.officer-info td{font-size:13px;padding:8px 12px!important}
-.form-control,.form-select{border-radius:8px;border:1.5px solid #dee2e6;padding:10px 14px;transition:border-color .2s}
-.form-control:focus,.form-select:focus{border-color:#0d6efd;box-shadow:0 0 0 3px rgba(13,110,253,.1)}
-.btn-approve{background:linear-gradient(135deg,#198754,#20c997);color:#fff;border:none;border-radius:8px;padding:10px 24px;font-weight:600;transition:all .2s}
-.btn-approve:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(25,135,84,.3);color:#fff}
-.btn-reject{background:linear-gradient(135deg,#dc3545,#e85d04);color:#fff;border:none;border-radius:8px;padding:10px 24px;font-weight:600}
-.btn-provost{background:linear-gradient(135deg,#6f42c1,#9461fb);color:#fff;border:none;border-radius:8px;padding:10px 24px;font-weight:600}
-.btn-provost:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(111,66,193,.3);color:#fff}
-.transfer-badge{display:inline-flex;align-items:center;gap:8px;padding:8px 16px;border-radius:8px;font-weight:600;font-size:13px}
-.bg-purple{background:#6f42c1!important}
-</style>
-<!-- Start Content-->
 <div class="main-body">
-    <div class="page-wrapper">
-        <!-- Page Header -->
-        <div class="page-header">
-            <div class="page-block">
-                <div class="row align-items-center">
-                    <div class="col-md-12">
-                        <div class="page-header-title">
-                            <h5 class="m-b-10">Change of Course Application Details</h5>
-                        </div>
-                        <ul class="breadcrumb">
-                            <li class="breadcrumb-item"><a href="/"><i class="feather icon-home"></i></a></li>
-                            <li class="breadcrumb-item"><a href="{{ route('change-of-course.admin') }}">Change of
-                                    Course</a></li>
-                            <li class="breadcrumb-item"><a href="#!">View Details</a></li>
-                        </ul>
-                    </div>
-                </div>
-            </div>
-        </div>
-
+    <div class="page-wrapper cc-work" id="cc-record">
+        @include('Admin.partials.course-record', ['editing'=>false])
+        <div class="cc-record">
         <div class="row">
             <div class="col-lg-8">
                 @php
@@ -84,7 +28,7 @@
                 <!-- Application Information -->
                 <div class="card">
                     <div class="card-header bg-primary text-white">
-                        <h5 class="mb-0">PART A: STUDENT'S PERSONAL DATA</h5>
+                        <h5 class="mb-0">Student information</h5>
                     </div>
                     <div class="card-body">
                         <div class="row mb-3">
@@ -185,11 +129,11 @@
                     };
                 @endphp
 
-                <!-- Approval Workflow -->
+                <div id="cc-workflow" style="scroll-margin-top:105px"></div>
                 <div class="card info-card mb-4">
                     <div class="card-header bg-dark text-white d-flex align-items-center">
                         <i class="fas fa-tasks me-2"></i>
-                        <h5 style="color: #fff" class="mb-0">Approval Workflow</h5>
+                        <h5 style="color: #fff" class="mb-0">Approval history and decisions</h5>
                         @if($isNewProgramMedical || $isCurrentProgramMedical)
                         <span class="badge bg-warning text-dark ms-auto"><i class="fas fa-stethoscope me-1"></i>MBBS/DBS Special Workflow</span>
                         @endif
@@ -207,7 +151,7 @@
                             </div>
                             @else
                             <div class="step-icon {{ $application->status == 'Awaiting New HOD' ? 'active' : ($hodDone ? ($application->new_hod_willing=='Yes' ? 'done' : 'rejected') : 'pending') }}">
-                                <i class="fas {{ $hodDone ? ($application->new_hod_willing=='Yes' ? 'fa-check' : 'fa-times') : ($application->status == 'Awaiting New HOD' ? 'fa-spinner fa-spin' : 'fa-clock') }}"></i>
+                                <i class="fas {{ $hodDone ? ($application->new_hod_willing=='Yes' ? 'fa-check' : 'fa-times') : ($application->status == 'Awaiting New HOD' ? 'fa-clock' : 'fa-clock') }}"></i>
                             </div>
                             <div class="approval-card card {{ $application->status == 'Awaiting New HOD' ? 'active-step' : ($hodDone ? 'done-step' : '') }}">
                                 <div class="card-header {{ $application->status == 'Awaiting New HOD' ? 'bg-primary text-white' : ($hodDone ? 'bg-light' : 'bg-light') }}">
@@ -216,7 +160,8 @@
                                 </div>
                                 <div class="card-body">
                                     @if ($isPendingApproval($application->new_hod_willing) && $application->status == 'Awaiting New HOD' && ($canApproveNewHOD ?? false))
-                                    <form id="newHodForm">
+                                    <form id="newHodForm" method="post" data-post="{{ route('change-of-course.new-hod-action', $application->id) }}">
+                                        @csrf
                                         <div class="row mb-3">
                                             <div class="col-md-6">
                                                 <label class="form-label fw-semibold">8. Are you willing to accept the candidate?</label>
@@ -271,7 +216,7 @@
                             </div>
                             @else
                             <div class="step-icon {{ $application->status == 'Awaiting New Dean' ? 'active' : ($deanDone ? ($application->new_dean_recommendation=='Yes' ? 'done' : 'rejected') : 'pending') }}">
-                                <i class="fas {{ $deanDone ? ($application->new_dean_recommendation=='Yes' ? 'fa-check' : 'fa-times') : ($application->status == 'Awaiting New Dean' ? 'fa-spinner fa-spin' : 'fa-clock') }}"></i>
+                                <i class="fas {{ $deanDone ? ($application->new_dean_recommendation=='Yes' ? 'fa-check' : 'fa-times') : ($application->status == 'Awaiting New Dean' ? 'fa-clock' : 'fa-clock') }}"></i>
                             </div>
                             <div class="approval-card card {{ $application->status == 'Awaiting New Dean' ? 'active-step' : ($deanDone ? 'done-step' : '') }}">
                                 <div class="card-header {{ $application->status == 'Awaiting New Dean' ? 'bg-primary text-white' : 'bg-light' }}">
@@ -280,7 +225,8 @@
                                 </div>
                                 <div class="card-body">
                                     @if ($isPendingApproval($application->new_dean_recommendation) && $application->status == 'Awaiting New Dean' && ($canApproveNewDean ?? false))
-                                    <form id="newDeanForm">
+                                    <form id="newDeanForm" method="post" data-post="{{ route('change-of-course.new-dean-action', $application->id) }}">
+                                        @csrf
                                         <div class="row mb-3">
                                             <div class="col-md-6">
                                                 <label class="form-label fw-semibold">12. Recommendation</label>
@@ -315,7 +261,7 @@
                         @if($showProvost)
                         <div class="approval-step">
                             <div class="step-icon {{ $application->status == 'Awaiting Provost' ? 'active' : ($provostDone ? ($application->provost_recommendation=='Yes' ? 'done' : 'rejected') : 'pending') }}">
-                                <i class="fas {{ $provostDone ? ($application->provost_recommendation=='Yes' ? 'fa-check' : 'fa-times') : ($application->status == 'Awaiting Provost' ? 'fa-spinner fa-spin' : 'fa-clock') }}"></i>
+                                <i class="fas {{ $provostDone ? ($application->provost_recommendation=='Yes' ? 'fa-check' : 'fa-times') : ($application->status == 'Awaiting Provost' ? 'fa-clock' : 'fa-clock') }}"></i>
                             </div>
                             <div class="approval-card card {{ $application->status == 'Awaiting Provost' ? 'active-step' : ($provostDone ? 'done-step' : '') }}" style="border-left-color:#6f42c1!important">
                                 <div class="card-header {{ $application->status == 'Awaiting Provost' ? 'bg-purple text-white' : 'bg-light' }}">
@@ -325,7 +271,8 @@
                                 </div>
                                 <div class="card-body">
                                     @if ($isPendingApproval($application->provost_recommendation) && $application->status == 'Awaiting Provost' && ($canApproveProvost ?? false))
-                                    <form id="provostForm">
+                                    <form id="provostForm" method="post" data-post="{{ route('change-of-course.provost-action', $application->id) }}">
+                                        @csrf
                                         <div class="row mb-3">
                                             <div class="col-md-6">
                                                 <label class="form-label fw-semibold">18. Recommendation of Provost</label>
@@ -381,7 +328,7 @@
                             </div>
                             @else
                             <div class="step-icon {{ $application->status == 'Awaiting Current HOD' ? 'active' : ($cHodDone ? ($application->current_hod_willing=='Yes' ? 'done' : 'rejected') : 'pending') }}">
-                                <i class="fas {{ $cHodDone ? ($application->current_hod_willing=='Yes' ? 'fa-check' : 'fa-times') : ($application->status == 'Awaiting Current HOD' ? 'fa-spinner fa-spin' : 'fa-clock') }}"></i>
+                                <i class="fas {{ $cHodDone ? ($application->current_hod_willing=='Yes' ? 'fa-check' : 'fa-times') : ($application->status == 'Awaiting Current HOD' ? 'fa-clock' : 'fa-clock') }}"></i>
                             </div>
                             <div class="approval-card card {{ $application->status == 'Awaiting Current HOD' ? 'active-step' : ($cHodDone ? 'done-step' : '') }}">
                                 <div class="card-header {{ $application->status == 'Awaiting Current HOD' ? 'bg-warning' : 'bg-light' }}">
@@ -390,7 +337,8 @@
                                 </div>
                                 <div class="card-body">
                                     @if ($isPendingApproval($application->current_hod_willing) && $application->status == 'Awaiting Current HOD' && ($canApproveCurrentHOD ?? false))
-                                    <form id="currentHodForm">
+                                    <form id="currentHodForm" method="post" data-post="{{ route('change-of-course.current-hod-action', $application->id) }}">
+                                        @csrf
                                         <div class="row mb-3">
                                             <div class="col-md-6">
                                                 <label class="form-label fw-semibold">Are you willing to release the student?</label>
@@ -431,7 +379,7 @@
                             </div>
                             @else
                             <div class="step-icon {{ $application->status == 'Awaiting Current Dean' ? 'active' : ($cDeanDone ? ($application->current_dean_recommendation=='Yes' ? 'done' : 'rejected') : 'pending') }}">
-                                <i class="fas {{ $cDeanDone ? ($application->current_dean_recommendation=='Yes' ? 'fa-check' : 'fa-times') : ($application->status == 'Awaiting Current Dean' ? 'fa-spinner fa-spin' : 'fa-clock') }}"></i>
+                                <i class="fas {{ $cDeanDone ? ($application->current_dean_recommendation=='Yes' ? 'fa-check' : 'fa-times') : ($application->status == 'Awaiting Current Dean' ? 'fa-clock' : 'fa-clock') }}"></i>
                             </div>
                             <div class="approval-card card {{ $application->status == 'Awaiting Current Dean' ? 'active-step' : ($cDeanDone ? 'done-step' : '') }}">
                                 <div class="card-header {{ $application->status == 'Awaiting Current Dean' ? 'bg-warning' : 'bg-light' }}">
@@ -440,7 +388,8 @@
                                 </div>
                                 <div class="card-body">
                                     @if ($isPendingApproval($application->current_dean_recommendation) && $application->status == 'Awaiting Current Dean' && ($canApproveCurrentDean ?? false))
-                                    <form id="currentDeanForm">
+                                    <form id="currentDeanForm" method="post" data-post="{{ route('change-of-course.current-dean-action', $application->id) }}">
+                                        @csrf
                                         <div class="row mb-3">
                                             <div class="col-md-6">
                                                 <label class="form-label fw-semibold">Recommendation</label>
@@ -474,7 +423,7 @@
                         <!-- ====== STEP 6: Registrar ====== -->
                         <div class="approval-step">
                             <div class="step-icon {{ $application->status == 'Awaiting Registrar' ? 'active' : ($regDone ? ($application->registrar_decision=='Approved' ? 'done' : 'rejected') : 'pending') }}">
-                                <i class="fas {{ $regDone ? ($application->registrar_decision=='Approved' ? 'fa-check' : 'fa-times') : ($application->status == 'Awaiting Registrar' ? 'fa-spinner fa-spin' : 'fa-clock') }}"></i>
+                                <i class="fas {{ $regDone ? ($application->registrar_decision=='Approved' ? 'fa-check' : 'fa-times') : ($application->status == 'Awaiting Registrar' ? 'fa-clock' : 'fa-clock') }}"></i>
                             </div>
                             <div class="approval-card card {{ $application->status == 'Awaiting Registrar' ? 'active-step' : ($regDone ? 'done-step' : '') }}">
                                 <div class="card-header {{ $application->status == 'Awaiting Registrar' ? 'bg-danger text-white' : 'bg-light' }}">
@@ -483,7 +432,8 @@
                                 </div>
                                 <div class="card-body">
                                     @if ($isPendingApproval($application->registrar_decision) && $application->status == 'Awaiting Registrar' && ($canApproveRegistrar ?? false))
-                                    <form id="registrarForm">
+                                    <form id="registrarForm" method="post" data-post="{{ route('change-of-course.registrar-action', $application->id) }}">
+                                        @csrf
                                         <div class="row mb-3">
                                             <div class="col-md-6">
                                                 <label class="form-label fw-semibold">19. Decision</label>
@@ -531,7 +481,7 @@
                         <!-- ====== STEP 7: VC ====== -->
                         <div class="approval-step">
                             <div class="step-icon {{ $application->status == 'Awaiting VC' ? 'active' : ($vcDone ? ($application->vc_decision=='Approved' ? 'done' : 'rejected') : 'pending') }}">
-                                <i class="fas {{ $vcDone ? ($application->vc_decision=='Approved' ? 'fa-check' : 'fa-times') : ($application->status == 'Awaiting VC' ? 'fa-spinner fa-spin' : 'fa-clock') }}"></i>
+                                <i class="fas {{ $vcDone ? ($application->vc_decision=='Approved' ? 'fa-check' : 'fa-times') : ($application->status == 'Awaiting VC' ? 'fa-clock' : 'fa-clock') }}"></i>
                             </div>
                             <div class="approval-card card {{ $application->status == 'Awaiting VC' ? 'active-step' : ($vcDone ? 'done-step' : '') }}">
                                 <div class="card-header {{ $application->status == 'Awaiting VC' ? 'bg-dark text-white' : 'bg-light' }}">
@@ -540,7 +490,8 @@
                                 </div>
                                 <div class="card-body">
                                     @if($isPendingApproval($application->vc_decision) && $application->status == 'Awaiting VC' && ($canApproveVC ?? false))
-                                    <form id="vcForm">
+                                    <form id="vcForm" method="post" data-post="{{ route('change-of-course.vc-action', $application->id) }}">
+                                        @csrf
                                         <div class="row mb-3">
                                             <div class="col-md-6">
                                                 <label class="form-label fw-semibold">Decision</label>
@@ -577,7 +528,7 @@
                 <!-- Part F: Student's Results -->
                 <div class="card">
                     <div class="card-header bg-info text-white">
-                        <h5 class="mb-0">PART F: STUDENT'S RESULTS</h5>
+                        <h5 class="mb-0">Academic results</h5>
                     </div>
                     <div class="card-body">
                         <p><strong>20. List of all courses and units taken so far:</strong></p>
@@ -705,11 +656,11 @@
                         <h5 class="mb-0">Actions</h5>
                     </div>
                     <div class="card-body">
-                        <a href="{{ route('change-of-course.admin') }}" class="btn btn-secondary w-100 mb-2">
+                        <a href="{{ route(request('from') === 'letters' ? 'change-of-course.downloads' : 'change-of-course.admin', request()->only('session','page','search','department','tab','status')) }}" class="btn btn-secondary w-100 mb-2">
                             <i class="fas fa-arrow-left me-2"></i>Back to List
                         </a>
-                        @if($canEdit ?? false)
-                        <a href="{{ route('change-of-course.bulk-edit', $application->id) }}" class="btn btn-warning w-100 mb-2">
+                        @if(($canEdit ?? false) && empty($historicalActionBlocked))
+                        <a href="{{ route('change-of-course.bulk-edit', ['id'=>$application->id]+request()->query()) }}" class="btn btn-warning w-100 mb-2">
                             <i class="fas fa-edit me-2"></i>Edit Application
                         </a>
                         @endif
@@ -727,118 +678,19 @@
         </div>
     </div>
 </div>
-
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-
+</div>
 <script>
-    $(document).ready(function() {
-        // Show/hide level selection based on registrar decision
-        $('#registrarDecision').change(function() {
-            if ($(this).val() === 'Approved') {
-                $('#levelSelectionDiv').show();
-                $('#approvedLevel').prop('required', true);
-            } else {
-                $('#levelSelectionDiv').hide();
-                $('#approvedLevel').prop('required', false);
-            }
-        });
-
-        // New HOD Form
-        $('#newHodForm').submit(function(e) {
-            e.preventDefault();
-            submitDecision('{{ route('change-of-course.new-hod-action', $application->id) }}', $(this)
-                .serialize());
-        });
-
-        // New Dean Form
-        $('#newDeanForm').submit(function(e) {
-            e.preventDefault();
-            submitDecision('{{ route('change-of-course.new-dean-action', $application->id) }}', $(this)
-                .serialize());
-        });
-
-        // Provost Form
-        $('#provostForm').submit(function(e) {
-            e.preventDefault();
-            submitDecision('{{ route('change-of-course.provost-action', $application->id) }}', $(this)
-                .serialize());
-        });
-
-        // Current HOD Form
-        $('#currentHodForm').submit(function(e) {
-            e.preventDefault();
-            submitDecision('{{ route('change-of-course.current-hod-action', $application->id) }}', $(
-                this).serialize());
-        });
-
-        // Current Dean Form
-        $('#currentDeanForm').submit(function(e) {
-            e.preventDefault();
-            submitDecision('{{ route('change-of-course.current-dean-action', $application->id) }}', $(
-                this).serialize());
-        });
-
-        // Registrar Form
-        $('#registrarForm').submit(function(e) {
-            e.preventDefault();
-            submitDecision('{{ route('change-of-course.registrar-action', $application->id) }}', $(
-                this).serialize());
-        });
-
-        // VC Form
-        $('#vcForm').submit(function(e) {
-            e.preventDefault();
-            submitDecision('{{ route('change-of-course.vc-action', $application->id) }}', $(
-                this).serialize());
-        });
-
-        function submitDecision(url, formData) {
-            $.ajax({
-                url: url,
-                type: 'POST',
-                data: formData + '&_token={{ csrf_token() }}',
-                success: function(response) {
-                    if (response.success) {
-                        Swal.fire({
-                            icon: 'success',
-                            title: 'Success',
-                            text: response.message,
-                        }).then(() => {
-                            location.reload();
-                        });
-                    }
-                },
-                error: function(xhr, status, error) {
-                    console.error('========== AJAX ERROR DEBUG ==========');
-                    console.error('URL:', url);
-                    console.error('Status:', status);
-                    console.error('Error:', error);
-                    console.error('HTTP Status Code:', xhr.status);
-                    console.error('Status Text:', xhr.statusText);
-                    console.error('Response Text:', xhr.responseText);
-                    try {
-                        var responseJSON = JSON.parse(xhr.responseText);
-                        console.error('Parsed Response:', JSON.stringify(responseJSON, null, 2));
-                        if (responseJSON.errors) console.error('Validation Errors:', JSON.stringify(
-                            responseJSON.errors, null, 2));
-                        if (responseJSON.message) console.error('Message:', responseJSON.message);
-                        if (responseJSON.exception) console.error('Exception:', responseJSON
-                            .exception);
-                        if (responseJSON.file) console.error('File:', responseJSON.file);
-                        if (responseJSON.line) console.error('Line:', responseJSON.line);
-                        if (responseJSON.trace) console.error('Trace:', responseJSON.trace);
-                    } catch (e) {
-                        console.error('Raw (non-JSON) response:', xhr.responseText);
-                    }
-                    console.error('========== END AJAX ERROR DEBUG ==========');
-                    Swal.fire({
-                        icon: 'error',
-                        title: 'Error',
-                        text: 'An error occurred. Please try again. (Check console)',
-                    });
-                }
-            });
-        }
-    });
+(() => {
+    const decision = document.getElementById('registrarDecision');
+    if (!decision) return;
+    const field = document.getElementById('approvedLevel');
+    const sync = () => {
+        const visible = decision.value === 'Approved';
+        document.getElementById('levelSelectionDiv').style.display = visible ? '' : 'none';
+        field.required = visible;
+        field.disabled = !visible;
+    };
+    decision.addEventListener('change', sync);
+    sync();
+})();
 </script>

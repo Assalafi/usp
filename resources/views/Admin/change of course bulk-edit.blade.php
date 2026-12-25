@@ -1,21 +1,10 @@
-<!-- Start Content-->
 <div class="main-body">
-<div class="page-wrapper">
-<div class="page-header"><div class="page-block"><div class="row align-items-center"><div class="col-md-12">
-<div class="page-header-title"><h5 class="m-b-10">Bulk Edit Change of Course Application</h5></div>
-<ul class="breadcrumb">
-<li class="breadcrumb-item"><a href="/"><i class="feather icon-home"></i></a></li>
-<li class="breadcrumb-item"><a href="{{ route('change-of-course.admin') }}">Change of Course</a></li>
-<li class="breadcrumb-item">Bulk Edit</li>
-</ul>
-</div></div></div></div>
-
-<div class="row"><div class="col-sm-12"><div class="card">
-<div class="card-header bg-warning text-dark"><h5><i class="fas fa-edit me-2"></i>Admin Bulk Edit - {{ $application->application_no }}</h5></div>
-<div class="card-body">
-<form id="bulkEditForm">@csrf
-
-<!-- Basic Information -->
+<div class="page-wrapper cc-work" id="cc-record">
+@include('Admin.partials.course-record', ['editing'=>true])
+<div class="cc-record">
+<form id="bulkEditForm" class="cc-panel cc-pad" method="post" data-post="{{ route('change-of-course.bulk-update', $application->id) }}">
+@csrf
+<!-- Student and application -->
 <div class="row mb-4">
 <div class="col-12"><h6 class="text-primary"><i class="fas fa-user me-2"></i>Basic Information</h6><hr></div>
 <div class="col-md-6"><div class="form-group"><label class="form-label">Student Name</label>
@@ -37,7 +26,7 @@
 
 <!-- Current Program (Read-Only) -->
 <div class="row mb-4">
-<div class="col-12"><h6 class="text-info"><i class="fas fa-university me-2"></i>Current Program <span class="badge bg-secondary">Read Only</span></h6><hr></div>
+<div class="col-12"><h6 class="text-info"><i class="fas fa-university me-2"></i>Current programme <span class="badge bg-secondary">Read Only</span></h6><hr></div>
 <input type="hidden" name="current_faculty" value="{{ $application->current_faculty }}">
 <input type="hidden" name="current_department" value="{{ $application->current_department }}">
 <input type="hidden" name="current_program" value="{{ $application->current_program }}">
@@ -51,7 +40,7 @@
 
 <!-- New Program (Cascading) -->
 <div class="row mb-4">
-<div class="col-12"><h6 class="text-success"><i class="fas fa-exchange-alt me-2"></i>New Program</h6><hr></div>
+<div class="col-12"><h6 class="text-success"><i class="fas fa-exchange-alt me-2"></i>Requested programme</h6><hr></div>
 <div class="col-md-4"><div class="form-group"><label class="form-label">New Faculty</label>
 <select name="new_faculty" id="newFaculty" class="form-control" required>
 <option value="">Select Faculty</option>
@@ -82,9 +71,11 @@
 <textarea name="reason_for_change" class="form-control" rows="3" required>{{ $application->reason_for_change }}</textarea></div></div>
 </div>
 
+<details class="cc-overrides">
+<summary>Officer decisions <span class="cc-muted"> · Administrative overrides</span></summary>
+<p class="cc-muted">Only change these fields to correct an officer’s recorded decision.</p>
 <!-- Officer Actions -->
 <div class="row mb-4">
-<div class="col-12"><h6 class="text-danger"><i class="fas fa-user-shield me-2"></i>Officer Actions (Override)</h6><hr></div>
 
 <div class="col-md-6"><div class="card"><div class="card-header"><h6 class="mb-0">New HOD</h6></div><div class="card-body">
 <div class="form-group mb-2"><label>Willing to Accept</label><select name="new_hod_willing" class="form-control form-control-sm"><option value="">Keep Current</option><option value="Yes" {{ ($application->new_hod_willing ?? '') == 'Yes' ? 'selected' : '' }}>Yes</option><option value="No" {{ ($application->new_hod_willing ?? '') == 'No' ? 'selected' : '' }}>No</option></select></div>
@@ -135,106 +126,95 @@
 <div class="form-group mb-2"><label>Name</label><input type="text" name="vc_name" class="form-control form-control-sm" value="{{ $application->vc_name ?? '' }}"></div>
 <div class="form-group"><label>Date</label><input type="date" name="vc_date" class="form-control form-control-sm" value="{{ $application->vc_date ?? '' }}"></div>
 </div></div></div>
+</div></details>
+<div class="cc-row" id="cc-changes">
+    <span class="cc-muted">Changes to this application are logged.</span>
+    <div class="cc-tools">
+        <a href="{{ route('change-of-course.show', ['id'=>$application->id]+request()->query()) }}" class="cc-button">Cancel</a>
+        <button type="submit" class="cc-button cc-primary">Save changes</button>
+    </div>
 </div>
-
-<!-- Submit -->
-<div class="row"><div class="col-12">
-<div class="alert alert-warning"><i class="fas fa-exclamation-triangle me-2"></i><strong>Warning:</strong> Modifying critical application data. This action will be logged.</div>
-<div class="d-flex gap-2">
-<button type="submit" class="btn btn-primary"><i class="fas fa-save me-2"></i>Update Application</button>
-<button type="button" class="btn btn-warning" onclick="resubmitApplication()">
-    <i class="fas fa-redo me-2"></i>Resubmit Application (Reset All Approvals)
-</button>
-<a href="{{ route('change-of-course.show', $application->id) }}" class="btn btn-secondary"><i class="fas fa-times me-2"></i>Cancel</a>
-</div>
-</div></div>
 </form>
-</div></div></div></div>
+<details class="cc-panel cc-pad">
+    <summary style="color:#98253c">Remove application for resubmission</summary>
+    <p>This deletes the application and all existing approvals. Only use this if the student must start a fresh application.</p>
+    <form method="post" data-post="{{ route('change-of-course.resubmit', $application->id) }}" id="cc-reset">
+        @csrf
+        <button type="submit" class="cc-button cc-danger">Delete application and allow reapplication</button>
+    </form>
+</details>
+</div>
 </div></div>
-
 <script>
-function resubmitApplication() {
-    console.log('RESUBMIT JS: Function called');
-    
-    if (confirm('Are you sure you want to resubmit this application?\n\nThis will:\n• Reset ALL approval levels (HOD, Dean, Provost, Registrar, VC)\n• Set status back to "Awaiting New HOD"\n• Allow the student to modify their application\n• Log this action for audit purposes\n\nThis action cannot be undone!')) {
-        
-        console.log('RESUBMIT JS: User confirmed');
-        
-        // Show loading state
-        const btn = event.target;
-        const originalText = btn.innerHTML;
-        console.log('RESUBMIT JS: Setting loading state');
-        btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Processing...';
-        btn.disabled = true;
-        
-        const url = '{{ route("change-of-course.resubmit", $application->id) }}';
-        console.log('RESUBMIT JS: URL =', url);
-        
-        // Send resubmit request
-        fetch(url, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': '{{ csrf_token() }}'
-            },
-            body: JSON.stringify({})
-        })
-        .then(response => {
-            console.log('RESUBMIT JS: Response received', response.status, response.statusText);
-            return response.json();
-        })
-        .then(data => {
-            console.log('RESUBMIT JS: Data received', data);
-            if (data.success) {
-                alert('Application has been successfully reset!\n\nThe student can now submit a fresh application.');
-                window.location.href = '{{ route("change-of-course.admin") }}';
-            } else {
-                console.error('RESUBMIT JS: Server returned error', data);
-                alert('Error: ' + (data.message || data.error || 'Failed to resubmit application'));
-                btn.innerHTML = originalText;
-                btn.disabled = false;
-            }
-        })
-        .catch(error => {
-            console.error('RESUBMIT JS: Network error', error);
-            alert('Network error: ' + error.message + '\n\nPlease check the console for more details and try again.');
-            btn.innerHTML = originalText;
-            btn.disabled = false;
-        });
-    } else {
-        console.log('RESUBMIT JS: User cancelled');
+(() => {
+    const form=document.getElementById('bulkEditForm');
+    const faculty=form.querySelector('#newFaculty');
+    const department=form.querySelector('#newDepartment');
+    const program=form.querySelector('#newProgram');
+    const save=form.querySelector('button[type=submit]');
+    const feedback=document.createElement('div');
+    feedback.setAttribute('role','status');
+    program.closest('.row').after(feedback);
+    let task;
+    function reset(select,label){
+        select.replaceChildren(new Option(label,''));
+        select.disabled=true;
+        save.disabled=true;
     }
-}
-
-$(document).ready(function(){
-$('#newFaculty').change(function(){
-var fc=$(this).val(),ds=$('#newDepartment'),ps=$('#newProgram');
-if(fc){
-$.ajax({url:'{{ route("change-of-course.get-departments") }}',type:'POST',data:{_token:'{{ csrf_token() }}',faculty:fc},success:function(r){
-ds.html('<option value="">Select Department</option>');
-r.forEach(function(d){ds.append('<option value="'+d.code+'">'+d.title+'</option>');});
-ds.prop('disabled',false);
-ps.html('<option value="">Select Department First</option>').prop('disabled',true);
-}});
-}else{ds.html('<option value="">Select Faculty First</option>').prop('disabled',true);ps.html('<option value="">Select Department First</option>').prop('disabled',true);}
-});
-$('#newDepartment').change(function(){
-var dc=$(this).val(),ps=$('#newProgram');
-if(dc){
-$.ajax({url:'{{ route("change-of-course.get-programs") }}',type:'POST',data:{_token:'{{ csrf_token() }}',department:dc},success:function(r){
-ps.html('<option value="">Select Program</option>');
-r.forEach(function(p){ps.append('<option value="'+p.code+'">'+p.title+'</option>');});
-ps.prop('disabled',false);
-}});
-}else{ps.html('<option value="">Select Department First</option>').prop('disabled',true);}
-});
-$('#bulkEditForm').on('submit',function(e){
-e.preventDefault();
-if(!confirm('Are you sure you want to update this application?'))return false;
-$.ajax({url:'{{ route("change-of-course.bulk-update", $application->id) }}',method:'POST',data:$(this).serialize(),
-success:function(r){if(r.success){alert('Application updated successfully!');window.location.href='{{ route("change-of-course.show", $application->id) }}';}else{alert('Error: '+(r.error||'Unknown error'));}},
-error:function(x){var m='An error occurred.';if(x.responseJSON&&x.responseJSON.error)m=x.responseJSON.error;alert(m);}
-});
-});
-});
+    async function populate(field) {
+        task?.abort();
+        const job=task=new AbortController();
+        const first=field===faculty;
+        const target=first?department:program;
+        const noun=first?'department':'programme';
+        const url=first?@json(route('change-of-course.get-departments')):@json(route('change-of-course.get-programs'));
+        if(first) reset(program,'Select a department first');
+        reset(target,field.value?'Loading…':'Select a faculty first');
+        feedback.textContent='';
+        if(!field.value) return;
+        try {
+            const response=await fetch(url,{method:'POST',signal:job.signal,
+                headers:{Accept:'application/json','X-CSRF-TOKEN':@json(csrf_token())},
+                body:new URLSearchParams({[first?'faculty':'department']:field.value})});
+            if(!response.ok) throw Error();
+            const items=await response.json();
+            if(job.signal.aborted) return;
+            if(!items.length) {
+                reset(target,'No options available');
+                feedback.textContent='No '+noun+' is available for this choice. Select another option.';
+                return;
+            }
+            target.replaceChildren(new Option('Select a '+noun,''));
+            items.forEach(item=>target.add(new Option(item.title,item.code)));
+            target.disabled=false;
+        } catch(error){
+            if(job.signal.aborted) return;
+            reset(target,'Could not load options');
+            feedback.textContent='Could not load the '+noun+' list. ';
+            const retry=document.createElement('button');
+            retry.type='button';
+            retry.className='cc-button';
+            retry.textContent='Try again';
+            retry.onclick=()=>populate(field);
+            feedback.append(retry);
+        }
+    }
+    faculty.addEventListener('change',()=>populate(faculty));
+    department.addEventListener('change',()=>populate(department));
+    program.addEventListener('change',()=>save.disabled=!program.value);
+    form.addEventListener('submit',event=>{
+        if (save.disabled || department.disabled || program.disabled) event.stopImmediatePropagation();
+        event.preventDefault();
+    });
+    form.addEventListener('invalid',event=>{
+        const section=event.target.closest('details');
+        if(section) section.open=true;
+    },true);
+    form.querySelectorAll('label').forEach((label,index)=>{
+        const input=label.nextElementSibling;
+        if(!input?.matches('input,textarea,select')) return;
+        input.id ||= 'cc-edit-'+index;
+        label.htmlFor=input.id;
+    });
+})();
 </script>

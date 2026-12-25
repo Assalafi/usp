@@ -820,6 +820,11 @@ class InterUniversityTransferController extends Controller
             ->where('status', '1')
             ->orderBy('title', 'ASC')
             ->get();
+        if ($request->boolean('include_levels')) {
+            foreach ($programs as $program) {
+                $program->levels = $this->transferLevelOptions($program->code);
+            }
+        }
         return response()->json($programs);
     }
 
@@ -911,42 +916,22 @@ class InterUniversityTransferController extends Controller
             return redirect('/')->with('error', 'Unauthorized access');
         }
 
-        $isAdmin = session('accType') == 'Admin';
-        $appointment = strtoupper(trim((string) session('appointment')));
-        $isHOD = session('accType') == 'Staff' && $appointment == 'HOD';
-        $isDean = session('accType') == 'Staff' && $appointment == 'DEAN';
-        $isProvost = session('accType') == 'Staff' && $appointment == 'PROVOST';
-        $isRegistrar = session('accType') == 'Staff' && $appointment == 'REGISTRAR';
-        $isVC = session('accType') == 'Staff' && PortalPermission::hasRole('VC');
-        $isCOC = session('accType') == 'Staff' && $appointment == 'COC';
-
-        if (!$isAdmin && !$isHOD && !$isDean && !$isProvost && !$isRegistrar && !$isVC && !$isCOC) {
-            return redirect('/')->with('error', 'Unauthorized access');
-        }
+        [$query, $isAdmin] = $this->transferQueue();
 
         // Repair legacy records before the list and its filters are built so
         // counts, badges and available actions all use the same stage.
         $this->synchronizeCurrentWorkflowStatuses();
 
-        $query = DB::table('inter_university_transfer')
-            ->whereNotIn('status', ['Draft', 'Payment Pending', 'Awaiting Documents']);
-
-        if ($isHOD) {
-            $query->where('new_department', session('department'));
-        } elseif ($isDean) {
-            $query->where('new_faculty', session('faculty'));
-        } elseif ($isProvost) {
-            // Provost sees applications where new faculty is a college (college = 1)
-            $query->whereExists(function($subQuery) {
-                $subQuery->select(DB::raw(1))
-                    ->from('faculty')
-                    ->whereRaw('faculty.code COLLATE utf8mb4_unicode_ci = inter_university_transfer.new_faculty COLLATE utf8mb4_unicode_ci')
-                    ->where('faculty.college', 1);
-            });
-        }
-
-        if ($request->has('status') && $request->status != '') {
-            $query->where('status', $request->status);
+        $request->validate([
+            'search' => 'nullable|string|max:120', 'department' => 'nullable|string|max:80',
+            'session' => 'nullable|string|max:60', 'status' => 'nullable|string|max:80',
+            'transfer_type' => 'nullable|string|max:40', 'payment_status' => 'nullable|string|max:30',
+            'page' => 'nullable|integer|min:1',
+        ]);
+        $letters = $request->boolean('letters');
+        $department = trim((string) $request->input('department'));
+        if ($department !== '') {
+            $query->where('new_department', $department);
         }
 
         $search = trim((string) $request->input('search', ''));
@@ -966,7 +951,10 @@ class InterUniversityTransferController extends Controller
         }
 
         $transferType = trim((string) $request->input('transfer_type', ''));
-        if (in_array($transferType, ['within_nigeria', 'abroad'], true)) {
+        if (in_array($transferType, ['abroad', 'from_abroad'], true)) {
+            $transferType = 'abroad';
+            $query->whereIn('transfer_type', ['abroad', 'from_abroad']);
+        } elseif ($transferType === 'within_nigeria') {
             $query->where('transfer_type', $transferType);
         } else {
             $transferType = '';
@@ -991,22 +979,71 @@ class InterUniversityTransferController extends Controller
 
         $sessions = DB::table('session')->select('title')->orderByDesc('title')->get();
 
-        $applications = $query->orderBy('id', 'desc')->paginate(50);
+        $stage = trim((string) $request->input('status'));
+        if ($letters) {
+            $stage = 'Approved';
+        }
+        // Keep the other queues visible when a reviewer chooses a specific stage.
+        $totals = (clone $query)->selectRaw('status, COUNT(*) as aggregate')
+            ->groupBy('status')->pluck('aggregate', 'status');
+        if ($stage === 'processing') {
+            $query->whereNotIn('status', ['Approved', 'Rejected']);
+        } elseif ($stage !== '') {
+            $query->where('status', $stage);
+        }
 
-        $data = [
+        $applications = $query->orderByDesc('id')->paginate(25);
+        $departments = DB::table('department')->orderBy('title')->pluck('title', 'code');
+        $programTitles = DB::table('program')->whereIn('code', $applications->getCollection()->pluck('new_program')->unique())
+            ->pluck('title','code');
+
+        $data = compact('applications','sessions','currentSession','selectedSession','search',
+            'transferType','paymentStatus','letters','department','departments','stage','totals','programTitles') + [
             'page' => 'inter university transfer admin',
-            'applications' => $applications,
-            'sessions' => $sessions,
-            'currentSession' => $currentSession,
-            'selectedSession' => $selectedSession,
-            'sessionFilterProvided' => $sessionFilterProvided,
-            'search' => $search,
-            'transferType' => $transferType,
-            'paymentStatus' => $paymentStatus,
-            'userRole' => $isAdmin ? 'Admin' : ($isCOC ? 'COC' : ($isHOD ? 'HOD' : ($isDean ? 'Dean' : ($isRegistrar ? 'Registrar' : 'VC')))),
+            'canEdit' => $isAdmin,
         ];
+        if ($request->header('X-Course-List') === 'results') {
+            return response()->view('Admin.partials.transfer-results', $data)
+                ->header('Cache-Control', 'private, no-store');
+        }
 
         return view('main', $data);
+    }
+
+    /** The list and batch actions must use the same officer and academic scope. */
+    private function transferQueue()
+    {
+        abort_unless(session()->has('log'), 403);
+        $isAdmin = session('accType') == 'Admin';
+        $appointment = strtoupper(trim((string) session('appointment')));
+        $isHOD = session('accType') == 'Staff' && $appointment == 'HOD';
+        $isDean = session('accType') == 'Staff' && $appointment == 'DEAN';
+        $isProvost = session('accType') == 'Staff' && $appointment == 'PROVOST';
+        $isRegistrar = session('accType') == 'Staff' && $appointment == 'REGISTRAR';
+        $isVC = session('accType') == 'Staff' && PortalPermission::hasRole('VC');
+        $isCOC = session('accType') == 'Staff' && $appointment == 'COC';
+
+        if (!$isAdmin && !$isHOD && !$isDean && !$isProvost && !$isRegistrar && !$isVC && !$isCOC) {
+            abort(403);
+        }
+
+        $query = DB::table('inter_university_transfer')
+            ->whereNotIn('status', ['Draft', 'Payment Pending', 'Awaiting Documents']);
+
+        if ($isHOD) {
+            $query->where('new_department', session('department'));
+        } elseif ($isDean) {
+            $query->where('new_faculty', session('faculty'));
+        } elseif ($isProvost) {
+            // Provost sees applications where new faculty is a college (college = 1)
+            $query->whereExists(function($subQuery) {
+                $subQuery->select(DB::raw(1))
+                    ->from('faculty')
+                    ->whereRaw('faculty.code COLLATE utf8mb4_unicode_ci = inter_university_transfer.new_faculty COLLATE utf8mb4_unicode_ci')
+                    ->where('faculty.college', 1);
+            });
+        }
+        return [$query, $isAdmin];
     }
 
     /**
@@ -1062,6 +1099,10 @@ class InterUniversityTransferController extends Controller
             'canApproveRegistrar' => $canApproveRegistrar,
             'canApproveVC' => $canApproveVC,
             'historicalActionBlocked' => $historicalActionBlocked,
+            'destinationCollege' => $this->facultyCollegeValue($application->new_faculty) === 1,
+            'canEdit' => $isAdmin && !$historicalActionBlocked,
+            'specialProgram' => $this->isMedicalOrDentalProgram($application->new_program),
+            'transferLevelOptions' => $this->transferLevelOptions($application->new_program),
             'historicalActionMessage' => $historicalActionBlocked ? $this->historicalTransferActionMessage() : null,
         ];
 
@@ -1427,8 +1468,10 @@ class InterUniversityTransferController extends Controller
 
         // Get all faculties, departments, and programs for dropdowns
         $faculties = DB::table('faculty')->orderBy('title')->get();
-        $departments = DB::table('department')->orderBy('title')->get();
-        $programs = DB::table('program')->orderBy('title')->get();
+        $departments = DB::table('department')
+            ->where('faculty', $application->new_faculty)->orderBy('title')->get();
+        $programs = DB::table('program')
+            ->where('department', $application->new_department)->orderBy('title')->get();
 
         // Get current titles
         $newFacultyTitle = DB::table('faculty')->where('code', $application->new_faculty)->value('title');
@@ -1444,6 +1487,10 @@ class InterUniversityTransferController extends Controller
             'newFacultyTitle' => $newFacultyTitle,
             'newDepartmentTitle' => $newDepartmentTitle,
             'newProgramTitle' => $newProgramTitle,
+            'transferLevelOptions' => $this->transferLevelOptions($application->new_program),
+            'programLevels' => $programs->mapWithKeys(function ($program) {
+                return [$program->code => $this->transferLevelOptions($program->code)];
+            }),
         ];
 
         return view('main', $data);
@@ -1481,7 +1528,7 @@ class InterUniversityTransferController extends Controller
             'present_institution' => 'required|string',
             'registration_number' => 'required|string',
             'year_of_study' => 'required|string',
-            'transfer_type' => 'required|string|in:within_nigeria,from_abroad',
+            'transfer_type' => 'required|string|in:within_nigeria,abroad,from_abroad',
             'new_hod_recommended_level' => 'nullable|string',
         ]);
 
@@ -1585,25 +1632,87 @@ class InterUniversityTransferController extends Controller
             return redirect()->back()->with('error', 'Admission letter is only available for approved applications.');
         }
 
+        $dompdf = $this->renderTransferLetter($application);
+        $filename = $application->application_no . '_ADMISSION_LETTER_' . date('Y-m-d') . '.pdf';
+        $filename = str_replace(['/', ' '], '_', $filename);
+
+        return $dompdf->stream($filename, ['Attachment' => false]);
+    }
+
+    /** Generate from the same approved record and template as the single PDF. */
+    private function renderTransferLetter($application)
+    {
         $options = new Options();
         $options->set('defaultFont', 'Times');
         $options->set('isRemoteEnabled', true);
         $options->set('isHtml5ParserEnabled', true);
-        $options->set('isPhpEnabled', true);
+        $options->set('isPhpEnabled', false);
         $options->set('chroot', public_path());
         $options->set('tempDir', sys_get_temp_dir());
 
         $dompdf = new Dompdf($options);
 
-        $html = view('admission-letter-iut-pdf', compact('application'))->render();
-
-        $dompdf->loadHtml($html);
+        $dompdf->loadHtml(view('admission-letter-iut-pdf', compact('application'))->render());
         $dompdf->setPaper('A4', 'portrait');
         $dompdf->render();
 
-        $filename = $application->application_no . '_ADMISSION_LETTER_' . date('Y-m-d') . '.pdf';
-        $filename = str_replace(['/', ' '], '_', $filename);
+        return $dompdf;
+    }
 
-        return $dompdf->stream($filename, ['Attachment' => false]);
+    public function downloadSelection(Request $request)
+    {
+        [$query] = $this->transferQueue();
+        $params = $request->validate([
+            'ids' => 'required|array|min:1|max:25',
+            'ids.*' => 'integer|distinct|min:1',
+            'format' => 'required|in:zip,csv',
+        ]);
+        $rows = $query->where('status', 'Approved')->whereIn('id', $params['ids'])
+            ->orderBy('application_no')->get();
+        abort_if($rows->count() !== count($params['ids']), 409, 'Refresh the approved list and select your records again.');
+
+        if ($params['format'] === 'csv') {
+            return response()->streamDownload(function () use ($rows) {
+                $csv = fopen('php://output', 'w');
+                fputcsv($csv, ['Application', 'Session', 'Applicant', 'Institution', 'Registration', 'Department', 'Programme', 'Status']);
+                foreach ($rows as $row) {
+                    $fields = [$row->application_no, $row->session, trim($row->surname.' '.$row->first_name.' '.$row->middle_name),
+                        $row->present_institution, $row->registration_number, $row->new_department, $row->new_program, $row->status];
+                    fputcsv($csv, array_map(static function ($value) {
+                        return preg_match('/^[\s]*[=+@-]/', (string) $value) ? "'".$value : $value;
+                    }, $fields));
+                }
+                fclose($csv);
+            }, 'Approved-transfers.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control'=>'private, no-store']);
+        }
+
+        $path = tempnam(storage_path('app'), 'transfer-');
+        abort_if($path === false, 500, 'Could not prepare the archive.');
+        try {
+            $zip = new \ZipArchive();
+            if ($zip->open($path, \ZipArchive::OVERWRITE) !== true) {
+                throw new \RuntimeException('Cannot open the letter archive.');
+            }
+            try {
+                foreach ($rows as $row) {
+                    $name = preg_replace('/[^a-zA-Z0-9_-]/', '_', $row->application_no);
+                    if (!$zip->addFromString($name.'_'.$row->id.'.pdf', $this->renderTransferLetter($row)->output())) {
+                        throw new \RuntimeException('Cannot add the selected letter.');
+                    }
+                }
+            } finally {
+                $closed = $zip->close();
+            }
+            if (!$closed) {
+                throw new \RuntimeException('Cannot finish the archive.');
+            }
+            return response()->download($path, 'Transfer-letters.zip', ['Cache-Control'=>'private, no-store'])
+                ->deleteFileAfterSend(true);
+        } catch (\Throwable $error) {
+            if (is_file($path)) {
+                unlink($path);
+            }
+            throw $error;
+        }
     }
 }

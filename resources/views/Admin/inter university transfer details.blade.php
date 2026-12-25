@@ -1,53 +1,19 @@
-<style>
-.approval-timeline{position:relative;padding-left:30px;margin:0}
-.approval-timeline::before{content:'';position:absolute;left:14px;top:0;bottom:0;width:3px;background:#e9ecef;border-radius:2px}
-.approval-step{position:relative;margin-bottom:24px}
-.approval-step:last-child{margin-bottom:0}
-.approval-step .step-icon{position:absolute;left:-30px;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;z-index:1;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.15)}
-.step-icon.pending{background:#f8f9fa;color:#6c757d;border-color:#dee2e6}
-.step-icon.active{background:#0d6efd;color:#fff;animation:pulse 2s infinite}
-.step-icon.done{background:#198754;color:#fff}
-.step-icon.rejected{background:#dc3545;color:#fff}
-.step-icon.skipped{background:#adb5bd;color:#fff}
-@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(13,110,253,.4)}70%{box-shadow:0 0 0 10px rgba(13,110,253,0)}}
-.approval-card{border:none;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.06);transition:all .3s ease;overflow:hidden}
-.approval-card:hover{box-shadow:0 4px 20px rgba(0,0,0,.1);transform:translateY(-1px)}
-.approval-card .card-header{border:none;padding:14px 20px;font-weight:600}
-.approval-card .card-body{padding:20px}
-.approval-card.active-step{border-left:4px solid #0d6efd}
-.approval-card.done-step{border-left:4px solid #198754}
-.approval-card.skipped-step{border-left:4px solid #adb5bd;opacity:.7}
-.info-card{border:none;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.06)}
-.info-card .card-header{border:none;border-radius:12px 12px 0 0;padding:16px 20px}
-.info-card .card-header.bg-dark{background:#212529!important;color:#fff!important}
-.info-card .card-header.bg-primary{background:#0d6efd!important;color:#fff!important}
-.info-card .card-header.bg-info{background:#0dcaf0!important;color:#fff!important}
-.info-card .card-body{padding:20px}
-.status-pill{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:20px;font-weight:600;font-size:13px}
-.officer-info th{font-weight:500;color:#6c757d;width:30%;font-size:13px;padding:8px 12px!important}
-.officer-info td{font-size:13px;padding:8px 12px!important}
-.btn-approve{background:linear-gradient(135deg,#198754,#20c997);color:#fff;border:none;border-radius:8px;padding:10px 24px;font-weight:600;transition:all .2s}
-.btn-approve:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(25,135,84,.3);color:#fff}
-.btn-provost{background:linear-gradient(135deg,#6f42c1,#9461fb);color:#fff;border:none;border-radius:8px;padding:10px 24px;font-weight:600}
-.btn-provost:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(111,66,193,.3);color:#fff}
-.bg-purple{background:#6f42c1!important}
-.doc-card{border:2px dashed #dee2e6;border-radius:12px;padding:20px;text-align:center;transition:all .2s}
-.doc-card:hover{border-color:#0d6efd;background:#f8f9ff}
-.doc-card.uploaded{border-color:#198754;border-style:solid;background:#f0fff4}
-</style>
-<div class="main-body">
-<div class="page-wrapper">
-<div class="page-header"><div class="page-block"><div class="row align-items-center"><div class="col-md-12">
-<div class="page-header-title"><h5 class="m-b-10">Inter-University Transfer Application</h5></div>
-<ul class="breadcrumb"><li class="breadcrumb-item"><a href="/dash"><i class="feather icon-home"></i></a></li>
-<li class="breadcrumb-item"><a href="/inter-university-transfer/admin">Transfer Applications</a></li>
-<li class="breadcrumb-item">{{ $application->application_no }}</li></ul>
-</div></div></div></div>
-
+@php
+    $context = array_filter(request()->only(['session','page','search','department','status','letters','payment_status','transfer_type']), 'is_scalar');
+    $context += ['session'=>request()->has('session')?'':$application->session];
+    $backUrl = route('inter-transfer.admin',$context);
+    $recordUrl = route('inter-transfer.show',['id'=>$application->id]+$context);
+    $editUrl = route('inter-transfer.bulk-edit',['id'=>$application->id]+$context);
+    $recordName = trim($application->surname.' '.$application->first_name.' '.$application->middle_name);
+@endphp
+<div class="main-body"><div class="page-wrapper cc-work" id="cc-record">
+    @include('Admin.partials.course-workspace')
+    @include('Admin.partials.transfer-header',['editing'=>false])
+    <div class="cc-record">
 @php
 $sc = ['Awaiting UNIMAID HOD'=>'warning','Awaiting UNIMAID Dean'=>'warning','Awaiting Provost'=>'purple','Awaiting Registrar'=>'info','Awaiting VC'=>'info','Approved'=>'success','Rejected'=>'danger'];
-$isMedical = in_array($application->new_program, ['MBBS', 'DBS']);
-$levelOptions = $isMedical ? [200, 400] : [100, 200, 300];
+$isMedical = $specialProgram;
+$levelOptions = $transferLevelOptions;
 $decisionRecorded = static function ($value): bool {
     return !in_array(strtolower(trim((string) $value)), ['', 'pending'], true);
 };
@@ -56,8 +22,7 @@ $deanDone = $decisionRecorded($application->unimaid_dean_recommendation);
 $provostDone = $decisionRecorded($application->provost_recommendation);
 $regDone = $decisionRecorded($application->registrar_decision);
 $vcDone = $decisionRecorded($application->vc_decision);
-$newFaculty = DB::table('faculty')->where('code', $application->new_faculty)->first();
-$showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
+$showProvost = $isMedical || ($destinationCollege ?? false);
 @endphp
 
 @if (!empty($historicalActionBlocked))
@@ -129,13 +94,14 @@ $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 <div class="col-md-4"><small class="text-muted">JAMB Score</small><br><strong>{{ $application->jamb_score ?? '-' }}</strong> / 400</div>
 @endif
 <div class="col-md-4"><small class="text-muted">JAMB Result</small><br>
-@if($application->jamb_result_file)<a href="{{ asset('uploads/transfer_documents/' . $application->jamb_result_file) }}" target="_blank" class="btn btn-sm btn-outline-primary"><i class="fas fa-eye"></i> View</a>@else<span class="badge bg-warning">Not Uploaded</span>@endif
+@if($application->jamb_result_file)<a href="{{ asset('uploads/transfer_documents/' . $application->jamb_result_file) }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary"><i class="fas fa-eye"></i> View</a>@else<span class="badge bg-warning">Not Uploaded</span>@endif
 </div>
 </div>
 
 <hr>
 <h6 class="text-primary"><i class="fas fa-certificate me-1"></i>Educational Qualifications</h6>
-<table class="table table-bordered table-sm mb-0">
+<div class="table-responsive" tabindex="0" role="region" aria-label="Entry qualifications">
+<table class="table table-bordered table-sm mb-0 cc-qualifications">
 <thead class="table-light"><tr><th>WASC/SSCE</th><th>TC II</th><th>GCE/HSC</th><th>IJMB</th><th>NCE</th><th>Others</th></tr></thead>
 <tbody><tr>
 <td>{{ $application->qualifications_wasc ?? '-' }}</td><td>{{ $application->qualifications_tc2 ?? '-' }}</td>
@@ -143,9 +109,10 @@ $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 <td>{{ $application->qualifications_nce ?? '-' }}</td><td>{{ $application->qualifications_others ?? '-' }}</td>
 </tr></tbody>
 </table>
+</div>
 </div></div>
 
-<!-- Uploaded Documents -->
+<div id="cc-documents" style="scroll-margin-top:108px"></div>
 <div class="card info-card mb-4">
 <div class="card-header bg-info text-white d-flex align-items-center"><i class="fas fa-folder-open me-2"></i><h5 class="mb-0">Documents</h5></div>
 <div class="card-body">
@@ -154,30 +121,36 @@ $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 <div class="doc-card {{ $application->certificates_upload ? 'uploaded' : '' }}">
 <i class="fas fa-{{ $application->certificates_upload ? 'file-check text-success' : 'file-upload text-muted' }}" style="font-size:28px"></i>
 <p class="fw-semibold mb-1 mt-2">Certificates</p>
-@if($application->certificates_upload)<a href="{{ asset($application->certificates_upload) }}" target="_blank" class="btn btn-sm btn-outline-success"><i class="fas fa-eye"></i> View</a>@else<span class="badge bg-warning">Not Uploaded</span>@endif
+@if($application->certificates_upload)<a href="{{ asset($application->certificates_upload) }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success"><i class="fas fa-eye"></i> View</a>@else<span class="badge bg-warning">Not Uploaded</span>@endif
 </div>
 </div>
 <div class="col-md-4 mb-3">
 <div class="doc-card {{ $application->present_institution_approval ? 'uploaded' : '' }}">
 <i class="fas fa-{{ $application->present_institution_approval ? 'file-check text-success' : 'file-upload text-muted' }}" style="font-size:28px"></i>
 <p class="fw-semibold mb-1 mt-2">HOD & Dean Approval</p>
-@if($application->present_institution_approval)<a href="{{ asset($application->present_institution_approval) }}" target="_blank" class="btn btn-sm btn-outline-success"><i class="fas fa-eye"></i> View</a>@else<span class="badge bg-warning">Not Uploaded</span>@endif
+@if($application->present_institution_approval)<a href="{{ asset($application->present_institution_approval) }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success"><i class="fas fa-eye"></i> View</a>@else<span class="badge bg-warning">Not Uploaded</span>@endif
 </div>
 </div>
 <div class="col-md-4 mb-3">
 <div class="doc-card {{ $application->transcript_upload ? 'uploaded' : '' }}">
 <i class="fas fa-{{ $application->transcript_upload ? 'file-check text-success' : 'file-upload text-muted' }}" style="font-size:28px"></i>
 <p class="fw-semibold mb-1 mt-2">Transcript</p>
-@if($application->transcript_upload)<a href="{{ asset($application->transcript_upload) }}" target="_blank" class="btn btn-sm btn-outline-success"><i class="fas fa-eye"></i> View</a>@else<span class="badge bg-secondary">Optional</span>@endif
+@if($application->transcript_upload)<a href="{{ asset($application->transcript_upload) }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success"><i class="fas fa-eye"></i> View</a>@else<span class="badge bg-secondary">Optional</span>@endif
 </div>
 </div>
 </div>
 </div></div>
 
-<!-- Approval Workflow -->
+<div id="cc-workflow" style="scroll-margin-top:108px"></div>
+@if(empty($historicalActionBlocked))
+<div class="cc-row cc-pad cc-panel" id="cc-next" hidden>
+    <div><span class="cc-kicker">Your decision</span><strong>{{ $application->status }}</strong></div>
+    <a class="cc-button cc-primary" id="cc-decision-link">Go to decision ↓</a>
+</div>
+@endif
 <div class="card info-card mb-4">
 <div class="card-header bg-dark text-white d-flex align-items-center">
-<i class="fas fa-tasks me-2"></i><h5 style="color: #fff" class="mb-0">Approval Workflow</h5>
+<h5 class="mb-0">Approval history and decisions</h5>
 @if($isMedical)<span class="badge bg-warning text-dark ms-auto"><i class="fas fa-stethoscope me-1"></i>MBBS/DBS Special Workflow</span>@endif
 </div>
 <div class="card-body">
@@ -193,7 +166,7 @@ $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 </div>
 @else
 <div class="step-icon {{ $application->status == 'Awaiting UNIMAID HOD' ? 'active' : ($hodDone ? ($application->unimaid_hod_recommendation=='Yes' ? 'done' : 'rejected') : 'pending') }}">
-<i class="fas {{ $hodDone ? ($application->unimaid_hod_recommendation=='Yes' ? 'fa-check' : 'fa-times') : ($application->status == 'Awaiting UNIMAID HOD' ? 'fa-spinner fa-spin' : 'fa-clock') }}"></i>
+<i class="fas {{ $hodDone ? ($application->unimaid_hod_recommendation=='Yes' ? 'fa-check' : 'fa-times') : ($application->status == 'Awaiting UNIMAID HOD' ? 'fa-clock' : 'fa-clock') }}"></i>
 </div>
 <div class="approval-card card {{ $application->status == 'Awaiting UNIMAID HOD' ? 'active-step' : ($hodDone ? 'done-step' : '') }}">
 <div class="card-header {{ $application->status == 'Awaiting UNIMAID HOD' ? 'bg-primary text-white' : 'bg-light' }}">
@@ -201,8 +174,9 @@ $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 @if($hodDone)<span class="status-pill {{ $application->unimaid_hod_recommendation=='Yes' ? 'bg-success text-white' : 'bg-danger text-white' }} ms-2" style="font-size:11px"><i class="fas {{ $application->unimaid_hod_recommendation=='Yes' ? 'fa-check-circle' : 'fa-times-circle' }}"></i>{{ $application->unimaid_hod_recommendation=='Yes' ? 'Recommended' : 'Not Recommended' }}</span>@endif
 </div>
 <div class="card-body">
-@if(!$hodDone && $application->status == 'Awaiting UNIMAID HOD' && ($canApproveHOD ?? false))
-<form id="hodForm">
+@if(empty($historicalActionBlocked) && !$hodDone && $application->status == 'Awaiting UNIMAID HOD' && ($canApproveHOD ?? false))
+<form id="hodForm" data-post="{{ route('inter-transfer.hod-action', $application->id) }}" method="post">
+@csrf
 <div class="row mb-3"><div class="col-md-6">
 <label class="form-label fw-semibold">Decision *</label>
 <select class="form-control" name="decision" required><option value="">Select</option><option value="Yes">Recommend</option><option value="No">Do Not Recommend</option></select>
@@ -237,7 +211,7 @@ $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 </div>
 @else
 <div class="step-icon {{ $application->status == 'Awaiting UNIMAID Dean' ? 'active' : ($deanDone ? ($application->unimaid_dean_recommendation=='Yes' ? 'done' : 'rejected') : 'pending') }}">
-<i class="fas {{ $deanDone ? ($application->unimaid_dean_recommendation=='Yes' ? 'fa-check' : 'fa-times') : ($application->status == 'Awaiting UNIMAID Dean' ? 'fa-spinner fa-spin' : 'fa-clock') }}"></i>
+<i class="fas {{ $deanDone ? ($application->unimaid_dean_recommendation=='Yes' ? 'fa-check' : 'fa-times') : ($application->status == 'Awaiting UNIMAID Dean' ? 'fa-clock' : 'fa-clock') }}"></i>
 </div>
 <div class="approval-card card {{ $application->status == 'Awaiting UNIMAID Dean' ? 'active-step' : ($deanDone ? 'done-step' : '') }}">
 <div class="card-header {{ $application->status == 'Awaiting UNIMAID Dean' ? 'bg-primary text-white' : 'bg-light' }}">
@@ -245,8 +219,9 @@ $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 @if($deanDone)<span class="status-pill {{ $application->unimaid_dean_recommendation=='Yes' ? 'bg-success text-white' : 'bg-danger text-white' }} ms-2" style="font-size:11px"><i class="fas {{ $application->unimaid_dean_recommendation=='Yes' ? 'fa-check-circle' : 'fa-times-circle' }}"></i>{{ $application->unimaid_dean_recommendation=='Yes' ? 'Recommended' : 'Not Recommended' }}</span>@endif
 </div>
 <div class="card-body">
-@if(!$deanDone && $application->status == 'Awaiting UNIMAID Dean' && ($canApproveDean ?? false))
-<form id="deanForm">
+@if(empty($historicalActionBlocked) && !$deanDone && $application->status == 'Awaiting UNIMAID Dean' && ($canApproveDean ?? false))
+<form id="deanForm" data-post="{{ route('inter-transfer.dean-action', $application->id) }}" method="post">
+@csrf
 <div class="row mb-3"><div class="col-md-6">
 <label class="form-label fw-semibold">Decision *</label>
 <select class="form-control" name="decision" required><option value="">Select</option><option value="Yes">Recommend</option><option value="No">Do Not Recommend</option></select>
@@ -271,7 +246,7 @@ $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 @if($showProvost)
 <div class="approval-step">
 <div class="step-icon {{ $application->status == 'Awaiting Provost' ? 'active' : ($provostDone ? ($application->provost_recommendation=='Yes' ? 'done' : 'rejected') : 'pending') }}">
-<i class="fas {{ $provostDone ? ($application->provost_recommendation=='Yes' ? 'fa-check' : 'fa-times') : ($application->status == 'Awaiting Provost' ? 'fa-spinner fa-spin' : 'fa-clock') }}"></i>
+<i class="fas {{ $provostDone ? ($application->provost_recommendation=='Yes' ? 'fa-check' : 'fa-times') : ($application->status == 'Awaiting Provost' ? 'fa-clock' : 'fa-clock') }}"></i>
 </div>
 <div class="approval-card card {{ $application->status == 'Awaiting Provost' ? 'active-step' : ($provostDone ? 'done-step' : '') }}" style="border-left-color:#6f42c1!important">
 <div class="card-header {{ $application->status == 'Awaiting Provost' ? 'bg-purple text-white' : 'bg-light' }}">
@@ -280,8 +255,9 @@ $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 @if($provostDone)<span class="status-pill {{ $application->provost_recommendation=='Yes' ? 'bg-success text-white' : 'bg-danger text-white' }} ms-2" style="font-size:11px"><i class="fas {{ $application->provost_recommendation=='Yes' ? 'fa-check-circle' : 'fa-times-circle' }}"></i>{{ $application->provost_recommendation=='Yes' ? 'Recommended' : 'Not Recommended' }}</span>@endif
 </div>
 <div class="card-body">
-@if(!$provostDone && $application->status == 'Awaiting Provost' && ($canApproveProvost ?? false))
-<form id="provostForm">
+@if(empty($historicalActionBlocked) && !$provostDone && $application->status == 'Awaiting Provost' && ($canApproveProvost ?? false))
+<form id="provostForm" data-post="{{ route('inter-transfer.provost-action', $application->id) }}" method="post">
+@csrf
 <div class="row mb-3"><div class="col-md-6">
 <label class="form-label fw-semibold">Decision *</label>
 <select class="form-control" name="decision" required><option value="">Select</option><option value="Yes">Recommend</option><option value="No">Do Not Recommend</option></select>
@@ -309,7 +285,7 @@ $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 <!-- STEP 4: Registrar -->
 <div class="approval-step">
 <div class="step-icon {{ $application->status == 'Awaiting Registrar' ? 'active' : ($regDone ? ($application->registrar_decision=='Approved' ? 'done' : 'rejected') : 'pending') }}">
-<i class="fas {{ $regDone ? ($application->registrar_decision=='Approved' ? 'fa-check' : 'fa-times') : ($application->status == 'Awaiting Registrar' ? 'fa-spinner fa-spin' : 'fa-clock') }}"></i>
+<i class="fas {{ $regDone ? ($application->registrar_decision=='Approved' ? 'fa-check' : 'fa-times') : ($application->status == 'Awaiting Registrar' ? 'fa-clock' : 'fa-clock') }}"></i>
 </div>
 <div class="approval-card card {{ $application->status == 'Awaiting Registrar' ? 'active-step' : ($regDone ? 'done-step' : '') }}">
 <div class="card-header {{ $application->status == 'Awaiting Registrar' ? 'bg-danger text-white' : 'bg-light' }}">
@@ -317,8 +293,9 @@ $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 @if($regDone)<span class="status-pill {{ $application->registrar_decision=='Approved' ? 'bg-success text-white' : 'bg-danger text-white' }} ms-2" style="font-size:11px"><i class="fas {{ $application->registrar_decision=='Approved' ? 'fa-check-circle' : 'fa-times-circle' }}"></i>{{ $application->registrar_decision }}</span>@endif
 </div>
 <div class="card-body">
-@if(!$regDone && $application->status == 'Awaiting Registrar' && ($canApproveRegistrar ?? false))
-<form id="registrarForm">
+@if(empty($historicalActionBlocked) && !$regDone && $application->status == 'Awaiting Registrar' && ($canApproveRegistrar ?? false))
+<form id="registrarForm" data-post="{{ route('inter-transfer.registrar-action', $application->id) }}" method="post">
+@csrf
 <div class="row mb-3"><div class="col-md-6">
 <label class="form-label fw-semibold">Decision *</label>
 <select class="form-control" name="decision" required><option value="">Select</option><option value="Approved">Approve</option><option value="Rejected">Reject</option></select>
@@ -345,7 +322,7 @@ $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 <!-- STEP 5: VC -->
 <div class="approval-step">
 <div class="step-icon {{ $application->status == 'Awaiting VC' ? 'active' : ($vcDone ? ($application->vc_decision=='Approved' ? 'done' : 'rejected') : 'pending') }}">
-<i class="fas {{ $vcDone ? ($application->vc_decision=='Approved' ? 'fa-check' : 'fa-times') : ($application->status == 'Awaiting VC' ? 'fa-spinner fa-spin' : 'fa-clock') }}"></i>
+<i class="fas {{ $vcDone ? ($application->vc_decision=='Approved' ? 'fa-check' : 'fa-times') : ($application->status == 'Awaiting VC' ? 'fa-clock' : 'fa-clock') }}"></i>
 </div>
 <div class="approval-card card {{ $application->status == 'Awaiting VC' ? 'active-step' : ($vcDone ? 'done-step' : '') }}">
 <div class="card-header {{ $application->status == 'Awaiting VC' ? 'bg-dark text-white' : 'bg-light' }}">
@@ -353,8 +330,9 @@ $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 @if($vcDone)<span class="status-pill {{ $application->vc_decision=='Approved' ? 'bg-success text-white' : 'bg-danger text-white' }} ms-2" style="font-size:11px"><i class="fas {{ $application->vc_decision=='Approved' ? 'fa-check-circle' : 'fa-times-circle' }}"></i>{{ $application->vc_decision }}</span>@endif
 </div>
 <div class="card-body">
-@if(!$vcDone && $application->status=='Awaiting VC' && ($canApproveVC ?? false))
-<form id="vcForm">
+@if(empty($historicalActionBlocked) && !$vcDone && $application->status=='Awaiting VC' && ($canApproveVC ?? false))
+<form id="vcForm" data-post="{{ route('inter-transfer.vc-action', $application->id) }}" method="post">
+@csrf
 <div class="row mb-3"><div class="col-md-6">
 <label class="form-label fw-semibold">Decision *</label>
 <select class="form-control" name="decision" required><option value="">Select</option><option value="Approved">Approve</option><option value="Rejected">Reject</option></select>
@@ -379,90 +357,53 @@ $showProvost = $isMedical || ($newFaculty && $newFaculty->college == 1);
 
 </div>
 
-<!-- Sidebar -->
 <div class="col-lg-4">
-<div class="card info-card mb-3">
-<div class="card-header bg-{{ $sc[$application->status] ?? 'secondary' }} text-white"><h6 class="mb-0"><i class="fas fa-info-circle me-1"></i>Status</h6></div>
-<div class="card-body text-center">
-<span class="badge bg-{{ $sc[$application->status] ?? 'secondary' }} p-3" style="font-size:15px;border-radius:10px">{{ $application->status }}</span>
-<p class="mt-2 text-muted small mb-0">Session: {{ $application->session }}</p>
-</div></div>
-
-@if($application->status == 'Approved')
-<div class="card info-card border-success mb-3">
-<div class="card-header bg-success text-white"><h6 class="mb-0"><i class="fas fa-user-check me-1"></i>Transfer Approved</h6></div>
-<div class="card-body">
-<p class="mb-1 text-muted small">New Program</p>
-<p class="text-success fw-bold mb-2">{{ $newProgramTitle }}</p>
-<p class="mb-1 text-muted small">Department</p>
-<p class="text-success fw-bold mb-0">{{ $newDepartmentTitle }}</p>
-</div></div>
-@endif
-
-<div class="card info-card mb-3"><div class="card-body">
-<a href="/inter-university-transfer/admin" class="btn btn-outline-secondary w-100 mb-2"><i class="fas fa-arrow-left me-1"></i> Back to List</a>
-<button onclick="window.print()" class="btn btn-outline-info w-100 mb-2"><i class="fas fa-print me-1"></i> Print Application</button>
-@if($application->status == 'Approved')
-<a href="{{ route('inter-transfer.admission-letter', $application->id) }}" target="_blank" class="btn btn-success w-100"><i class="fas fa-file-pdf me-1"></i> Download Admission Letter</a>
-@endif
-</div></div>
+    <aside class="cc-panel cc-pad cc-review">
+        <span class="cc-kicker">Review checklist</span>
+        <h2>{{ $application->status }}</h2>
+        <p class="cc-muted">{{ $application->session }} · Payment: {{ $application->payment_status }}</p>
+        <hr>
+        <p><b>Requested programme</b><br>{{ $newProgramTitle ?: $application->new_program }}</p>
+        <p><b>Department</b><br>{{ $newDepartmentTitle ?: $application->new_department }}</p>
+        <p><b>Faculty</b><br>{{ $newFacultyTitle ?: $application->new_faculty }}</p>
+        <div class="cc-tools">
+            <a href="#cc-documents" class="cc-button">Documents</a>
+            <a href="#cc-workflow" class="cc-button cc-primary">Decisions</a>
+        </div>
+        @if($application->status === 'Approved')
+            <a href="{{ route('inter-transfer.admission-letter',$application->id) }}" class="cc-button cc-primary w-100 mt-3" target="_blank" rel="noopener">Open admission letter</a>
+        @endif
+    </aside>
+</div>
 </div>
 </div>
 </div></div>
-
 <script>
-['#hodForm', '#provostForm', '#registrarForm'].forEach(function(selector) {
-    var form = $(selector);
-    if (!form.length) return;
-    var decision = form.find('select[name="decision"]');
-    var level = form.find('select[name="recommended_level"]');
-    var syncLevel = function() {
-        var approval = decision.val() === 'Yes' || decision.val() === 'Approved';
-        level.prop('required', approval);
-        if (!approval) level.val('');
-    };
-    decision.on('change', syncLevel);
-    syncLevel();
-});
-
-$('#hodForm').on('submit', function(e){
-    e.preventDefault();
-    var fd = new FormData(this);fd.append('_token','{{ csrf_token() }}');
-    $.ajax({url:'/inter-university-transfer/hod-action/{{ $application->id }}',type:'POST',data:fd,processData:false,contentType:false,
-        success:function(r){swal('Success',r.message,'success').then(function(){location.reload();});},
-        error:function(x){swal('Error',x.responseJSON?x.responseJSON.error:'Failed','error');}
+(() => {
+    const next = document.querySelector('#cc-next');
+    const action = document.querySelector('#cc-record .approval-step form[data-post]');
+    if (next && action) {
+        next.hidden=false;
+        const link = next.querySelector('#cc-decision-link');
+        link.href = '#'+action.id;
+        link.addEventListener('click',()=>{
+            action.querySelector('[name="decision"]').focus({preventScroll:true});
+        });
+    }
+    document.querySelectorAll('#cc-record form[data-post]').forEach(form=>{
+        const decision = form.querySelector('[name="decision"]');
+        const level = form.querySelector('[name="recommended_level"]');
+        const remarks = form.querySelector('[name="remarks"]');
+        const sync = () => {
+            const approve = ['Yes','Approved'].includes(decision.value);
+            if (level) {
+                level.required = approve && (form.id!=='provostForm' || @json($isMedical));
+                level.disabled = !approve;
+            }
+            if (remarks) remarks.required = ['No','Rejected'].includes(decision.value);
+        };
+        decision.addEventListener('change',sync);
+        sync();
     });
-});
-$('#deanForm').on('submit', function(e){
-    e.preventDefault();
-    var fd = new FormData(this);fd.append('_token','{{ csrf_token() }}');
-    $.ajax({url:'/inter-university-transfer/dean-action/{{ $application->id }}',type:'POST',data:fd,processData:false,contentType:false,
-        success:function(r){swal('Success',r.message,'success').then(function(){location.reload();});},
-        error:function(x){swal('Error',x.responseJSON?x.responseJSON.error:'Failed','error');}
-    });
-});
-$('#provostForm').on('submit', function(e){
-    e.preventDefault();
-    var fd = new FormData(this);fd.append('_token','{{ csrf_token() }}');
-    $.ajax({url:'/inter-university-transfer/provost-action/{{ $application->id }}',type:'POST',data:fd,processData:false,contentType:false,
-        success:function(r){swal('Success',r.message,'success').then(function(){location.reload();});},
-        error:function(x){swal('Error',x.responseJSON?x.responseJSON.error:'Failed','error');}
-    });
-});
-$('#registrarForm').on('submit', function(e){
-    e.preventDefault();
-    var fd = new FormData(this);fd.append('_token','{{ csrf_token() }}');
-    $.ajax({url:'/inter-university-transfer/registrar-action/{{ $application->id }}',type:'POST',data:fd,processData:false,contentType:false,
-        success:function(r){swal('Success',r.message,'success').then(function(){location.reload();});},
-        error:function(x){swal('Error',x.responseJSON?x.responseJSON.error:'Failed','error');}
-    });
-});
-$('#vcForm').on('submit', function(e){
-    e.preventDefault();
-    var fd = new FormData(this);fd.append('_token','{{ csrf_token() }}');
-    $.ajax({url:'/inter-university-transfer/vc-action/{{ $application->id }}',type:'POST',data:fd,processData:false,contentType:false,
-        success:function(r){swal('Success',r.message,'success').then(function(){location.reload();});},
-        error:function(x){swal('Error',x.responseJSON?x.responseJSON.error:'Failed','error');}
-    });
-});
+})();
 </script>
