@@ -480,7 +480,10 @@ class RecruitmentController extends Controller
     private function getApplicantsData()
     {
         try {
-            $apiKey = 'umstad_recruitment_api_OWVlNDBjNjNjYTlmNGRiNTI4ODRiMTk1';
+            $apiKey = config('app.recruitment_api_key');
+            if (!$apiKey) {
+                return [];
+            }
             $response = Http::withHeaders([
                 'X-API-Key' => $apiKey,
             ])->get('https://employee.umstad.online/api/applicants', ['per_page' => 100, 'api_key' => $apiKey]);

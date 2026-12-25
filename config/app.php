@@ -30,6 +30,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Recruitment Portal API
+    |--------------------------------------------------------------------------
+    |
+    | Keep this secret in the configuration tree so it remains available when
+    | Laravel's configuration cache is enabled. Calling env() as a fallback
+    | from a controller works locally, but env values are intentionally not
+    | available at runtime after config:cache.
+    |
+    */
+
+    'recruitment_api_key' => env('RECRUITMENT_API_KEY'),
+
+    /*
+    |--------------------------------------------------------------------------
     | SBRS Hostel API
     |--------------------------------------------------------------------------
     |
