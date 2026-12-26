@@ -130,6 +130,33 @@ class PaymentSupportTest extends TestCase
         $this->travelBack();
     }
 
+    public function test_payments_shows_the_dashboard_summary_beside_the_missing_payment_link()
+    {
+        $renderRow = fn () => view('payment-support.payment-row', [
+            'reports' => PaymentClaimProgress::forStudent((string) session('id'), true),
+        ])->render();
+        $empty = $renderRow();
+        $this->assertStringContainsString('Missing a payment?', $empty);
+        $this->assertStringNotContainsString('ps-summary-text', $empty);
+        $id = $this->submit('#123456');
+        $open = $renderRow();
+        $this->assertStringContainsString('Queue #1', $open);
+        $this->assertStringContainsString('Submitted', $open);
+        $this->assertStringNotContainsString('/dismiss', $open);
+        $this->assertStringNotContainsString('#123456', $open);
+        session(['id'=>55,'accType'=>'Admin']);
+        $this->controller->reject(Request::create('/', 'POST', ['reason'=>'Check your session.']), $id);
+        session(['id'=>41,'accType'=>'Student']);
+        $decision = $renderRow();
+        $this->assertStringContainsString('Correct and resend', $decision);
+        $this->assertStringContainsString('name="from" value="payment"', $decision);
+        request()->merge(['from'=>'payment']);
+        $this->assertSame(url('/payment'), $this->controller->dismiss($id)->getTargetUrl());
+        $this->assertCount(0, PaymentClaimProgress::forStudent('41', true));
+        $this->assertStringNotContainsString('Correct and resend', $renderRow());
+        $this->assertCount(1, PaymentClaimProgress::forStudent('41'));
+    }
+
     public function test_dismissal_belongs_to_the_student_and_only_hides_the_current_decision()
     {
         $id = $this->submit('#123456');

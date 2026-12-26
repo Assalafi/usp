@@ -17,13 +17,16 @@
             @if ($report->status === 'approved' || $report->status === 'rejected')
                 <div class="ps-actions">
                     @if ($report->status === 'approved')
-                        <a class="ps-btn" href="{{ url('/payment') }}#payment-history">Payment history</a>
+                        <a class="ps-btn" href="{{ ($onPayments ?? false) ? '' : url('/payment') }}#payment-history">Payment history</a>
                     @else
                         <a class="ps-btn ps-main" href="{{ route('payment-issues.index', ['correct' => $report->id]) }}#new-report">Correct and resend</a>
                     @endif
                     <form method="post" action="{{ route('payment-issues.dismiss', $report->id) }}">
                         @csrf
-                        <button type="submit" class="ps-btn" aria-label="Dismiss report #{{ $report->id }} from your dashboard">Dismiss</button>
+                        @if ($onPayments ?? false)
+                            <input type="hidden" name="from" value="payment">
+                        @endif
+                        <button type="submit" class="ps-btn" aria-label="Dismiss report #{{ $report->id }} from Payments and your dashboard">Dismiss</button>
                     </form>
                 </div>
             @endif

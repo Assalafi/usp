@@ -269,7 +269,7 @@
                 </aside>
                 </div>
             @else
-            <div class="payment-action-grid mb-4">
+            <div class="payment-action-grid {{ $isAlumni || $isStaff ? 'mb-4' : 'mb-0' }}">
                 @if (!$isAlumni && !$isStaff)
                     <button type="button" class="payment-action-card" data-bs-toggle="modal" data-bs-target="#schoolFeesModal">
                         <span class="action-icon action-blue"><i class="fas fa-school"></i></span>
@@ -287,14 +287,12 @@
                     <span><strong>Verify a payment</strong><small>Check any Remita RRR status</small></span>
                     <i class="fas fa-chevron-right action-chevron"></i>
                 </button>
-                @if (!$isAlumni && !$isStaff)
-                    <a class="payment-action-card payment-complaint-action" href="{{ route('payment-issues.index') }}">
-                        <span class="action-icon action-red"><i class="fas fa-triangle-exclamation"></i></span>
-                        <span><strong>Missing a payment?</strong><small>Report a payment or check an earlier report</small></span>
-                        <i class="fas fa-chevron-right action-chevron"></i>
-                    </a>
-                @endif
             </div>
+            @if (!$isAlumni && !$isStaff && session('accType') === 'Student')
+                @include('payment-support.payment-row', [
+                    'reports' => \App\Support\PaymentClaimProgress::forStudent((string) session('id'), true),
+                ])
+            @endif
             @endif
 
             <section id="payment-history" style="scroll-margin-top:105px" class="card border-0 shadow-sm payment-history-card">

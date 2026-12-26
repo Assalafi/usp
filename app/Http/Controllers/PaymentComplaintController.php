@@ -91,7 +91,7 @@ class PaymentComplaintController extends Controller
         DB::table('payment_complaints')->where('user_id', (string) session('id'))
             ->where('id', $id)->whereIn('status', ['approved', 'rejected'])
             ->whereNull('dashboard_dismissed_at')->update(['dashboard_dismissed_at' => now()]);
-        return redirect('/dash');
+        return redirect(request()->input('from') === 'payment' ? '/payment' : '/dash');
     }
 
     public function studentIndex()
