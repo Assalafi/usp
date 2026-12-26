@@ -325,6 +325,7 @@
             </li>
             <li class="nav-item pcoded-hasmenu @if (
                 $page == 'fees due' ||
+                    $page == 'verify payments' ||
                     $page == 'remita split report' ||
                     $page == 'remita finance live' ||
                     $page == 'fees type' ||
@@ -344,6 +345,7 @@
                     <li
                         class="nav-item pcoded-hasmenu @if (
                             $page == 'fees due' ||
+                            $page == 'verify payments' ||
                             $page == 'remita split report' ||
                                 $page == 'remita finance live' ||
                                 $page == 'fees type' ||
@@ -356,6 +358,8 @@
                         <ul class="pcoded-submenu">
                             <li class="@if ($page == 'fees due') active @endif"><a href="/fees due"
                                     class="">Fees Collection</a></li>
+                            <li class="@if (in_array($page, ['verify payments', 'verify payment detail'])) active @endif"><a href="/verify-payments"
+                                    class=""><i class="fas fa-shield-check me-1"></i>Verify Payments</a></li>
                             <li class="@if ($page == 'remita split report') active @endif"><a href="/admin/remita-split-report"
                                     class=""><i class="fas fa-chart-pie me-1"></i>Split Payment Report</a></li>
                             <li class="@if ($page == 'remita finance live') active @endif"><a href="/admin/remita-finance-live"

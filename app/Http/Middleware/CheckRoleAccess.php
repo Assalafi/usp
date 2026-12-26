@@ -70,6 +70,9 @@ class CheckRoleAccess
         if ($page === 'admin/remita-finance-live/data') {
             $page = 'admin/remita-finance-live';
         }
+        if (str_starts_with($page, 'verify-payments')) {
+            $page = 'verify-payments';
+        }
 
         // SU is the portal super-user account. Allow it to reach the payment
         // desk routes; the controller still applies its own scoped guard.
@@ -251,6 +254,7 @@ class CheckRoleAccess
             'sub committee', 'session history',
             'available bed space', 'online bed space', 'hostel recipients', 'hostel bulk revoke', 'abs', 'obs',
             'manage hostel', 'pins', 'bed space reservations', 'developer-tasks', 'developer tasks',
+            'verify-payments',
         ];
 
         // Alumni operations are all protected by the single Alumni page
@@ -396,7 +400,7 @@ class CheckRoleAccess
             'certificate',
             'affiliated-schools',
             'pg-admission',
-            'election live',
+            'election live', 'verify-payments',
         ], true);
     }
 }

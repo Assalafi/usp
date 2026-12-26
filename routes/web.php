@@ -40,6 +40,7 @@ use App\Http\Controllers\ProgramCourseRegistrationController;
 use App\Http\Controllers\DeveloperTaskController;
 use App\Http\Controllers\UsersController;
 use App\Http\Controllers\IdCardFeesController;
+use App\Http\Controllers\PaymentComplaintController;
 use App\Models\ProgramCourseRegistration;
 use App\Models\Student;
 use App\Models\StudentDocument;
@@ -1597,6 +1598,8 @@ Route::post('/upload-payment', [InvoicesController::class, 'uploadPayment'])->mi
 Route::get('/export-users', [RegistrationController::class, 'exportUsers'])->middleware('role');
 Route::get('/export-courses', [RegistrationController::class, 'exportCourses'])->middleware('role');
 Route::get('/payment', [RegistrationController::class, 'payment']);
+Route::get('/payment-issues', [PaymentComplaintController::class, 'studentIndex'])->name('payment-issues.index');
+Route::post('/payment-issues', [PaymentComplaintController::class, 'store'])->name('payment-issues.store');
 // Legacy endpoint previously assigned a student ID before any payment was made.
 // Keep the URL harmless for old bookmarks, but send users through the verified
 // school-fee payment flow instead of creating an ID directly.
@@ -1857,6 +1860,21 @@ Route::post('/admin/make-payment/{id}/verify', [App\Http\Controllers\FeesDueCont
 Route::post('/admin/make-payment/{id}/cancel', [App\Http\Controllers\FeesDueController::class, 'cancelAdminPayment'])
     ->name('admin.make-payment.cancel')
     ->middleware('role');
+
+Route::get('/verify-payments', [PaymentComplaintController::class, 'adminIndex'])
+    ->name('verify-payments.index')->middleware('role');
+Route::get('/verify-payments/{id}', [PaymentComplaintController::class, 'adminShow'])
+    ->whereNumber('id')->name('verify-payments.show')->middleware('role');
+Route::post('/verify-payments/{id}/verify', [PaymentComplaintController::class, 'verify'])
+    ->whereNumber('id')->name('verify-payments.verify')->middleware('role');
+Route::post('/verify-payments/{id}/approve', [PaymentComplaintController::class, 'approve'])
+    ->whereNumber('id')->name('verify-payments.approve')->middleware('role');
+Route::post('/verify-payments/{id}/reject', [PaymentComplaintController::class, 'reject'])
+    ->whereNumber('id')->name('verify-payments.reject')->middleware('role');
+Route::post('/verify-payments/{id}/status', [PaymentComplaintController::class, 'updateStatus'])
+    ->whereNumber('id')->name('verify-payments.status')->middleware('role');
+Route::post('/verify-payments/bulk-approve', [PaymentComplaintController::class, 'bulkApprove'])
+    ->name('verify-payments.bulk-approve')->middleware('role');
 
 Route::get('/pdf-viewers', function (Request $request) {
     $pdfPath = $request->query('file');  // Get the PDF file path from the query parameter

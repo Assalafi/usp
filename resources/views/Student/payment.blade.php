@@ -287,6 +287,13 @@
                     <span><strong>Verify a payment</strong><small>Check any Remita RRR status</small></span>
                     <i class="fas fa-chevron-right action-chevron"></i>
                 </button>
+                @if (!$isAlumni && !$isStaff)
+                    <a class="payment-action-card payment-complaint-action" href="{{ route('payment-issues.index') }}">
+                        <span class="action-icon action-red"><i class="fas fa-triangle-exclamation"></i></span>
+                        <span><strong>Report a missing payment</strong><small>Tell the accounts office when a payment is not reflecting</small></span>
+                        <i class="fas fa-chevron-right action-chevron"></i>
+                    </a>
+                @endif
             </div>
             @endif
 

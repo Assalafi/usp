@@ -38,6 +38,8 @@ final class PortalPermission
         'bulk_assign' => 'Bulk assign',
         'bulk_create' => 'Create payments in bulk',
         'bulk_delete' => 'Delete payments in bulk',
+        'bulk_approve' => 'Approve payment claims in bulk',
+        'reject' => 'Reject payment claims',
         'bulk_remove' => 'Bulk remove',
         'flag' => 'Flag',
         'unflag' => 'Unflag',
@@ -99,6 +101,8 @@ final class PortalPermission
         'admin/remita-split-report' => '/admin/remita-split-report',
         'admin/remita-finance-live' => '/admin/remita-finance-live',
         'admin/make-payment' => '/admin/make-payment',
+        'verify-payments' => '/verify payments',
+        'admin/verify-payments' => '/verify payments',
         'admin/receipts' => '/admin/receipts',
         // Student academic records are opened from the Student List. Reuse
         // that page permission for the detail, AJAX and PDF routes so staff
@@ -602,6 +606,14 @@ final class PortalPermission
 
     private static function actionForPath(string $path, string $name, string $uri, string $method): string
     {
+        if ($path === 'verify-payments' || str_starts_with($path, 'verify-payments/')) {
+            if (str_contains($path, 'bulk-approve')) return 'bulk_approve';
+            if (str_contains($path, '/verify')) return 'verify';
+            if (str_contains($path, '/approve')) return 'approve';
+            if (str_contains($path, '/reject')) return 'reject';
+            if (str_contains($path, '/status')) return 'status';
+            return 'view';
+        }
         if (str_starts_with($path, 'fees-due/rrr-lookup')) return 'view';
 
         if (str_starts_with($path, 'mis-head/staff')) {
