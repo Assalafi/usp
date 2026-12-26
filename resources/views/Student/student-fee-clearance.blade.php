@@ -48,7 +48,7 @@
         form,.fields{display:grid;gap:14px}
         form{margin-top:18px}
         label{display:block;font-size:.9rem;font-weight:650;margin-bottom:6px}
-        input,button,.btn{font:inherit;min-width:0;width:100%;border-radius:10px;min-height:48px}
+        main input,main button,main .btn{font:inherit;min-width:0;width:100%;border-radius:10px;min-height:48px}
         input{background:white;border:1px solid #98afc3;padding:10px 12px;color:var(--ink)}
         main button,.btn{display:flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;text-align:center;font-weight:650;cursor:pointer;background:var(--blue);color:white;border:1px solid transparent;padding:11px 12px;font-size:.94rem}
         main button:hover,.btn:hover{background:#074776}
@@ -84,6 +84,24 @@
             .between{gap:6px 12px}
         }
         @media(max-width:380px){.actions>*{flex-basis:100%}.grid{grid-template-columns:1fr}.grid>div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px}}
+        /* Remita injects both elements directly into body. Size them against
+           the visible viewport, not the scrolled fee page or the payment panel.
+           The widget owns display, visibility, stacking and scroll locking. */
+        body > iframe.iframe-pop,
+        body > #js-app-loader {
+            position: fixed !important;
+            inset: 0 !important;
+            width: 100vw !important;
+            height: 100vh !important;
+            width: 100dvw !important;
+            height: 100dvh !important;
+            max-width: none !important;
+            max-height: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            border: 0 !important;
+            transform: none !important;
+        }
         @media print{header a,.checkout,script{display:none}.layout{display:block}.total,.total p,.label{background:white;color:black}.panel{box-shadow:none}li{break-inside:avoid}}
     </style>
 </head>
