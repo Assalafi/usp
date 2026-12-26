@@ -297,7 +297,7 @@
             </div>
             @endif
 
-            <section class="card border-0 shadow-sm payment-history-card">
+            <section id="payment-history" style="scroll-margin-top:105px" class="card border-0 shadow-sm payment-history-card">
                 <div class="card-header payment-section-header">
                     <div><h5><i class="fas fa-history"></i> {{ $isStaff ? 'Your payment history' : 'Payment history' }}</h5><p>{{ $isStaff ? 'Track every reference, status and receipt in one place.' : 'Pending payments can be completed with the secure Remita PayNow widget.' }}</p></div>
                     <span class="history-count" data-staff-record-count>{{ $invoices->count() }} record{{ $invoices->count() === 1 ? '' : 's' }}</span>

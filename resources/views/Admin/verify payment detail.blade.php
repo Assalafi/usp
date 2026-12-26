@@ -20,6 +20,17 @@
         <a href="{{ $backUrl }}" class="ps-btn" id="psBack">&larr; All reports</a>
     </header>
     @include('payment-support.messages')
+    @if ($correctionId || $claim->resubmitted_from_id)
+        <div class="ps-banner ps-row">
+            @if ($correctionId)
+                <strong>The student sent a corrected report. Review the new one instead.</strong>
+                <a class="ps-btn" href="{{ route('verify-payments.show', $correctionId) }}">Review report #{{ $correctionId }} &rarr;</a>
+            @else
+                <strong>The student corrected an earlier report.</strong>
+                <a class="ps-btn" href="{{ route('verify-payments.show', $claim->resubmitted_from_id) }}">Original report #{{ $claim->resubmitted_from_id }}</a>
+            @endif
+        </div>
+    @endif
     <div class="ps-split">
         <div class="ps-stack">
             <section class="ps-box ps-stack">
@@ -117,9 +128,9 @@
                     </details>
                 @endif
             @else
-                <p>You can reopen this report if it needs another check.</p>
+                <p>{{ $correctionId ? 'A new report replaces this one. The original decision stays here for reference.' : 'You can reopen this report if it needs another check.' }}</p>
             @endif
-            @if (!$claim->invoice_id && $can('status'))
+            @if (!$correctionId && !$claim->invoice_id && $can('status'))
                 <details class="ps-line">
                     <summary>{{ $open ? 'Change review status' : 'Reopen report' }}</summary>
                     <form method="post" action="{{ route('verify-payments.status', $claim->id) }}" class="ps-stack"

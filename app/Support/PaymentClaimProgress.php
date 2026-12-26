@@ -23,16 +23,37 @@ final class PaymentClaimProgress
     {
         $query = DB::table('payment_complaints as mine')
             ->where('mine.user_id', $id)
-            ->select('mine.*')
+            ->leftJoin('payment_complaints as correction', function ($join) {
+                $join->on('correction.resubmitted_from_id', '=', 'mine.id')
+                    ->on('correction.user_id', '=', 'mine.user_id');
+            })
+            ->select([
+                'mine.id', 'mine.status', 'mine.service_label', 'mine.session', 'mine.sponsor', 'mine.resubmitted_from_id',
+                'mine.rejection_reason', 'mine.created_at', 'mine.updated_at', 'correction.id as corrected_by_id',
+            ])
             ->selectSub(DB::table('payment_complaints as earlier')
                 ->whereIn('earlier.status', self::OPEN)
                 ->whereColumn('earlier.id', '<', 'mine.id')->selectRaw('COUNT(*)'), 'ahead');
-        if ($dashboard) {
-            // Show every open report and the most recent decision, even if another report is still open.
-            $query->where(function ($q) use ($id) {
-                $q->whereIn('mine.status', self::OPEN)->orWhere('mine.id', '=', function ($latest) use ($id) {
-                    $latest->from('payment_complaints')->where('user_id', $id)
-                        ->whereNotIn('status', self::OPEN)->selectRaw('MAX(id)');
+        if (!$dashboard) {
+            $query->addSelect([
+                'mine.service_key', 'mine.level', 'mine.reference', 'mine.amount_claimed',
+                'mine.student_note', 'mine.invoice_id',
+            ]);
+        } else {
+            $now = now();
+            $query->where(function ($q) use ($now) {
+                $q->whereIn('mine.status', self::OPEN)->orWhere(function ($closed) use ($now) {
+                    $closed->whereNull('mine.dashboard_dismissed_at')
+                        ->whereNull('correction.id')
+                        ->where(function ($recent) use ($now) {
+                            $recent->where(function ($approved) use ($now) {
+                                $approved->where('mine.status', 'approved')
+                                    ->where('mine.approved_at', '>', $now->copy()->subDays(3));
+                            })->orWhere(function ($rejected) use ($now) {
+                                $rejected->where('mine.status', 'rejected')
+                                    ->where('mine.rejected_at', '>', $now->copy()->subDays(7));
+                            });
+                        });
                 });
             });
         }

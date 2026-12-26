@@ -85,11 +85,31 @@ class PaymentComplaintController extends Controller
         return collect($this->services())->first(fn (array $item) => trim((string) ($item['key'] ?? '')) === $key);
     }
 
+    public function dismiss(int $id)
+    {
+        $this->requireStudent();
+        DB::table('payment_complaints')->where('user_id', (string) session('id'))
+            ->where('id', $id)->whereIn('status', ['approved', 'rejected'])
+            ->whereNull('dashboard_dismissed_at')->update(['dashboard_dismissed_at' => now()]);
+        return redirect('/dash');
+    }
+
     public function studentIndex()
     {
         $this->requireStudent();
         $complaints = PaymentClaimProgress::forStudent((string) session('id'));
+        $correction = null;
+        if (request()->has('correct')) {
+            $source = request()->query('correct');
+            $correction = $complaints->first(fn ($row) => (string) $row->id === $source
+                && $row->status === 'rejected' && !$row->corrected_by_id && !$row->invoice_id);
+            if (!$correction) {
+                return redirect()->to(route('payment-issues.index').'#reports')
+                    ->with('error', 'This report is no longer available for correction. Check your reports below.');
+            }
+        }
         return view('main', [
+            'correction' => $correction,
             'page' => 'payment issues', 'title' => 'Payment Issues',
             'paymentComplaintServices' => $this->services(),
             'paymentComplaintSessions' => $this->sessions(),
@@ -118,6 +138,7 @@ class PaymentComplaintController extends Controller
             'amount_claimed' => ['nullable', 'numeric', 'min:0.01', 'max:100000000'],
             'student_note' => ['nullable', 'string', 'max:2000'],
             'agreement' => ['accepted'],
+            'correct' => ['nullable', 'integer', 'min:1'],
         ], [
             'service_key.in' => 'Choose a payment service from the list.',
             'session.in' => 'Choose an academic session from the list.',
@@ -140,20 +161,35 @@ class PaymentComplaintController extends Controller
         if ($existing) return back()->withInput()->withErrors(['reference' => 'We’re already checking this reference. Please don’t submit it again.']);
 
         $profile = $this->profile((string) session('id'));
-        $id = DB::table('payment_complaints')->insertGetId([
-            'user_id' => (string) session('id'),
-            'student_number' => $profile->username ?? session('username'),
-            'student_name' => $profile->fullname ?? $profile->account_name ?? session('username'),
-            'service_key' => $service['key'], 'service_label' => $service['label'] ?? $service['key'],
-            'sponsor' => $sponsor === 'NELFUND' ? 'NELFUND' : 'Self Sponsor',
-            'session' => trim((string) $validated['session']), 'level' => $validated['level'],
-            'reference' => $reference, 'amount_claimed' => $validated['amount_claimed'] ?? null,
-            'student_note' => trim((string) ($validated['student_note'] ?? '')) ?: null,
-            'agreement_accepted' => true, 'status' => 'submitted',
-            'created_at' => now(), 'updated_at' => now(),
-        ]);
-        $complaint = DB::table('payment_complaints')->where('id', $id)->first();
-        $this->recordEvent($complaint, 'submitted', null, 'submitted', 'Student sent a report.');
+        $id = DB::transaction(function () use ($validated, $service, $sponsor, $reference, $profile) {
+            $source = $validated['correct'] ?? null;
+            if ($source) {
+                $original = DB::table('payment_complaints')->where('id', $source)
+                    ->where('user_id', (string) session('id'))->lockForUpdate()->first();
+                if (!$original || $original->status !== 'rejected' || $original->invoice_id
+                    || DB::table('payment_complaints')->where('resubmitted_from_id', $source)->exists()) {
+                    throw ValidationException::withMessages(['correct' => 'This report has changed. Please check your reports before resending.']);
+                }
+            }
+            // A correction goes to the end of the queue. Retain the original decision for history.
+            $id = DB::table('payment_complaints')->insertGetId([
+                'resubmitted_from_id' => $source,
+                'user_id' => (string) session('id'),
+                'student_number' => $profile->username ?? session('username'),
+                'student_name' => $profile->fullname ?? $profile->account_name ?? session('username'),
+                'service_key' => $service['key'], 'service_label' => $service['label'] ?? $service['key'],
+                'sponsor' => $sponsor === 'NELFUND' ? 'NELFUND' : 'Self Sponsor',
+                'session' => trim((string) $validated['session']), 'level' => $validated['level'],
+                'reference' => $reference, 'amount_claimed' => $validated['amount_claimed'] ?? null,
+                'student_note' => trim((string) ($validated['student_note'] ?? '')) ?: null,
+                'agreement_accepted' => true, 'status' => 'submitted',
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+            $complaint = DB::table('payment_complaints')->where('id', $id)->first();
+            $this->recordEvent($complaint, 'submitted', null, 'submitted',
+                $source ? "Student corrected report #$source." : 'Student sent a report.');
+            return $id;
+        });
         return redirect()->to(route('payment-issues.index') . '#reports')->with('success', 'Report #' . $id . ' received. You can follow it here or on your dashboard.');
     }
 
@@ -194,10 +230,13 @@ class PaymentComplaintController extends Controller
         $this->requireAdminAction('view');
         $complaint = DB::table('payment_complaints')->where('id', $id)->first();
         abort_unless($complaint, 404);
+        $child = DB::table('payment_complaints')->where('resubmitted_from_id', $id)
+            ->where('user_id', $complaint->user_id)->value('id');
         $events = Schema::hasTable('payment_complaint_events') ? DB::table('payment_complaint_events')->where('complaint_id', $id)->orderByDesc('id')->get() : collect();
         $gateway = json_decode((string) ($complaint->gateway_response ?? ''), true) ?: [];
         return view('main', [
             'page' => 'verify payment detail', 'title' => 'Review payment',
+            'correctionId' => $child,
             'paymentComplaint' => $complaint, 'paymentComplaintEvents' => $events,
             'paymentComplaintGateway' => $gateway, 'paymentComplaintServices' => $this->services(),
         ]);
@@ -373,12 +412,16 @@ class PaymentComplaintController extends Controller
         return DB::transaction(function () use ($id, $stage, $note) {
             $claim = DB::table('payment_complaints')->where('id', $id)->lockForUpdate()->first();
             abort_unless($claim, 404);
+            if (DB::table('payment_complaints')->where('resubmitted_from_id', $claim->id)->exists()) {
+                return back()->with('error', 'The student has sent a correction. Please review the new report instead.');
+            }
             if ($claim->invoice_id || $claim->status === 'approved') {
                 return back()->with('error', 'This payment has already been recorded. Changing a report cannot reverse a payment.');
             }
             $reject = $stage === 'rejected';
             DB::table('payment_complaints')->where('id', $id)->update([
                 'status' => $stage, 'admin_note' => $note, 'updated_at' => now(),
+                'dashboard_dismissed_at' => null,
                 'rejection_reason' => $reject ? $note : null, 'rejected_by' => $reject ? session('id') : null,
                 'rejected_at' => $reject ? now() : null, 'verified_by' => null, 'verified_at' => null,
             ]);

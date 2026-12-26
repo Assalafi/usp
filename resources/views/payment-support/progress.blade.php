@@ -36,11 +36,33 @@
                 @if ($open)
                     <strong>Queue position #{{ number_format($ahead + 1) }} &middot; {{ $ahead ? number_format($ahead).' '.Str::plural('report', $ahead).' ahead' : 'No reports ahead' }}</strong><br>
                 @endif
-                {{ \App\Support\PaymentClaimProgress::GUIDANCE[$report->status] }}
+                @if ($report->corrected_by_id)
+                    You sent a correction. Follow report #{{ $report->corrected_by_id }} for updates.
+                @else
+                    {{ \App\Support\PaymentClaimProgress::GUIDANCE[$report->status] }}
+                @endif
                 @if ($report->status === 'rejected')
                     <div><strong>Reason:</strong> {{ $report->rejection_reason }}</div>
                 @endif
             </div>
+            @if (!$open && !$report->corrected_by_id)
+                <div class="ps-actions">
+                    @if ($report->status === 'approved')
+                        <a class="ps-btn ps-main" href="{{ url('/payment') }}#payment-history">View payment history</a>
+                    @elseif ($report->status === 'rejected')
+                        <a class="ps-btn ps-main" href="{{ route('payment-issues.index', ['correct' => $report->id]) }}#new-report">Correct and resend</a>
+                    @endif
+                    @if ($dashboard)
+                        <form method="post" action="{{ route('payment-issues.dismiss', $report->id) }}">
+                            @csrf
+                            <button type="submit" class="ps-btn" aria-label="Dismiss report #{{ $report->id }} from your dashboard">Dismiss</button>
+                        </form>
+                    @endif
+                </div>
+                @if ($dashboard)
+                    <small>This notice disappears {{ $report->status === 'approved' ? '3 days after approval' : '7 days after rejection, or when you resend' }}. Dismissing it only hides it here. You can still find it in Payment support.</small>
+                @endif
+            @endif
             @if (!$dashboard)
                 <details>
                     <summary>Payment details</summary>

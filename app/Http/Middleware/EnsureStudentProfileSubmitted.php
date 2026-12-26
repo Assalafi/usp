@@ -177,6 +177,7 @@ class EnsureStudentProfileSubmitted
             || $path === 'school-fees'
             || $path === 'payment'
             || $path === 'payment-issues'
+            || $request->routeIs('payment-issues.dismiss')
             || $path === 'make-payment'
             || $path === 'verify'
             || $request->is('invoices/*')

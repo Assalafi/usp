@@ -1600,6 +1600,8 @@ Route::get('/export-courses', [RegistrationController::class, 'exportCourses'])-
 Route::get('/payment', [RegistrationController::class, 'payment']);
 Route::get('/payment-issues', [PaymentComplaintController::class, 'studentIndex'])->name('payment-issues.index');
 Route::post('/payment-issues', [PaymentComplaintController::class, 'store'])->name('payment-issues.store');
+Route::post('/payment-issues/{id}/dismiss', [PaymentComplaintController::class, 'dismiss'])
+    ->whereNumber('id')->name('payment-issues.dismiss');
 // Legacy endpoint previously assigned a student ID before any payment was made.
 // Keep the URL harmless for old bookmarks, but send users through the verified
 // school-fee payment flow instead of creating an ID directly.

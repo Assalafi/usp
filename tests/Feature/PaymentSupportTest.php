@@ -36,6 +36,7 @@ class PaymentSupportTest extends TestCase
             });
         }
         (require database_path('migrations/2026_12_26_000001_create_payment_complaints.php'))->up();
+        (require database_path('migrations/2026_12_26_000002_add_payment_report_notices.php'))->up();
         DB::table('session')->insert(['title'=>'2026/2027','status'=>1]);
         DB::table('students')->insert(['user_id'=>41, 'username'=>'TEST/0041', 'fullname'=>'Test Student']);
         $this->controller = app(PaymentComplaintController::class);
@@ -99,6 +100,99 @@ class PaymentSupportTest extends TestCase
         $this->assertSame(0, DB::table('invoices')->count());
     }
 
+    public function test_dashboard_expires_decisions_individually_but_keeps_open_reports_and_history()
+    {
+        $this->travelTo(now()->startOfSecond());
+        $approved = $this->submit('#A01');
+        $rejected = $this->submit('#B02');
+        $pending = $this->submit('#C03');
+        DB::table('payment_complaints')->where('id',$approved)->update(['status'=>'approved','approved_at'=>now()]);
+        DB::table('payment_complaints')->where('id',$rejected)->update(['status'=>'rejected','rejected_at'=>now(),'rejection_reason'=>'Check your level.']);
+        DB::table('payment_complaints')->where('id',$pending)->update(['status'=>'verified']);
+        $dashboard = fn () => PaymentClaimProgress::forStudent('41', true);
+        $this->travel(3 * 86400 - 1)->seconds();
+        $this->assertCount(3, $dashboard());
+        $html = view('payment-support.progress',['reports'=>$dashboard(),'compact'=>true])->render();
+        $this->assertStringContainsString('#payment-history', $html);
+        $this->assertStringContainsString('Correct and resend', $html);
+        $this->assertSame(2, substr_count($html, '/dismiss'));
+        $this->travel(1)->seconds();
+        $this->assertFalse($dashboard()->contains('id', $approved));
+        $this->travel(4 * 86400 - 1)->seconds();
+        $this->assertTrue($dashboard()->contains('id', $rejected));
+        $this->travel(1)->seconds();
+        $this->assertEquals([$pending], $dashboard()->pluck('id')->all());
+        $this->assertCount(3, PaymentClaimProgress::forStudent('41'));
+        $this->travelBack();
+    }
+
+    public function test_dismissal_belongs_to_the_student_and_only_hides_the_current_decision()
+    {
+        $id = $this->submit('#123456');
+        $this->controller->dismiss($id);
+        $this->assertNull(DB::table('payment_complaints')->value('dashboard_dismissed_at'));
+        session(['id'=>55, 'accType'=>'Admin']);
+        $this->controller->reject(Request::create('/', 'POST', ['reason'=>'Check the session.']), $id);
+        session(['id'=>42,'accType'=>'Student']);
+        $this->controller->dismiss($id);
+        $this->assertCount(1, PaymentClaimProgress::forStudent('41', true));
+        session(['id'=>41]);
+        $this->controller->dismiss($id);
+        $this->assertCount(0, PaymentClaimProgress::forStudent('41', true));
+        $this->assertSame('rejected', PaymentClaimProgress::forStudent('41')->first()->status);
+        session(['id'=>55,'accType'=>'Admin']);
+        $this->controller->updateStatus(Request::create('/', 'POST', ['status'=>'under_review']), $id);
+        $this->controller->reject(Request::create('/', 'POST', ['reason'=>'Confirm your level.']), $id);
+        $this->assertSame('Confirm your level.', PaymentClaimProgress::forStudent('41', true)->first()->rejection_reason);
+    }
+
+    public function test_correction_is_prefilled_private_and_joins_the_back_of_the_queue()
+    {
+        $id = $this->submit('#123456');
+        session(['id'=>55,'accType'=>'Admin']);
+        $this->controller->reject(Request::create('/', 'POST', ['reason'=>'Correct the reference.']), $id);
+        $data = [
+            'service_key'=>'school_fees', 'level'=>'200','session'=>'2026/2027','sponsor'=>'NELFUND',
+            'reference'=>'#123457','agreement'=>1,'correct'=>$id,
+        ];
+        session(['id'=>42,'accType'=>'Student']);
+        $this->submit('#another');
+        $this->app->instance('request', Request::create('/payment-issues?correct='.$id));
+        $this->assertInstanceOf(\Illuminate\Http\RedirectResponse::class, $this->controller->studentIndex());
+        $send = fn () => $this->controller->store(Request::create('/payment-issues', 'POST', $data));
+        try {
+            $send();
+            $this->fail('Another student cannot correct this report.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertArrayHasKey('correct', $e->errors());
+        }
+        session(['id'=>41]);
+        $html = view('Student.payment issues', $this->controller->studentIndex()->getData())->render();
+        $this->assertStringContainsString('value="#123456"', $html);
+        $this->assertStringContainsString('Send corrected report', $html);
+        $this->assertCount(1, PaymentClaimProgress::forStudent('41', true));
+        $send();
+        $dashboard = PaymentClaimProgress::forStudent('41', true);
+        $this->assertCount(1, $dashboard);
+        $this->assertSame('submitted', $dashboard->first()->status);
+        $this->assertEquals(1, $dashboard->first()->ahead);
+        $this->assertEquals($id, $dashboard->first()->resubmitted_from_id);
+        $history = PaymentClaimProgress::forStudent('41');
+        $this->assertCount(2, $history);
+        $this->assertEquals($dashboard->first()->id, $history->firstWhere('id', $id)->corrected_by_id);
+        session(['id'=>55,'accType'=>'Admin']);
+        $original = view('Admin.verify payment detail', $this->controller->adminShow(request(), $id)->getData())->render();
+        $this->assertStringContainsString(route('verify-payments.show', $dashboard->first()->id), $original);
+        $this->assertStringNotContainsString('Reopen report', $original);
+        $this->controller->updateStatus(Request::create('/', 'POST', ['status'=>'submitted']), $id);
+        $this->assertSame('rejected', DB::table('payment_complaints')->where('id',$id)->value('status'));
+        session(['id'=>41,'accType'=>'Student']);
+        $this->assertStringNotContainsString('Correct and resend', view('payment-support.progress',['reports'=>$history])->render());
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $data['reference'] = '#456789';
+        $this->controller->store(Request::create('/payment-issues', 'POST', $data));
+    }
+
     public function test_student_cannot_review_a_report()
     {
         $id = $this->submit('#123456');
@@ -120,7 +214,7 @@ class PaymentSupportTest extends TestCase
         session(['accType'=>'Admin','id'=>55]);
         $this->controller->reject(Request::create('/', 'POST', ['reason'=>'Check the session.']), $id);
         $this->assertEquals(0, PaymentClaimProgress::forStudent('41',true)->first()->ahead);
-        $this->assertStringContainsString('Check the session.',view('payment-support.progress',['reports'=>PaymentClaimProgress::forStudent('42',true)])->render());
+        $this->assertStringContainsString('Check the session.',view('payment-support.progress',['reports'=>PaymentClaimProgress::forStudent('42',true),'compact'=>true])->render());
         $this->assertStringContainsString('checked_record',view('Admin.verify payment detail',$this->controller->adminShow(request(), $other)->getData())->render());
         $this->controller->verify(Request::create('/', 'POST', ['checked_record'=>1,'amount'=>'55000']), $other);
         $this->assertStringContainsString('55,000.00',view('Admin.verify payments',$this->controller->adminIndex(request())->getData())->render());
