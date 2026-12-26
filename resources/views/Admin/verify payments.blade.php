@@ -1,21 +1,140 @@
 @php
-    $rows = $paymentComplaintRows ?? collect(); $filters = $paymentComplaintFilters ?? [];
-    $counts = $paymentComplaintCounts ?? collect(); $sessions = collect($paymentComplaintSessions ?? []);
-    $pendingCount = (int) ($counts['submitted'] ?? 0) + (int) ($counts['under_review'] ?? 0);
+    $rows = $paymentComplaintRows;
+    $filters = $paymentComplaintFilters;
+    $stages = \App\Support\PaymentClaimProgress::LABELS;
+    $counts = $paymentComplaintCounts;
+    $bulk = \App\Support\PortalPermission::allows('/verify payments', 'bulk_approve');
+    $selectable = $bulk && $rows->contains('status','verified');
+    $index = route('verify-payments.index');
 @endphp
-<div class="verify-payments-page"><div class="vp-wrap">
-    <div class="vp-hero"><div><span class="vp-kicker"><i class="fas fa-shield-check"></i> Fees / payment support</span><h1>Verify Payments</h1><p>Review student payment claims, verify each reference, and approve confirmed payments into the invoice ledger.</p></div><span class="vp-live"><i class="fas fa-circle"></i> Live queue</span></div>
-    @if(session('success'))<div class="alert alert-success vp-alert">{{ session('success') }}</div>@endif
-    @if(session('error'))<div class="alert alert-danger vp-alert">{{ session('error') }}</div>@endif
-    <div class="vp-metrics"><div><small>Awaiting review</small><strong>{{ number_format($pendingCount) }}</strong><span>Submitted or under review</span></div><div><small>Verified</small><strong>{{ number_format((int) ($counts['verified'] ?? 0)) }}</strong><span>Ready for approval</span></div><div><small>Approved</small><strong>{{ number_format((int) ($counts['approved'] ?? 0)) }}</strong><span>Paid invoice created</span></div><div><small>Rejected</small><strong>{{ number_format((int) ($counts['rejected'] ?? 0)) }}</strong><span>Reason sent to student</span></div></div>
-    <section class="vp-card"><div class="vp-filter-head"><div><h2>Payment claim queue</h2><p>Verify RRR claims one by one. Bulk approval is available only after verification.</p></div><button class="btn btn-outline-primary vp-filter-toggle" type="button" data-toggle="vpFilters"><i class="fas fa-sliders-h mr-1"></i> Filters</button></div>
-        <form class="vp-filters" id="vpFilters" method="GET"><div><label>Search student, ID or reference</label><input name="search" class="form-control" value="{{ $filters['search'] ?? '' }}" placeholder="Search"></div><div><label>Status</label><select name="status" class="form-control"><option value="">All statuses</option>@foreach(['submitted'=>'Submitted','under_review'=>'Under review','verified'=>'Verified','approved'=>'Approved','rejected'=>'Rejected'] as $value=>$label)<option value="{{ $value }}" @selected(($filters['status'] ?? '') === $value)>{{ $label }}</option>@endforeach</select></div><div><label>Sponsor</label><select name="sponsor" class="form-control"><option value="">All sponsors</option><option value="Self Sponsor" @selected(($filters['sponsor'] ?? '') === 'Self Sponsor')>Self Sponsor</option><option value="NELFUND" @selected(($filters['sponsor'] ?? '') === 'NELFUND')>NELFUND</option></select></div><div><label>Session</label><select name="session" class="form-control"><option value="">All sessions</option>@foreach($sessions as $session)<option value="{{ $session }}" @selected(($filters['session'] ?? '') === $session)>{{ $session }}</option>@endforeach</select></div><div class="vp-filter-actions"><button class="btn btn-primary" type="submit">Apply</button><a class="btn btn-light" href="{{ route('verify-payments.index') }}">Reset</a></div></form>
-        <form method="POST" action="{{ route('verify-payments.bulk-approve') }}" id="vpBulkForm">@csrf<div class="vp-bulkbar"><span><strong id="vpSelected">0</strong> selected</span><button type="submit" class="btn btn-success" id="vpBulkApprove" disabled><i class="fas fa-check-double mr-1"></i> Approve selected verified</button></div>
-        <div class="vp-table-wrap"><table class="vp-table"><thead><tr><th><input type="checkbox" id="vpSelectAll" aria-label="Select all verified claims"></th><th>Student</th><th>Payment</th><th>Reference</th><th>Stage</th><th>Submitted</th><th class="text-right">Action</th></tr></thead><tbody>@forelse($rows as $row)<tr><td>@if($row->status === 'verified')<input type="checkbox" class="vp-select" name="ids[]" value="{{ $row->id }}">@endif</td><td><strong class="vp-person">{{ $row->student_name ?: 'Unnamed student' }}</strong><small>{{ $row->student_number ?: $row->user_id }}</small></td><td><strong>{{ $row->service_label }}</strong><small>{{ $row->sponsor }} · {{ $row->session }} · {{ $row->level }}</small></td><td><code>{{ $row->reference }}</code></td><td><span class="vp-status vp-{{ $row->status }}">{{ ucwords(str_replace('_',' ', $row->status)) }}</span></td><td>{{ optional($row->created_at ? \Carbon\Carbon::parse($row->created_at) : null)->format('d M Y, H:i') ?: '—' }}</td><td class="text-right"><a class="btn btn-sm btn-outline-primary" href="{{ route('verify-payments.show', $row->id) }}"><i class="fas fa-eye mr-1"></i> Review</a></td></tr>@empty<tr><td colspan="7"><div class="vp-empty"><i class="fas fa-inbox"></i><strong>No payment claims match these filters.</strong><span>New student claims will appear here automatically.</span></div></td></tr>@endforelse</tbody></table></div></form>
-        <div class="vp-pagination">{{ $rows->links() }}</div>
+<div class="ps-work ps-stack">
+    @include('payment-support.ui')
+    <header class="ps-top">
+        <div><span class="ps-eyebrow">Fees / Payment reports</span><h1>Verify Payments</h1>
+            <p>Check each payment separately. You can approve several verified reports together.</p>
+        </div>
+        <a class="ps-btn" href="{{ request()->fullUrl() }}">Refresh list</a>
+    </header>
+    @include('payment-support.messages')
+    <nav class="ps-stats" aria-label="Reports across all sessions">
+        @foreach ($stages as $key => $label)
+            <a class="ps-stat" href="{{ route('verify-payments.index', ['status' => $key]) }}" @if($filters['status'] === $key) aria-current="page" @endif>
+                <span>{{ $key === 'submitted' ? 'New reports' : ($key === 'verified' ? 'Ready to approve' : $label) }}</span>
+                <strong>{{ number_format($counts[$key] ?? 0) }}</strong>
+            </a>
+        @endforeach
+    </nav>
+    <small>Totals include all sessions. Choose a total to see those reports.</small>
+    <section class="ps-box ps-stack">
+        <div class="ps-row">
+            <div><h2>Payment reports ({{ number_format($rows->total()) }})</h2><p>Open reports appear first, oldest first. You can review any report.</p></div>
+            <a class="ps-btn" href="{{ $index }}">Clear filters</a>
+        </div>
+        <form class="ps-filters" method="get" action="{{ $index }}" role="search">
+            <label>Find a report<input class="ps-input" type="search" name="search" maxlength="120" value="{{ $filters['search'] }}" placeholder="Name, student ID, reference or Report #12" aria-label="Search by name, student ID, report number, RRR or Tracking ID"></label>
+            <label>Status<select class="ps-input" name="status"><option value="">All statuses</option>
+                @foreach ($stages as $key => $label)
+                    <option value="{{ $key }}" {{ $filters['status'] === $key ? 'selected' : '' }}>{{ $label }}</option>
+                @endforeach
+            </select></label>
+            <label>Sponsor<select class="ps-input" name="sponsor"><option value="">All sponsors</option>
+                @foreach (['Self Sponsor'=>'Remita','NELFUND'=>'NELFUND'] as $value => $label)
+                    <option value="{{ $value }}" {{ $filters['sponsor'] === $value ? 'selected' : '' }}>{{ $label }}</option>
+                @endforeach
+            </select></label>
+            <label>Session<select class="ps-input" name="session"><option value="">All sessions</option>
+                @foreach ($paymentComplaintSessions as $term)
+                    <option value="{{ $term }}" {{ $filters['session'] === $term ? 'selected' : '' }}>{{ $term }}</option>
+                @endforeach
+            </select></label>
+            <button class="ps-btn ps-main" type="submit">Apply filters</button>
+        </form>
+        @if ($rows->isEmpty())
+            <div class="ps-banner">No reports found. Try a different reference or clear the filters.</div>
+        @else
+            <form class="ps-stack" method="post" action="{{ route('verify-payments.bulk-approve') }}" id="reportBatch"
+                  data-title="Approve these payments?" data-confirm="This adds each selected payment to the student’s history. Check the names and amounts first.">
+                @csrf
+                @if ($selectable)
+                    <div class="ps-row ps-banner">
+                        <label class="ps-check"><input type="checkbox" id="allReady"> Select verified reports on this page</label>
+                        <span id="picked" aria-live="polite">0 selected</span>
+                        <button class="ps-btn ps-good" id="approveSelected" type="submit" disabled>Approve selected</button>
+                    </div>
+                @endif
+                <table class="ps-table" aria-label="Student payment reports">
+                    <thead><tr>
+                        @if ($selectable)<th class="ps-checkcol"><span class="sr-only">Select</span></th>@endif
+                        <th>Student</th><th>Payment</th><th>Reference</th><th class="ps-stagecol">Status</th><th class="ps-reviewcol">Action</th>
+                    </tr></thead>
+                    <tbody>
+                    @foreach ($rows as $row)
+                        @php
+                            $fund = $row->sponsor === 'NELFUND';
+                            $verified = $row->status === 'verified';
+                            $amount = $fund ? $row->amount_claimed : (json_decode((string) $row->gateway_response, true)['amount'] ?? null);
+                        @endphp
+                        <tr>
+                            @if ($selectable)
+                                <td class="ps-full">@if ($verified)
+                                    <label class="ps-check"><input type="checkbox" name="ids[]" value="{{ $row->id }}" data-amount="{{ $amount }}" aria-label="Approve report #{{ $row->id }} for {{ $row->student_name }}"><span class="ps-select-text">Select report #{{ $row->id }}</span></label>
+                                @endif</td>
+                            @endif
+                            <td data-key="Student">
+                                <small>Report #{{ $row->id }}</small>
+                                <strong>{{ $row->student_name ?: 'Name unavailable' }}</strong><small>{{ $row->student_number ?: $row->user_id }}</small>
+                                <small>{{ \Carbon\Carbon::parse($row->created_at)->format('j M Y, g:i a') }}</small>
+                            </td>
+                            <td data-key="Payment">
+                                <strong>{{ $row->service_label }}</strong><small>{{ $row->session }} &middot; {{ $row->level }} level</small>
+                                @if ($verified || $row->status === 'approved')<strong>₦{{ number_format((float) $amount, 2) }}</strong>@endif
+                            </td>
+                            <td data-key="{{ $fund ? 'Tracking ID' : 'Remita reference' }}"><small>{{ $fund ? 'NELFUND' : 'Remita RRR' }}</small><span class="ps-ref">{{ $row->reference }}</span></td>
+                            <td><span class="ps-pill ps-{{ $row->status }}">{{ $stages[$row->status] }}</span>
+                                @if (in_array($row->status, \App\Support\PaymentClaimProgress::OPEN, true))<small>Queue #{{ number_format($row->position) }}</small>@endif
+                            </td>
+                            <td class="ps-full"><a class="ps-btn" aria-label="Review report #{{ $row->id }}" href="{{ route('verify-payments.show', $row->id) }}">Review &rarr;</a></td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            </form>
+            <div class="ps-row">
+                <small>Showing {{ $rows->firstItem() }}–{{ $rows->lastItem() }} of {{ number_format($rows->total()) }}</small>
+                @if ($rows->hasPages())
+                    <nav class="ps-actions" aria-label="Report pages">
+                        @if ($rows->previousPageUrl())<a class="ps-btn" href="{{ $rows->previousPageUrl() }}">&larr; Previous</a>@endif
+                        <span>Page {{ $rows->currentPage() }} of {{ $rows->lastPage() }}</span>
+                        @if ($rows->nextPageUrl())<a class="ps-btn" href="{{ $rows->nextPageUrl() }}">Next &rarr;</a>@endif
+                    </nav>
+                @endif
+            </div>
+        @endif
     </section>
-</div></div>
+</div>
 <style>
-.verify-payments-page{min-height:calc(100vh - 80px);background:#f5f8fc;padding:22px 14px 48px;color:#17324d}.vp-wrap{max-width:1240px;margin:auto}.vp-hero{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;padding:28px 30px;border-radius:20px;background:linear-gradient(125deg,#123b6a,#147db7 65%,#24a6ce);color:#fff;box-shadow:0 16px 32px rgba(21,76,119,.17)}.vp-kicker{display:block;text-transform:uppercase;letter-spacing:.12em;font-size:.7rem;font-weight:800;opacity:.78}.vp-hero h1{margin:6px 0;font-size:clamp(1.55rem,3vw,2.2rem);font-weight:800}.vp-hero p{margin:0;color:rgba(255,255,255,.86);max-width:720px}.vp-live{display:flex;gap:7px;align-items:center;white-space:nowrap;font-size:.76rem}.vp-live i{color:#6ef0a8;font-size:.5rem}.vp-alert{margin:16px 0;border-radius:11px}.vp-metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0}.vp-metrics>div{padding:15px 17px;border:1px solid #e1ebf2;border-radius:14px;background:#fff;box-shadow:0 7px 18px rgba(31,65,94,.05)}.vp-metrics small,.vp-metrics span{display:block;color:#708799;font-size:.7rem}.vp-metrics strong{display:block;color:#173f5e;font-size:1.45rem;margin:3px 0}.vp-card{background:#fff;border:1px solid #e1ebf2;border-radius:17px;box-shadow:0 8px 22px rgba(31,65,94,.06);overflow:hidden}.vp-filter-head{display:flex;justify-content:space-between;align-items:center;padding:19px 20px;border-bottom:1px solid #edf2f6}.vp-filter-head h2{margin:0;color:#183f5c;font-size:1.08rem;font-weight:800}.vp-filter-head p{margin:4px 0 0;color:#718799;font-size:.77rem}.vp-filter-toggle{display:none}.vp-filters{display:grid;grid-template-columns:1.4fr .8fr .85fr .95fr auto;gap:9px;align-items:end;padding:15px 20px;border-bottom:1px solid #edf2f6}.vp-filters label{display:block;color:#6d8291;font-size:.64rem;text-transform:uppercase;font-weight:800;margin-bottom:5px}.vp-filters .form-control{min-height:40px;border-radius:8px;border-color:#d6e2eb;font-size:.78rem}.vp-filter-actions{display:flex;gap:5px}.vp-filter-actions .btn{min-height:40px;font-size:.75rem;font-weight:700}.vp-bulkbar{display:flex;justify-content:space-between;align-items:center;padding:11px 20px;background:#f8fbfd;border-bottom:1px solid #e7eef3;color:#688092;font-size:.75rem}.vp-bulkbar strong{color:#173f5e}.vp-bulkbar .btn{font-size:.72rem;font-weight:700}.vp-table-wrap{overflow:auto}.vp-table{width:100%;min-width:930px;border-collapse:separate;border-spacing:0}.vp-table th{padding:10px 13px;background:#f5f8fb;border-bottom:1px solid #dfe8ef;color:#607787;font-size:.64rem;text-transform:uppercase;letter-spacing:.05em;white-space:nowrap}.vp-table td{padding:12px 13px;border-bottom:1px solid #edf2f6;color:#365369;font-size:.77rem;vertical-align:middle}.vp-table td strong,.vp-table td small{display:block}.vp-table td small{margin-top:3px;color:#8396a4;font-size:.67rem}.vp-person{color:#214c6b}.vp-table code{font-size:.72rem;color:#284f68}.vp-status{display:inline-flex;padding:4px 8px;border-radius:99px;font-size:.63rem;font-weight:800;white-space:nowrap}.vp-submitted,.vp-under_review{background:#fff4dc;color:#95610b}.vp-verified{background:#e8f3ff;color:#176ca5}.vp-approved{background:#e8f8ef;color:#167448}.vp-rejected{background:#fdebed;color:#b33d4b}.vp-empty{text-align:center;padding:48px;color:#8497a5}.vp-empty i{display:block;font-size:2rem;color:#b8c7d0;margin-bottom:9px}.vp-empty strong,.vp-empty span{display:block}.vp-empty strong{color:#4f6c80;font-size:.85rem}.vp-empty span{font-size:.74rem;margin-top:4px}.vp-pagination{padding:13px 18px}.vp-pagination .pagination{justify-content:center;margin:0}.vp-pagination .page-link{border-radius:7px;margin:0 2px;color:#276383}.vp-pagination .active .page-link{background:#147db7;border-color:#147db7;color:#fff}@media(max-width:900px){.vp-metrics{grid-template-columns:repeat(2,1fr)}.vp-filters{grid-template-columns:repeat(2,1fr)}.vp-filter-actions{grid-column:1/-1}.vp-filter-toggle{display:inline-flex}.vp-filters{display:none}.vp-filters.is-open{display:grid}}@media(max-width:575px){.verify-payments-page{padding:10px 8px 30px}.vp-hero{padding:21px 18px;border-radius:15px}.vp-hero p{font-size:.76rem}.vp-live{margin-top:8px}.vp-metrics{grid-template-columns:1fr 1fr;gap:7px}.vp-metrics>div{padding:11px}.vp-metrics strong{font-size:1.15rem}.vp-filter-head,.vp-bulkbar{padding:14px}.vp-filters{grid-template-columns:1fr;padding:13px 14px}.vp-filter-actions{grid-column:auto}.vp-bulkbar{display:block}.vp-bulkbar .btn{width:100%;margin-top:8px}}
+@media(min-width:1151px){.ps-work .ps-select-text{display:none}}
 </style>
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script><script>(function(){const toggle=document.querySelector('.vp-filter-toggle');const filters=document.getElementById('vpFilters');toggle?.addEventListener('click',()=>{filters?.classList.toggle('is-open');});const form=document.getElementById('vpBulkForm');const selected=()=>Array.from(document.querySelectorAll('.vp-select:checked'));const count=document.getElementById('vpSelected');const button=document.getElementById('vpBulkApprove');function sync(){const n=selected().length;if(count)count.textContent=n;if(button)button.disabled=n===0;}document.getElementById('vpSelectAll')?.addEventListener('change',function(){document.querySelectorAll('.vp-select').forEach(c=>c.checked=this.checked);sync();});document.querySelectorAll('.vp-select').forEach(c=>c.addEventListener('change',sync));form?.addEventListener('submit',function(e){if(!selected().length)return;e.preventDefault();Swal.fire({icon:'warning',title:'Approve selected claims?',text:'Only individually verified claims will be approved and paid records will be created.',showCancelButton:true,confirmButtonText:'Approve claims',confirmButtonColor:'#16804f'}).then(r=>{if(r.isConfirmed)this.submit();});});sync();})();</script>
+@if ($selectable)
+<script>
+(function(){
+    const form = document.getElementById('reportBatch');
+    const all = document.getElementById('allReady');
+    const boxes = Array.from(form.querySelectorAll('[name="ids[]"]'));
+    function sync(){
+        const checked = boxes.filter(function (box) { return box.checked; });
+        const total = checked.reduce(function (sum, box) { return sum + Math.round(Number(box.dataset.amount) * 100); }, 0);
+        const amount = (total / 100).toLocaleString('en-NG',{style:'currency',currency:'NGN'});
+        all.checked = checked.length === boxes.length;
+        all.indeterminate = checked.length > 0 && !all.checked;
+        document.getElementById('approveSelected').disabled = !checked.length;
+        document.getElementById('picked').textContent = checked.length + ' selected · ' + amount;
+        form.dataset.confirm = 'Add ' + checked.length + ' payment(s) totalling ' + amount + ' to the selected students’ payment histories?';
+    }
+    all.addEventListener('change',function(){ boxes.forEach(function(box){ box.checked = all.checked; }); sync(); });
+    boxes.forEach(function(box){ box.addEventListener('change',sync); });
+    window.addEventListener('pageshow',sync);
+    sync();
+})();
+</script>
+@endif

@@ -1,12 +1,159 @@
-@php $claim = $paymentComplaint ?? null; $events = collect($paymentComplaintEvents ?? []); $gateway = $paymentComplaintGateway ?? []; @endphp
-<div class="verify-detail-page"><div class="vd-wrap">
-    <a href="{{ route('verify-payments.index') }}" class="vd-back"><i class="fas fa-arrow-left mr-1"></i> Back to Verify Payments</a>
-    <div class="vd-hero"><div><span class="vd-kicker">Payment claim review</span><h1>{{ $claim->service_label ?? 'Payment claim' }}</h1><p>{{ $claim->student_name ?: 'Student' }} · {{ $claim->student_number ?: $claim->user_id }}</p></div><span class="vd-status vd-{{ $claim->status ?? 'submitted' }}">{{ ucwords(str_replace('_',' ', $claim->status ?? 'submitted')) }}</span></div>
-    @if(session('success'))<div class="alert alert-success vd-alert">{{ session('success') }}</div>@endif @if(session('error'))<div class="alert alert-danger vd-alert">{{ session('error') }}</div>@endif
-    <div class="vd-grid"><section class="vd-card"><div class="vd-card-head"><h2>Claim details</h2><span>{{ $claim->sponsor }}</span></div><div class="vd-details"><div><small>Student</small><strong>{{ $claim->student_name ?: '—' }}</strong><span>{{ $claim->student_number ?: $claim->user_id }}</span></div><div><small>Service</small><strong>{{ $claim->service_label }}</strong><span>{{ $claim->session }} · {{ $claim->level }} level</span></div><div><small>{{ $claim->sponsor === 'NELFUND' ? 'Tracking ID' : 'Remita RRR' }}</small><strong class="vd-ref">{{ $claim->reference }}</strong><span>{{ $claim->sponsor }}</span></div><div><small>Claimed amount</small><strong>{{ $claim->amount_claimed ? '₦'.number_format((float) $claim->amount_claimed, 2) : 'Not supplied' }}</strong><span>Enter amount when approving if needed</span></div></div>@if($claim->student_note)<div class="vd-note"><small>Student note</small><p>{{ $claim->student_note }}</p></div>@endif @if($claim->rejection_reason)<div class="vd-rejection"><strong>Rejection reason shown to student</strong><p>{{ $claim->rejection_reason }}</p></div>@endif</section>
-    <aside class="vd-card vd-actions"><div class="vd-card-head"><h2>Review actions</h2><span>One claim at a time</span></div><div class="vd-action-body">@if($claim->sponsor === 'NELFUND')<div class="vd-info"><i class="fas fa-circle-info"></i><span>NELFUND Tracking IDs are checked manually because no NELFUND API is connected yet.</span></div>@endif @if(!in_array($claim->status, ['approved','rejected'], true))<form method="POST" action="{{ route('verify-payments.verify', $claim->id) }}" class="vd-form vd-confirm-form" data-confirm="Verify this payment reference now?">@csrf<button class="btn btn-primary btn-block"><i class="fas fa-shield-check mr-1"></i> Verify {{ $claim->sponsor === 'NELFUND' ? 'Tracking ID' : 'RRR' }}</button></form><form method="POST" action="{{ route('verify-payments.approve', $claim->id) }}" class="vd-form vd-confirm-form" data-confirm="Approve this claim and create a paid invoice record?">@csrf<label>Amount to record <small>(required for NELFUND if not supplied)</small></label><input class="form-control" name="amount" type="number" step="0.01" min="0.01" value="{{ $claim->amount_claimed }}" placeholder="Payment amount"><button class="btn btn-success btn-block mt-2"><i class="fas fa-check mr-1"></i> Approve and create paid record</button></form><form method="POST" action="{{ route('verify-payments.reject', $claim->id) }}" class="vd-form vd-reject-form">@csrf<label>Reason for rejection</label><textarea class="form-control" name="reason" rows="3" required placeholder="Tell the student what to correct."></textarea><button class="btn btn-outline-danger btn-block mt-2"><i class="fas fa-xmark mr-1"></i> Reject claim</button></form>@else<div class="vd-closed"><i class="fas fa-circle-check"></i>This claim is {{ $claim->status }}.</div>@endif<form method="POST" action="{{ route('verify-payments.status', $claim->id) }}" class="vd-form vd-status-form">@csrf<label>Change stage manually</label><select class="form-control" name="status" required>@foreach(['submitted'=>'Submitted','under_review'=>'Under review','verified'=>'Verified','approved'=>'Approved','rejected'=>'Rejected'] as $value=>$label)<option value="{{ $value }}" @selected($claim->status === $value)>{{ $label }}</option>@endforeach</select><textarea class="form-control mt-2" name="note" rows="2" placeholder="Optional note; required when setting Rejected."></textarea><input class="form-control mt-2" name="amount" type="number" step="0.01" min="0.01" value="{{ $claim->amount_claimed }}" placeholder="Amount when moving to Approved"><button class="btn btn-outline-secondary btn-block mt-2"><i class="fas fa-sliders mr-1"></i> Save stage</button></form></div></aside></div>
-    @if($gateway)<section class="vd-card vd-gateway"><div class="vd-card-head"><h2>Gateway response</h2><span>Read-only Remita details</span></div><div class="vd-gateway-grid">@foreach(['state'=>'Gateway state','status'=>'Gateway status','rrr'=>'RRR returned','amount'=>'Amount','orderId'=>'Order ID','serviceTypeId'=>'Service type','payerName'=>'Payer name','payerEmail'=>'Payer email','payerPhone'=>'Payer phone','paymentDate'=>'Payment date','paymentChannel'=>'Payment channel'] as $key=>$label)<div><small>{{ $label }}</small><strong>{{ is_array($gateway[$key] ?? null) ? json_encode($gateway[$key]) : (($gateway[$key] ?? '') !== '' ? $gateway[$key] : '—') }}</strong></div>@endforeach</div></section>@endif
-    <section class="vd-card vd-timeline"><div class="vd-card-head"><h2>Review history</h2><span>Audited activity</span></div><div class="vd-events">@forelse($events as $event)<div class="vd-event"><span class="vd-dot"></span><div><strong>{{ ucwords(str_replace('_',' ', $event->action)) }}</strong><small>{{ $event->actor_name ?: 'Portal user' }} · {{ optional($event->created_at ? \Carbon\Carbon::parse($event->created_at) : null)->format('d M Y, H:i') }}</small>@if($event->note)<p>{{ $event->note }}</p>@endif</div></div>@empty<div class="vd-empty">No activity has been recorded yet.</div>@endforelse</div></section>
-</div></div>
-<style>.verify-detail-page{min-height:calc(100vh - 80px);background:#f5f8fc;padding:22px 14px 48px;color:#17324d}.vd-wrap{max-width:1050px;margin:auto}.vd-back{display:inline-block;margin-bottom:12px;color:#176fa8;font-size:.78rem;font-weight:700}.vd-hero{display:flex;justify-content:space-between;align-items:flex-start;gap:15px;padding:24px 26px;border-radius:18px;background:linear-gradient(125deg,#123b6a,#1884bd);color:#fff}.vd-kicker{font-size:.69rem;text-transform:uppercase;letter-spacing:.12em;opacity:.78;font-weight:800}.vd-hero h1{margin:5px 0;font-size:1.55rem;font-weight:800}.vd-hero p{margin:0;color:rgba(255,255,255,.82);font-size:.8rem}.vd-status{display:inline-flex;padding:6px 10px;border-radius:99px;font-size:.68rem;font-weight:800;white-space:nowrap}.vd-submitted,.vd-under_review{background:#fff4dc;color:#95610b}.vd-verified{background:#e8f3ff;color:#176ca5}.vd-approved{background:#e8f8ef;color:#167448}.vd-rejected{background:#fdebed;color:#b33d4b}.vd-alert{margin:14px 0;border-radius:10px}.vd-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(300px,.7fr);gap:14px;margin-top:14px}.vd-card{background:#fff;border:1px solid #e1ebf2;border-radius:16px;box-shadow:0 7px 20px rgba(31,65,94,.06);overflow:hidden}.vd-card-head{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:16px 18px;border-bottom:1px solid #edf2f6}.vd-card-head h2{margin:0;color:#183f5c;font-size:1rem;font-weight:800}.vd-card-head span{color:#7a8f9e;font-size:.7rem}.vd-details{display:grid;grid-template-columns:1fr 1fr;gap:0 18px;padding:6px 18px}.vd-details>div{padding:13px 0;border-bottom:1px solid #edf2f6}.vd-details small,.vd-details span{display:block;color:#8094a1;font-size:.68rem}.vd-details strong{display:block;color:#244d68;font-size:.84rem;margin:4px 0}.vd-ref{font-family:ui-monospace,monospace;overflow-wrap:anywhere}.vd-note,.vd-rejection{margin:16px 18px;padding:12px;border-radius:10px;background:#f4f8fb}.vd-note small,.vd-rejection strong{font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:#6b8190;font-weight:800}.vd-note p,.vd-rejection p{margin:5px 0 0;font-size:.78rem;line-height:1.5}.vd-rejection{background:#fff0f1;color:#a13e4c}.vd-rejection strong{color:#a13e4c}.vd-action-body{padding:16px 18px}.vd-info{display:flex;gap:8px;padding:11px;border-radius:9px;background:#f1f8fd;color:#37617e;font-size:.72rem;line-height:1.45;margin-bottom:13px}.vd-form{margin-bottom:12px}.vd-form label{display:block;color:#6d8291;font-size:.7rem;font-weight:800;margin-bottom:5px}.vd-form label small{font-weight:500}.vd-form .form-control{border-radius:8px;border-color:#d6e2eb;font-size:.8rem}.vd-form .btn{min-height:42px;border-radius:8px;font-size:.76rem;font-weight:800}.vd-closed{text-align:center;padding:28px 10px;background:#eff9f3;border-radius:10px;color:#177447;font-size:.8rem}.vd-closed i{display:block;font-size:1.8rem;margin-bottom:8px}.vd-gateway{margin-top:14px}.vd-gateway-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 18px;padding:6px 18px}.vd-gateway-grid>div{padding:12px 0;border-bottom:1px solid #edf2f6}.vd-gateway-grid small{display:block;color:#8094a1;font-size:.66rem}.vd-gateway-grid strong{display:block;color:#244d68;font-size:.77rem;margin-top:4px;overflow-wrap:anywhere}.vd-timeline{margin-top:14px}.vd-events{padding:18px}.vd-event{display:flex;gap:12px;position:relative;padding-bottom:17px}.vd-event:not(:last-child):before{content:'';position:absolute;left:5px;top:14px;bottom:0;width:1px;background:#d7e5ee}.vd-dot{width:11px;height:11px;border-radius:50%;background:#1681bb;flex:none;margin-top:4px;position:relative;z-index:1}.vd-event strong,.vd-event small{display:block}.vd-event strong{color:#244d68;font-size:.8rem}.vd-event small{color:#8195a3;font-size:.68rem;margin-top:3px}.vd-event p{margin:5px 0 0;color:#536f82;font-size:.74rem}.vd-empty{text-align:center;color:#8798a5;font-size:.76rem;padding:20px}@media(max-width:760px){.verify-detail-page{padding:10px 8px 30px}.vd-hero{padding:20px 17px;display:block}.vd-status{margin-top:10px}.vd-grid{grid-template-columns:1fr}.vd-details,.vd-gateway-grid{grid-template-columns:1fr}.vd-action-body{padding:14px}}
-</style><script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script><script>(function(){document.querySelectorAll('.vd-confirm-form').forEach(form=>form.addEventListener('submit',function(e){e.preventDefault();Swal.fire({icon:'warning',title:'Please confirm',text:this.dataset.confirm,showCancelButton:true,confirmButtonText:'Continue',confirmButtonColor:'#147db7'}).then(r=>{if(r.isConfirmed)this.submit();});}));document.querySelectorAll('.vd-reject-form').forEach(form=>form.addEventListener('submit',function(e){if(!this.querySelector('[name=reason]').value.trim()){e.preventDefault();Swal.fire({icon:'info',title:'Reason required',text:'Tell the student what needs to be corrected.'});return;}e.preventDefault();Swal.fire({icon:'warning',title:'Reject this claim?',text:'The reason will be visible to the student.',showCancelButton:true,confirmButtonText:'Reject claim',confirmButtonColor:'#c74655'}).then(r=>{if(r.isConfirmed)this.submit();});}));document.querySelector('.vd-status-form')?.addEventListener('submit',function(e){const status=this.querySelector('[name=status]').value;const note=this.querySelector('[name=note]').value.trim();if(status==='rejected'&&!note){e.preventDefault();Swal.fire({icon:'info',title:'Reason required',text:'Add a reason before setting this claim to Rejected.'});return;}e.preventDefault();Swal.fire({icon:'warning',title:'Change claim stage?',text:'The student will see the updated stage on their payment-support page.',showCancelButton:true,confirmButtonText:'Save stage',confirmButtonColor:'#147db7'}).then(r=>{if(r.isConfirmed)this.submit();});});})();</script>
+@php
+    $claim = $paymentComplaint;
+    $gateway = $paymentComplaintGateway;
+    $labels = \App\Support\PaymentClaimProgress::LABELS;
+    $can = fn ($action) => \App\Support\PortalPermission::allows('/verify payments', $action);
+    $fund = $claim->sponsor === 'NELFUND';
+    $open = in_array($claim->status, \App\Support\PaymentClaimProgress::OPEN, true);
+    $verified = $claim->status === 'verified';
+    $amount = $fund ? $claim->amount_claimed : ($gateway['amount'] ?? null);
+    $money = fn ($value) => is_numeric($value) ? '₦'.number_format((float) $value, 2) : 'Not provided';
+    $backUrl = route('verify-payments.index');
+    $state = $gateway['state'] ?? '';
+    $results = ['paid'=>'Payment successful','pending'=>'Payment pending','review'=>'Check details','failed'=>'Payment not successful','unavailable'=>'Unable to check'];
+@endphp
+<div class="ps-work ps-stack">
+    @include('payment-support.ui')
+    <header class="ps-top">
+        <div><span class="ps-eyebrow">Verify Payments / Report #{{ $claim->id }}</span><h1>{{ $claim->service_label }}</h1>
+            <p>Sent {{ \Carbon\Carbon::parse($claim->created_at)->format('j M Y, g:i a') }} &middot; {{ $fund ? 'NELFUND' : 'Remita' }}</p></div>
+        <a href="{{ $backUrl }}" class="ps-btn" id="psBack">&larr; All reports</a>
+    </header>
+    @include('payment-support.messages')
+    <div class="ps-split">
+        <div class="ps-stack">
+            <section class="ps-box ps-stack">
+                <div class="ps-row"><h2>{{ $claim->student_name ?: 'Student' }}</h2><span class="ps-pill ps-{{ $claim->status }}">{{ $labels[$claim->status] }}</span></div>
+                <dl class="ps-facts">
+                    <div><dt>Student ID</dt><dd>{{ $claim->student_number ?: $claim->user_id }}</dd></div>
+                    <div><dt>Session and level</dt><dd>{{ $claim->session }} &middot; {{ $claim->level }} level</dd></div>
+                    <div><dt>{{ $fund ? 'NELFUND Tracking ID' : 'Remita reference (RRR)' }}</dt><dd class="ps-ref">{{ $claim->reference }}</dd></div>
+                    <div><dt>{{ $fund && ($verified || $claim->invoice_id) ? 'Checked amount' : 'Amount reported' }}</dt><dd>{{ $money($claim->amount_claimed) }}</dd></div>
+                    @if ($claim->student_note)<div class="ps-full"><dt>Student’s message</dt><dd style="white-space:pre-wrap">{{ $claim->student_note }}</dd></div>@endif
+                </dl>
+                @if ($claim->status === 'rejected')
+                    <div class="ps-banner ps-fail"><strong>Reason shown to the student</strong><br>{{ $claim->rejection_reason }}</div>
+                @endif
+            </section>
+            @if (!$fund)
+                <section class="ps-box ps-stack">
+                    <div class="ps-row"><h2>Remita payment details</h2>
+                        @if ($gateway)<span class="ps-pill {{ $state === 'paid' ? 'ps-approved' : 'ps-under_review' }}">{{ $results[$state] ?? 'Not confirmed' }}</span>@endif
+                    </div>
+                    @if ($gateway)
+                        @if (($gateway['reason'] ?? '') === 'service_mismatch')
+                            <div class="ps-banner ps-fail">The payment is for a different service. Do not approve this report.</div>
+                        @elseif ($state !== 'paid')
+                            <div class="ps-banner ps-warn">Remita has not confirmed this payment. Check the reference and try again later.</div>
+                        @endif
+                        <dl class="ps-facts">
+                            <div><dt>Amount from Remita</dt><dd>{{ $money($gateway['amount'] ?? null) }}</dd></div>
+                            @foreach (['rrr'=>'RRR','payerName'=>'Payer','paymentDate'=>'Payment date','paymentChannel'=>'Payment method','orderId'=>'Order number','serviceTypeId'=>'Service number','status'=>'Remita status code','payerEmail'=>'Payer email','payerPhone'=>'Payer phone'] as $key => $label)
+                                <div><dt>{{ $label }}</dt><dd>{{ ($gateway[$key] ?? '') !== '' ? $gateway[$key] : 'Not provided' }}</dd></div>
+                            @endforeach
+                        </dl>
+                    @else
+                        <p class="ps-muted">Check the RRR to see the amount, payer and other details available from Remita.</p>
+                    @endif
+                </section>
+            @endif
+            <section class="ps-box ps-stack ps-log">
+                <h2>Review history</h2>
+                <ol class="ps-history">
+                    @foreach ($paymentComplaintEvents as $event)
+                        <li>
+                            <strong>{{ $event->action === 'gateway_check' ? 'Remita check' : ($labels[$event->to_status] ?? 'Report updated') }}</strong>
+                            <small>{{ $event->actor_name }} &middot; {{ \Carbon\Carbon::parse($event->created_at)->format('j M Y, g:i a') }}</small>
+                            @if ($event->note)<p>{{ $event->note }}</p>@endif
+                        </li>
+                    @endforeach
+                </ol>
+            </section>
+        </div>
+        <aside class="ps-box ps-stack ps-review">
+            <h2>{{ $open ? 'Review payment' : 'Decision' }}</h2>
+            @if ($claim->invoice_id)
+                <div class="ps-banner ps-success"><strong>Invoice #{{ $claim->invoice_id }} &middot; {{ $money($amount) }}</strong><br>This payment is in the student’s history.</div>
+            @elseif ($open)
+                @if ($verified)
+                    <div class="ps-banner"><small>Amount to record</small><strong style="font-size:24px">{{ $money($amount) }}</strong><br>Confirm the student, payment service and session before approval.</div>
+                    @if ($can('approve'))
+                        <form method="post" action="{{ route('verify-payments.approve', $claim->id) }}" data-title="Approve this payment?"
+                              data-confirm="Add {{ $money($amount) }} to {{ $claim->student_number }} for {{ $claim->service_label }}, {{ $claim->session }}?">
+                            @csrf
+                            <button class="ps-btn ps-good" type="submit">Approve payment</button>
+                        </form>
+                    @else
+                        <p>Waiting for an authorised officer to approve the payment.</p>
+                    @endif
+                @elseif ($can('verify'))
+                    <form class="ps-stack" method="post" action="{{ route('verify-payments.verify', $claim->id) }}"
+                          data-title="{{ $fund ? 'Confirm this payment?' : 'Check this RRR?' }}"
+                          data-confirm="{{ $fund ? 'Confirm that the NELFUND record matches this student, session and amount.' : 'We’ll check this reference with Remita. No payment will be added until approval.' }}">
+                        @csrf
+                        @if ($fund)
+                            <div class="ps-banner">Compare the student ID, session and Tracking ID with your NELFUND records. The portal cannot check this ID for you.</div>
+                            <label>Amount shown by NELFUND (₦)
+                                <input type="number" class="ps-input" name="amount" value="{{ old('amount') }}" min="0.01" max="100000000" step="0.01" inputmode="decimal" required placeholder="Enter the confirmed amount">
+                            </label>
+                            <label class="ps-check"><input type="checkbox" name="checked_record" value="1" required>I checked the student, session, Tracking ID and amount.</label>
+                        @else
+                            <p>Check the RRR first. Compare the details from Remita with the student’s report before approval.</p>
+                        @endif
+                        <button type="submit" class="ps-btn ps-main">{{ $fund ? 'Mark as verified' : ($gateway ? 'Check RRR again' : 'Check RRR with Remita') }}</button>
+                    </form>
+                @else
+                    <p>This report needs to be checked by a verification officer.</p>
+                @endif
+                @if ($can('reject'))
+                    <details class="ps-line" @if ($errors->has('reason')) open @endif>
+                        <summary style="color:#a0263d">Reject report</summary>
+                        <form method="post" class="ps-stack" action="{{ route('verify-payments.reject', $claim->id) }}" data-danger="1"
+                              data-title="Reject report #{{ $claim->id }}?" data-confirm="The student will see your reason on their dashboard.">
+                            @csrf
+                            <label>Reason for the student<textarea name="reason" class="ps-input" required minlength="3" maxlength="2000" rows="4" placeholder="Explain what is wrong and what to do next.">{{ old('reason') }}</textarea></label>
+                            <button type="submit" class="ps-btn ps-danger">Reject report</button>
+                        </form>
+                    </details>
+                @endif
+            @else
+                <p>You can reopen this report if it needs another check.</p>
+            @endif
+            @if (!$claim->invoice_id && $can('status'))
+                <details class="ps-line">
+                    <summary>{{ $open ? 'Change review status' : 'Reopen report' }}</summary>
+                    <form method="post" action="{{ route('verify-payments.status', $claim->id) }}" class="ps-stack"
+                          data-title="Update this report?" data-confirm="The student will see the new status. If verified, the payment will need to be checked again.">
+                        @csrf
+                        <label>New status<select class="ps-input" name="status" required>
+                            <option value="">Choose a status</option>
+                            @foreach (['submitted','under_review'] as $stage)
+                                @if ($claim->status !== $stage)<option value="{{ $stage }}">{{ $labels[$stage] }}</option>@endif
+                            @endforeach
+                        </select></label>
+                        <label>Internal note (optional)<textarea class="ps-input" name="note" maxlength="2000" rows="2">{{ old('note') }}</textarea></label>
+                        <button type="submit" class="ps-btn">Save status</button>
+                    </form>
+                </details>
+            @endif
+        </aside>
+    </div>
+</div>
+<style>
+.ps-work .ps-review .ps-btn{width:100%}
+@media(max-width:1079px){.ps-work .ps-split>div:first-child{display:contents}.ps-work .ps-log{order:3}}
+</style>
+<script>
+(function(){
+    const link = document.getElementById('psBack');
+    if (!document.referrer) return;
+    const from = new URL(document.referrer);
+    if (from.origin === location.origin && from.pathname === new URL(link.href).pathname) {
+        link.href = from.href;
+        sessionStorage.setItem('payment-list-' + location.pathname, from.href);
+    } else {
+        const previous = sessionStorage.getItem('payment-list-' + location.pathname);
+        if (previous && new URL(previous).origin === location.origin && new URL(previous).pathname === new URL(link.href).pathname) link.href = previous;
+    }
+})();
+</script>

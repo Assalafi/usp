@@ -36,6 +36,7 @@
 
 <!-- page js -->
 {{-- @yield('page_js') --}}
+@if (!in_array($page ?? '', ['payment issues', 'verify payments', 'verify payment detail'], true))
 @if (session('success'))
     <script>
         swal("", "{{ session('success') }}", "success");
@@ -50,6 +51,7 @@
     <script>
         swal("Oops!!!", "{{ session('error') }}", "error");
     </script>
+@endif
 @endif
 <script>
     var mainbody = document.getElementById('mainbody');

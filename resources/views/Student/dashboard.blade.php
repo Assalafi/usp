@@ -73,6 +73,16 @@
             </div>
         </section>
 
+        @php
+            $myReports = \App\Support\PaymentClaimProgress::forStudent((string) session('id'), true);
+        @endphp
+        @if ($myReports->isNotEmpty())
+            <div class="ps-work" style="max-width:none;margin:18px 0">
+                @include('payment-support.ui')
+                @include('payment-support.progress', ['reports' => $myReports, 'compact' => true])
+            </div>
+        @endif
+
         @if (!empty($idCardStatus))
             <section class="ug-id-card-status {{ $idCardStatus['stage'] === 'rejected' ? 'is-rejected' : '' }}" data-id-card-status="{{ $idCardStatus['stage'] }}" data-id-card-session="{{ $idCardStatus['session'] }}" data-id-card-version="{{ md5(($idCardStatus['verification_status'] ?? '') . '|' . ($idCardStatus['approval_status'] ?? '') . '|' . ($idCardStatus['comment'] ?? '')) }}">
                 <div class="ug-id-card-status-main">
@@ -156,6 +166,11 @@
                     <a href="{{ url('/student course registration') }}" class="ug-activity-item"><span class="ug-activity-icon blue"><i class="fas fa-layer-group"></i></span><span><strong>Course registration</strong><small>{{ $registeredCount ? $registeredCount . ' courses across ' . max(1, $registrationSemesters->count()) . ' semester(s)' : 'No courses registered yet' }}</small></span><i class="fas fa-chevron-right ug-chevron"></i></a>
                     <a href="{{ url('/student-result') }}" class="ug-activity-item"><span class="ug-activity-icon purple"><i class="fas fa-file-signature"></i></span><span><strong>Approved results</strong><small>{{ $resultCourses ? $resultCourses . ' approved course result(s)' : 'Results are not published yet' }}{{ $lastResultUpdate ? ' · Updated ' . date('d M Y', strtotime($lastResultUpdate)) : '' }}</small></span><i class="fas fa-chevron-right ug-chevron"></i></a>
                     <a href="{{ url('/payment') }}" class="ug-activity-item"><span class="ug-activity-icon green"><i class="fas fa-receipt"></i></span><span><strong>Payments</strong><small>{{ $pendingPayments ? $formatMoney($pendingAmount) . ' pending' : 'No pending payments' }}</small></span><i class="fas fa-chevron-right ug-chevron"></i></a>
+                    <a href="{{ route('payment-issues.index') }}{{ $myReports->isNotEmpty() ? '#reports' : '' }}" class="ug-activity-item">
+                        <span class="ug-activity-icon blue"><i class="fas fa-life-ring"></i></span>
+                        <span><strong>Payment support</strong><small>{{ $myReports->isEmpty() ? 'Report a missing payment' : 'Check your reports or send a new one' }}</small></span>
+                        <i class="fas fa-chevron-right ug-chevron"></i>
+                    </a>
                 </div>
             </section>
         <section class="ug-panel ug-results-panel">

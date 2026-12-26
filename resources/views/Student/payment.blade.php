@@ -290,7 +290,7 @@
                 @if (!$isAlumni && !$isStaff)
                     <a class="payment-action-card payment-complaint-action" href="{{ route('payment-issues.index') }}">
                         <span class="action-icon action-red"><i class="fas fa-triangle-exclamation"></i></span>
-                        <span><strong>Report a missing payment</strong><small>Tell the accounts office when a payment is not reflecting</small></span>
+                        <span><strong>Missing a payment?</strong><small>Report a payment or check an earlier report</small></span>
                         <i class="fas fa-chevron-right action-chevron"></i>
                     </a>
                 @endif

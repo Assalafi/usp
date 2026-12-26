@@ -37,7 +37,7 @@
                     <span class="pcoded-mtext">Profile</span>
                 </a>
             </li>
-            <li class="nav-item @if ($page == 'payment') active @endif">
+            <li class="nav-item @if (in_array($page, ['payment','payment issues'], true)) active @endif">
                 <a href="/payment" class="nav-link">
                     <span class="pcoded-micon"><i class="fas fa-credit-card"></i></span>
                     <span class="pcoded-mtext">Payments</span>

@@ -176,6 +176,7 @@ class EnsureStudentProfileSubmitted
         return $path === 'student-fee-clearance'
             || $path === 'school-fees'
             || $path === 'payment'
+            || $path === 'payment-issues'
             || $path === 'make-payment'
             || $path === 'verify'
             || $request->is('invoices/*')

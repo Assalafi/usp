@@ -3,6 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Support\PortalPermission;
+use App\Support\PaymentClaimProgress;
+use App\Services\NelfundPaymentService;
+use Illuminate\Validation\ValidationException;
+use Illuminate\Validation\Rule;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -10,20 +14,20 @@ use Illuminate\Support\Facades\Schema;
 
 class PaymentComplaintController extends Controller
 {
-    private const STATUSES = ['submitted', 'under_review', 'verified', 'approved', 'rejected'];
-    private const UNRESOLVED = ['submitted', 'under_review', 'verified'];
+    private const REVIEW_STAGES = ['submitted', 'under_review'];
+    private const UNRESOLVED = PaymentClaimProgress::OPEN;
 
     private function requireStudent(): void
     {
         abort_unless(session()->has('log') && session('id'), 401);
-        abort_unless(in_array(strtolower((string) session('accType')), ['student', 'alumni'], true), 403);
+        abort_unless(session('accType') === 'Student', 403);
     }
 
     private function requireAdminAction(string $action = 'view'): void
     {
         abort_unless(session()->has('log'), 401);
-        if (strtolower((string) session('accType')) === 'admin') return;
-        abort_unless(PortalPermission::allows('/verify payments', $action), 403, 'You do not have permission to manage payment claims.');
+        abort_unless(in_array(session('accType'), ['Staff', 'Admin'], true), 403);
+        abort_unless(PortalPermission::allows('/verify payments', $action), 403, 'You do not have permission to manage payment reports.');
     }
 
     private function profile(string $userId): ?object
@@ -81,62 +85,59 @@ class PaymentComplaintController extends Controller
         return collect($this->services())->first(fn (array $item) => trim((string) ($item['key'] ?? '')) === $key);
     }
 
-    private function queuePosition(object $complaint): int
-    {
-        return (int) DB::table('payment_complaints')
-            ->whereIn('status', self::UNRESOLVED)
-            ->where('id', '<=', $complaint->id)->count();
-    }
-
-    public function studentIndex(Request $request)
+    public function studentIndex()
     {
         $this->requireStudent();
-        $userId = (string) session('id');
-        $profile = $this->profile($userId);
-        $complaints = DB::table('payment_complaints')->where('user_id', $userId)->orderByDesc('id')->get();
-        $unresolved = $complaints->whereIn('status', self::UNRESOLVED);
-        $queue = $unresolved->mapWithKeys(fn ($item) => [$item->id => $this->queuePosition($item)]);
-
+        $complaints = PaymentClaimProgress::forStudent((string) session('id'));
         return view('main', [
             'page' => 'payment issues', 'title' => 'Payment Issues',
-            'paymentComplaintProfile' => $profile,
             'paymentComplaintServices' => $this->services(),
             'paymentComplaintSessions' => $this->sessions(),
             'paymentComplaints' => $complaints,
-            'paymentComplaintQueue' => $queue,
         ]);
     }
 
     public function store(Request $request)
     {
         $this->requireStudent();
-        $sponsor = strtoupper(trim((string) $request->input('sponsor')));
+        if ($request->input('sponsor') === 'SELF' && is_string($request->input('reference'))) {
+            $request->merge(['reference' => preg_replace('/[ -]/', '', $request->input('reference'))]);
+        }
+        $sponsor = $request->input('sponsor');
         $referenceRules = $sponsor === 'NELFUND'
             // NELFUND tracking IDs are not Remita RRRs and may be longer than
             // 20 characters. Accept the formats copied from the NELFUND portal.
             ? ['required', 'string', 'max:120', 'regex:/^[A-Za-z0-9#][A-Za-z0-9 ._\/:#\-]{2,119}$/']
-            : ['required', 'regex:/^\d{12}$/'];
+            : ['required', 'string', 'regex:/^[0-9]{12}$/D'];
         $validated = $request->validate([
-            'service_key' => ['required', 'string', 'max:80'],
+            'service_key' => ['required', 'string', 'max:80', Rule::in(array_column($this->services(), 'key'))],
             'sponsor' => ['required', 'in:SELF,NELFUND'],
-            'session' => ['required', 'string', 'max:30'],
+            'session' => ['required', 'string', 'max:30', Rule::in($this->sessions())],
             'level' => ['required', 'regex:/^[1-7]00$/'],
             'reference' => $referenceRules,
             'amount_claimed' => ['nullable', 'numeric', 'min:0.01', 'max:100000000'],
             'student_note' => ['nullable', 'string', 'max:2000'],
             'agreement' => ['accepted'],
         ], [
-            'agreement.accepted' => 'Confirm that this payment claim is genuine before submitting it.',
+            'service_key.in' => 'Choose a payment service from the list.',
+            'session.in' => 'Choose an academic session from the list.',
+            'level.required' => 'Choose your level for the selected session.',
+            'sponsor.required' => 'Tell us who paid.',
+            'reference.required' => $sponsor === 'NELFUND' ? 'Enter your NELFUND Tracking ID.' : 'Enter the RRR on your Remita receipt.',
+            'agreement.accepted' => 'Please confirm that the payment details are correct.',
+            'amount_claimed.numeric' => 'Enter the amount in numbers, without commas or the naira sign.',
             'reference.regex' => $sponsor === 'NELFUND' ? 'Enter the Tracking ID exactly as shown in the NELFUND portal.' : 'Enter the 12-digit Remita RRR.',
+        ], [
+            'service_key' => 'payment service', 'reference' => $sponsor === 'NELFUND' ? 'Tracking ID' : 'RRR',
+            'amount_claimed' => 'amount paid', 'student_note' => 'message',
         ]);
 
         $service = $this->service(trim((string) $validated['service_key']));
-        abort_unless($service, 422, 'Select an active payment service.');
-        abort_unless(in_array($validated['session'], $this->sessions(), true), 422, 'Choose a valid academic session.');
+        if (!$service) return back()->withInput()->withErrors(['service_key'=>'Please choose an available payment service.']);
         $reference = trim((string) $validated['reference']);
         $existing = DB::table('payment_complaints')->whereRaw('LOWER(TRIM(reference)) = ?', [strtolower($reference)])
             ->whereIn('status', self::UNRESOLVED)->first();
-        if ($existing) return back()->withInput()->withErrors(['reference' => 'This payment reference already has an unresolved claim.']);
+        if ($existing) return back()->withInput()->withErrors(['reference' => 'We’re already checking this reference. Please don’t submit it again.']);
 
         $profile = $this->profile((string) session('id'));
         $id = DB::table('payment_complaints')->insertGetId([
@@ -152,24 +153,28 @@ class PaymentComplaintController extends Controller
             'created_at' => now(), 'updated_at' => now(),
         ]);
         $complaint = DB::table('payment_complaints')->where('id', $id)->first();
-        $this->recordEvent($complaint, 'submitted', null, 'submitted', 'Student submitted a payment claim.');
-        return redirect()->route('payment-issues.index')->with('success', 'Your payment claim has been submitted. Keep this page to follow its progress.');
+        $this->recordEvent($complaint, 'submitted', null, 'submitted', 'Student sent a report.');
+        return redirect()->to(route('payment-issues.index') . '#reports')->with('success', 'Report #' . $id . ' received. You can follow it here or on your dashboard.');
     }
 
     public function adminIndex(Request $request)
     {
         $this->requireAdminAction('view');
-        $filters = [
-            'status' => trim((string) $request->query('status', '')),
-            'sponsor' => trim((string) $request->query('sponsor', '')),
-            'session' => trim((string) $request->query('session', '')),
-            'search' => trim((string) $request->query('search', '')),
-        ];
-        $query = DB::table('payment_complaints');
+        $filters = array_map(function ($value) {
+            return is_string($value) ? mb_substr(trim($value), 0, 120) : '';
+        }, array_merge(array_fill_keys(['status','sponsor','session','search'], ''), $request->only(['status','sponsor','session','search'])));
+        $query = DB::table('payment_complaints as c')->select('c.*')
+            ->selectSub(DB::table('payment_complaints as earlier')->whereIn('earlier.status', self::UNRESOLVED)
+                ->whereColumn('earlier.id', '<=', 'c.id')->selectRaw('COUNT(*)'), 'position');
         $query->when($filters['status'] !== '', fn ($q) => $q->where('status', $filters['status']));
         $query->when($filters['sponsor'] !== '', fn ($q) => $q->where('sponsor', $filters['sponsor']));
         $query->when($filters['session'] !== '', fn ($q) => $q->where('session', $filters['session']));
         $query->when($filters['search'] !== '', function ($q) use ($filters) {
+            // A leading # can be part of a NELFUND ID, not just a report number.
+            if (preg_match('/^report\s*#?([0-9]{1,18})$/iD', $filters['search'], $match)) {
+                $q->where('c.id', $match[1]);
+                return;
+            }
             $term = '%' . $filters['search'] . '%';
             $q->where(function ($inner) use ($term) {
                 $inner->where('student_name', 'like', $term)->orWhere('student_number', 'like', $term)->orWhere('reference', 'like', $term);
@@ -178,7 +183,7 @@ class PaymentComplaintController extends Controller
         $counts = DB::table('payment_complaints')->select('status', DB::raw('COUNT(*) as total'))->groupBy('status')->pluck('total', 'status');
         return view('main', [
             'page' => 'verify payments', 'title' => 'Verify Payments',
-            'paymentComplaintRows' => $query->orderByRaw("FIELD(status, 'submitted','under_review','verified','approved','rejected')")->orderBy('id')->paginate(25)->withQueryString(),
+            'paymentComplaintRows' => $query->orderByRaw("CASE WHEN status IN ('submitted','under_review','verified') THEN 0 ELSE 1 END")->orderBy('id')->paginate(25)->withQueryString(),
             'paymentComplaintFilters' => $filters, 'paymentComplaintCounts' => $counts,
             'paymentComplaintSessions' => $this->sessions(), 'paymentComplaintServices' => $this->services(),
         ]);
@@ -189,10 +194,10 @@ class PaymentComplaintController extends Controller
         $this->requireAdminAction('view');
         $complaint = DB::table('payment_complaints')->where('id', $id)->first();
         abort_unless($complaint, 404);
-        $events = Schema::hasTable('payment_complaint_events') ? DB::table('payment_complaint_events')->where('complaint_id', $id)->orderBy('created_at')->get() : collect();
+        $events = Schema::hasTable('payment_complaint_events') ? DB::table('payment_complaint_events')->where('complaint_id', $id)->orderByDesc('id')->get() : collect();
         $gateway = json_decode((string) ($complaint->gateway_response ?? ''), true) ?: [];
         return view('main', [
-            'page' => 'verify payment detail', 'title' => 'Payment Claim Review',
+            'page' => 'verify payment detail', 'title' => 'Review payment',
             'paymentComplaint' => $complaint, 'paymentComplaintEvents' => $events,
             'paymentComplaintGateway' => $gateway, 'paymentComplaintServices' => $this->services(),
         ]);
@@ -203,10 +208,18 @@ class PaymentComplaintController extends Controller
         $this->requireAdminAction('verify');
         $complaint = DB::table('payment_complaints')->where('id', $id)->first();
         abort_unless($complaint, 404);
+        if (!in_array($complaint->status, self::REVIEW_STAGES, true)) {
+            return back()->with('error', 'This report has already been reviewed. Refresh to see the latest update.');
+        }
         if ($complaint->sponsor === 'NELFUND') {
-            DB::table('payment_complaints')->where('id', $id)->update(['status' => 'verified', 'verified_by' => session('id'), 'verified_at' => now(), 'updated_at' => now(), 'admin_note' => trim((string) $request->input('note')) ?: null]);
-            $this->recordEvent($complaint, 'verified', $complaint->status, 'verified', 'NELFUND Tracking ID reviewed manually; no gateway API is configured.');
-            return back()->with('success', 'NELFUND claim marked verified for approval.');
+            $request->validate(['amount' => 'required|numeric|min:0.01|max:100000000|regex:/^[0-9]+(\.[0-9]{1,2})?$/D', 'checked_record' => 'accepted'], [
+                'amount.required' => 'Enter the amount shown in the NELFUND record.',
+                'amount.regex' => 'Enter an amount with no more than two decimal places.',
+                'checked_record.accepted' => 'Please check the student, Tracking ID and amount against the NELFUND records.',
+            ]);
+            return $this->saveCheck($complaint, [
+                'amount_claimed' => round((float) $request->input('amount'), 2),
+            ], 'verified', 'Tracking ID checked against NELFUND records.');
         }
         try {
             $gateway = app(\App\Services\RemitaVerificationService::class)->lookupReference(
@@ -225,127 +238,172 @@ class PaymentComplaintController extends Controller
         if ($serviceMismatch) {
             $state = 'review';
             $gateway['reason'] = 'service_mismatch';
+            $gateway['state'] = $state;
         }
-        DB::table('payment_complaints')->where('id', $id)->update([
-            'gateway_response' => json_encode($gateway, JSON_UNESCAPED_SLASHES),
-            'status' => $state === 'paid' ? 'verified' : 'under_review',
-            'verified_by' => $state === 'paid' ? session('id') : null,
-            'verified_at' => $state === 'paid' ? now() : null,
-            'admin_note' => trim((string) ($request->input('note') ?: '')) ?: null,
-            'updated_at' => now(),
-        ]);
-        $fresh = DB::table('payment_complaints')->where('id', $id)->first();
-        $this->recordEvent($fresh, 'gateway_check', $complaint->status, $fresh->status, 'Remita check: ' . $state, $gateway);
-        if ($serviceMismatch) return back()->with('error', 'Remita confirmed the reference, but it belongs to a different payment service. It remains under review.');
-        if ($state === 'paid') return back()->with('success', 'Remita confirmed the RRR. The claim is ready for approval.');
-        return back()->with('error', 'Remita did not confirm a successful payment. The claim remains under review.');
+        return $this->saveCheck($complaint, [
+            'gateway_response' => json_encode($gateway, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE),
+        ], 'gateway_check', 'Remita check: ' . $state, $gateway);
     }
 
-    private function approveOne(object $complaint, ?float $amount = null, bool $allowUnverified = false): void
+    // Do not hold a database lock while waiting for Remita. Recheck after the
+    // lookup so a delayed response cannot overwrite another officer’s decision.
+    private function saveCheck(object $original, array $fields, string $action, string $note, array $gateway = [])
     {
-        if (!in_array($complaint->status, $allowUnverified ? ['submitted', 'under_review', 'verified'] : ['verified'], true)) {
-            throw new \RuntimeException('Only a verified claim can be approved.');
-        }
-        $service = $this->service((string) $complaint->service_key);
-        if (!$service) throw new \RuntimeException('The payment service is no longer active.');
-        $gateway = json_decode((string) ($complaint->gateway_response ?? ''), true) ?: [];
-        $invoiceAmount = $amount ?: (float) ($complaint->amount_claimed ?: ($gateway['amount'] ?? 0));
-        if ($invoiceAmount <= 0) throw new \RuntimeException('Enter the payment amount before approving this claim.');
-        if (DB::table('invoices')->where('username', $complaint->user_id)->where('session', $complaint->session)->where('rrr', $complaint->reference)->exists()) {
-            throw new \RuntimeException('This payment reference is already recorded for the selected student.');
-        }
-        $profile = $this->profile((string) $complaint->user_id);
-        $description = $complaint->service_key === 'school_fees' ? 'UNIVERSITY OF MAIDUGURI-1000127 FEES' : ($complaint->service_label ?: 'Payment');
-        $invoiceId = DB::table('invoices')->insertGetId([
-            'username' => $complaint->user_id, 'name' => $profile->fullname ?? $complaint->student_name,
-            'email' => $profile->contact_email ?? $profile->home_email ?? null,
-            'phone' => $profile->contact_phone ?? $profile->home_phone ?? $profile->account_phone ?? null,
-            'amount' => $invoiceAmount, 'base_amount' => $invoiceAmount, 'surcharge_amount' => 0,
-            'rrr' => $complaint->reference, 'orderId' => $gateway['orderId'] ?? ('CLAIM-' . $complaint->id),
-            'description' => $description, 'payment_method' => $complaint->sponsor === 'NELFUND' ? 'NELFUND' : 'Claim',
-            'status' => 'Paid', 'rrr_status' => $complaint->sponsor === 'NELFUND' ? 'NELFUND_MANUAL' : '00',
-            'serviceTypeId' => $gateway['serviceTypeId'] ?? ($service['service_type_id'] ?? null),
-            'fees_type' => $complaint->sponsor === 'NELFUND' ? 'nelfund' : 'Self Sponsor',
-            'amount_type' => $complaint->sponsor === 'NELFUND' ? 'nelfund' : 'Student',
-            'session' => $complaint->session, 'faculty' => $profile->faculty ?? null,
-            'department' => $profile->department ?? null, 'program' => $profile->program ?? null,
-            'level' => $complaint->level ?: ($profile->level ?? null),
-            'created_at' => now(), 'updated_at' => now(),
-        ]);
-        DB::table('payment_complaints')->where('id', $complaint->id)->update([
-            'status' => 'approved', 'invoice_id' => $invoiceId, 'approved_by' => session('id'), 'approved_at' => now(),
-            'updated_at' => now(), 'amount_claimed' => $invoiceAmount,
-        ]);
-        $fresh = DB::table('payment_complaints')->where('id', $complaint->id)->first();
-        $this->recordEvent($fresh, 'approved', $complaint->status, 'approved', 'Paid invoice created from approved payment claim.', ['invoice_id' => $invoiceId, 'amount' => $invoiceAmount]);
+        return DB::transaction(function () use ($original, $fields, $action, $note, $gateway) {
+            $current = DB::table('payment_complaints')->where('id', $original->id)->lockForUpdate()->first();
+            if (!$current || $current->status !== $original->status || $current->invoice_id
+                || $current->updated_at !== $original->updated_at) {
+                return back()->with('error', 'Another officer updated this report. Please check the latest details.');
+            }
+            $manual = $current->sponsor === 'NELFUND';
+            $paid = $manual || ($gateway['state'] ?? null) === 'paid';
+            $stage = $paid ? 'verified' : 'under_review';
+            DB::table('payment_complaints')->where('id', $current->id)->update($fields + [
+                'status' => $stage, 'verified_by' => $paid ? session('id') : null,
+                'verified_at' => $paid ? now() : null, 'updated_at' => now(),
+            ]);
+            $this->recordEvent($current, $action, $current->status, $stage, $note, $manual ? $fields : $gateway);
+            if ($paid) return back()->with('success', ($manual ? 'NELFUND record checked.' : 'Remita confirmed the payment.') . ' This report is ready for approval.');
+            $message = [
+                'review' => 'Check the details from Remita before continuing.',
+                'pending' => 'The payment is still pending. Please check again later.',
+                'unavailable' => 'Remita is unavailable. Please try again later.',
+            ][$gateway['state'] ?? ''] ?? 'Remita did not confirm payment. The report is still under review.';
+            return back()->with('error', $message);
+        });
+    }
+
+    private function approveOne(int $id): void
+    {
+        DB::transaction(function () use ($id) {
+            $complaint = DB::table('payment_complaints')->where('id', $id)->lockForUpdate()->first();
+            if (!$complaint || $complaint->status !== 'verified' || !$complaint->verified_at || $complaint->invoice_id) {
+                throw new \DomainException('Please verify this report before approving it.');
+            }
+            $service = $this->service($complaint->service_key);
+            if (!$service) throw new \DomainException('This payment service is no longer available.');
+            $fund = $complaint->sponsor === 'NELFUND';
+            $gateway = $fund ? [] : (json_decode((string) $complaint->gateway_response, true) ?: []);
+            if (!$fund && (($gateway['state'] ?? '') !== 'paid' || ($gateway['rrr'] ?? '') !== $complaint->reference
+                || (!empty($gateway['serviceTypeId']) && $gateway['serviceTypeId'] !== (string) $service['service_type_id']))) {
+                throw new \DomainException('Check this reference with Remita again before approval.');
+            }
+            $amount = round((float) ($fund ? $complaint->amount_claimed : ($gateway['amount'] ?? 0)), 2);
+            if ($amount <= 0) throw new \DomainException('Check the amount before approving this report.');
+
+            // The invoice reference is unique and limited to 20 characters. Keep the full
+            // NELFUND ID on the report and order, never truncate two IDs to the same prefix.
+            $ref = $complaint->reference;
+            $rrr = strlen($ref) <= 20 ? $ref : 'NF-' . substr(hash('sha256', strtolower($ref)), 0, 17);
+            if (DB::table('invoices')->where('rrr', $rrr)->exists()) {
+                throw new \DomainException('An invoice already uses this reference. Check the existing invoice before continuing.');
+            }
+            if ($fund && $complaint->service_key === 'school_fees' && DB::table('invoices')
+                ->where('username', $complaint->user_id)->where('session', $complaint->session)
+                ->where('fees_type', 'nelfund')->where('description', NelfundPaymentService::DESCRIPTION)
+                ->whereIn('status', NelfundPaymentService::PAID)->exists()) {
+                throw new \DomainException('This student already has NELFUND funding for this session. Check the existing payment first.');
+            }
+            $profile = $this->profile($complaint->user_id);
+            if (!$profile) throw new \DomainException('The student account could not be found.');
+            $description = [
+                'school_fees' => NelfundPaymentService::DESCRIPTION,
+                'id_card' => 'ID CARDS',
+                'change_of_course' => 'CHANGE OF COURSE FEE',
+                'inter_university_transfer' => 'INTER-UNIVERSITY TRANSFER FEE',
+            ][$complaint->service_key] ?? $complaint->service_label;
+            $invoiceId = DB::table('invoices')->insertGetId([
+                'username' => $complaint->user_id, 'name' => $profile->fullname ?? $complaint->student_name,
+                'email' => $profile->contact_email ?? $profile->home_email ?? '',
+                'phone' => $profile->contact_phone ?? $profile->home_phone ?? $profile->account_phone ?? '',
+                'amount' => $amount, 'base_amount' => $amount, 'surcharge_amount' => 0,
+                'rrr' => $rrr, 'orderId' => $gateway['orderId'] ?? $ref,
+                'description' => $description, 'payment_method' => $fund ? 'Upload' : 'Remita',
+                'status' => 'Paid', 'rrr_status' => $fund ? 'NELFUND_MANUAL' : $gateway['status'],
+                'serviceTypeId' => ($gateway['serviceTypeId'] ?? null) ?: $service['service_type_id'],
+                'fees_type' => $fund ? 'nelfund' : 'Self Sponsor', 'amount_type' => $fund ? 'nelfund' : 'Student',
+                'session' => $complaint->session, 'faculty' => $profile->faculty ?? null,
+                'department' => $profile->department ?? null, 'program' => $profile->program ?? null,
+                'level' => $complaint->level, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            DB::table('payment_complaints')->where('id', $id)->update([
+                'status' => 'approved', 'invoice_id' => $invoiceId, 'approved_by' => session('id'),
+                'approved_at' => now(), 'updated_at' => now(),
+            ]);
+            $this->recordEvent($complaint, 'approved', 'verified', 'approved', 'Payment added to the student’s history.', ['invoice_id' => $invoiceId, 'amount' => $amount]);
+        });
+    }
+
+    private function approvalError(\Throwable $error): string
+    {
+        if ($error instanceof \DomainException) return $error->getMessage();
+        report($error);
+        return 'We could not save this payment. Check the payment history before trying again.';
     }
 
     public function approve(Request $request, int $id)
     {
         $this->requireAdminAction('approve');
-        $complaint = DB::table('payment_complaints')->where('id', $id)->first();
-        abort_unless($complaint, 404);
         try {
-            $amount = $request->filled('amount') ? (float) $request->input('amount') : null;
-            $this->approveOne($complaint, $amount, false);
-            return back()->with('success', 'Claim approved and the paid payment record was created.');
-        } catch (\Throwable $exception) {
-            return back()->withInput()->with('error', $exception->getMessage());
+            $this->approveOne($id);
+            return back()->with('success', 'Payment approved and added to the student’s history.');
+        } catch (\Throwable $error) {
+            return back()->with('error', $this->approvalError($error));
         }
     }
 
     public function reject(Request $request, int $id)
     {
         $this->requireAdminAction('reject');
-        $request->validate(['reason' => ['required', 'string', 'min:3', 'max:2000']]);
-        $complaint = DB::table('payment_complaints')->where('id', $id)->first();
-        abort_unless($complaint, 404);
-        DB::table('payment_complaints')->where('id', $id)->update(['status' => 'rejected', 'rejection_reason' => trim((string) $request->reason), 'rejected_by' => session('id'), 'rejected_at' => now(), 'updated_at' => now()]);
-        $fresh = DB::table('payment_complaints')->where('id', $id)->first();
-        $this->recordEvent($fresh, 'rejected', $complaint->status, 'rejected', trim((string) $request->reason));
-        return back()->with('success', 'Payment claim rejected and the reason was sent to the student.');
+        $request->validate(['reason' => ['required', 'string', 'min:3', 'max:2000']], [
+            'reason.required' => 'Please tell the student why you cannot approve this report.',
+        ]);
+        return $this->changeStage($id, 'rejected', trim($request->reason));
     }
 
     public function updateStatus(Request $request, int $id)
     {
         $this->requireAdminAction('status');
-        $request->validate(['status' => ['required', 'in:' . implode(',', self::STATUSES)], 'note' => ['nullable', 'string', 'max:2000'], 'amount' => ['nullable', 'numeric', 'min:0.01', 'max:100000000']]);
-        if ($request->status === 'rejected') return $this->reject($request->merge(['reason' => $request->input('note')]), $id);
-        if ($request->status === 'approved') {
-            $complaint = DB::table('payment_complaints')->where('id', $id)->first();
-            abort_unless($complaint, 404);
-            try {
-                $this->approveOne($complaint, $request->filled('amount') ? (float) $request->input('amount') : null, true);
-                return back()->with('success', 'Payment claim stage updated and the paid record was created.');
-            } catch (\Throwable $exception) {
-                return back()->withInput()->with('error', $exception->getMessage());
+        $request->validate(['status' => ['required', 'in:' . implode(',', self::REVIEW_STAGES)], 'note' => ['nullable', 'string', 'max:2000']]);
+        return $this->changeStage($id, $request->status, $request->input('note'));
+    }
+
+    private function changeStage(int $id, string $stage, ?string $note)
+    {
+        return DB::transaction(function () use ($id, $stage, $note) {
+            $claim = DB::table('payment_complaints')->where('id', $id)->lockForUpdate()->first();
+            abort_unless($claim, 404);
+            if ($claim->invoice_id || $claim->status === 'approved') {
+                return back()->with('error', 'This payment has already been recorded. Changing a report cannot reverse a payment.');
             }
-        }
-        $complaint = DB::table('payment_complaints')->where('id', $id)->first();
-        abort_unless($complaint, 404);
-        DB::table('payment_complaints')->where('id', $id)->update(['status' => $request->status, 'admin_note' => trim((string) $request->input('note')) ?: null, 'updated_at' => now()]);
-        $fresh = DB::table('payment_complaints')->where('id', $id)->first();
-        $this->recordEvent($fresh, 'status_changed', $complaint->status, $request->status, $request->input('note'));
-        return back()->with('success', 'Payment claim status updated.');
+            $reject = $stage === 'rejected';
+            DB::table('payment_complaints')->where('id', $id)->update([
+                'status' => $stage, 'admin_note' => $note, 'updated_at' => now(),
+                'rejection_reason' => $reject ? $note : null, 'rejected_by' => $reject ? session('id') : null,
+                'rejected_at' => $reject ? now() : null, 'verified_by' => null, 'verified_at' => null,
+            ]);
+            $this->recordEvent($claim, $reject ? 'rejected' : 'status_changed', $claim->status, $stage, $note);
+            return back()->with('success', $reject ? 'The student can now see your reason.' : 'The student can now see the new status.');
+        });
     }
 
     public function bulkApprove(Request $request)
     {
         $this->requireAdminAction('bulk_approve');
-        $ids = collect((array) $request->input('ids', []))->map(fn ($id) => (int) $id)->filter()->unique()->values();
-        abort_unless($ids->isNotEmpty(), 422, 'Select at least one verified claim.');
-        $amounts = (array) $request->input('amounts', []);
-        $approved = 0; $errors = [];
-        foreach ($ids as $id) {
-            $complaint = DB::table('payment_complaints')->where('id', $id)->first();
-            if (!$complaint) continue;
+        $request->validate(['ids' => 'required|array|min:1|max:25', 'ids.*' => 'integer|distinct'], [
+            'ids.required' => 'Select at least one verified report.',
+        ]);
+        $approved = 0;
+        $errors = [];
+        foreach ($request->input('ids') as $id) {
             try {
-                $this->approveOne($complaint, isset($amounts[$id]) && $amounts[$id] !== '' ? (float) $amounts[$id] : null, false);
+                $this->approveOne((int) $id);
                 $approved++;
-            } catch (\Throwable $exception) {
-                $errors[] = ($complaint->student_number ?: ('Claim #' . $id)) . ': ' . $exception->getMessage();
+            } catch (\Throwable $error) {
+                $errors[] = '#' . $id . ': ' . $this->approvalError($error);
             }
         }
-        return back()->with($approved ? 'success' : 'error', $approved . ' claim(s) approved.' . ($errors ? ' ' . implode(' | ', array_slice($errors, 0, 3)) : ''));
+        $message = $approved === 1 ? '1 payment approved.' : "$approved payments approved.";
+        return back()->with($errors ? 'error' : 'success', $message . ' ' . implode(' ', $errors));
     }
 }

@@ -1,0 +1,151 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Controllers\PaymentComplaintController;
+use App\Services\RemitaVerificationService;
+use App\Support\PaymentClaimProgress;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\ViewErrorBag;
+use Tests\TestCase;
+
+class PaymentSupportTest extends TestCase
+{
+    private $controller;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['database.default'=>'support_test', 'database.connections.support_test'=>[
+            'driver'=>'sqlite', 'database'=>':memory:', 'prefix'=>'',
+        ], 'cache.default'=>'array', 'session.driver'=>'array']);
+        $this->assertSame(':memory:', DB::connection()->getDatabaseName());
+        foreach ([
+            'system_settings'=>['key','value'],
+            'session'=>['title','status'],
+            'users'=>['name','phone','username'],
+            'students'=>['user_id','username','fullname','contact_email','home_email','contact_phone','home_phone','faculty','department','program','level','session_of_entry'],
+            'invoices'=>['username','name','email','phone','fees_type','description','amount','base_amount','surcharge_amount','amount_type','payment_method','rrr','orderId','serviceTypeId','faculty','department','program','level','session','status','rrr_status'],
+        ] as $name => $columns) {
+            Schema::create($name, function ($t) use ($columns) {
+                $t->increments('id');
+                foreach ($columns as $column) $t->string($column)->nullable();
+                $t->timestamps();
+            });
+        }
+        (require database_path('migrations/2026_12_26_000001_create_payment_complaints.php'))->up();
+        DB::table('session')->insert(['title'=>'2026/2027','status'=>1]);
+        DB::table('students')->insert(['user_id'=>41, 'username'=>'TEST/0041', 'fullname'=>'Test Student']);
+        $this->controller = app(PaymentComplaintController::class);
+        session(['log'=>1,'id'=>41,'accType'=>'Student','username'=>'Test Student']);
+        view()->share('errors', new ViewErrorBag);
+    }
+
+    private function submit(string $reference, string $sponsor = 'NELFUND')
+    {
+        $request = Request::create('/payment-issues', 'POST', [
+            'service_key'=>'school_fees','level'=>'200','session'=>'2026/2027','sponsor'=>$sponsor,
+            'reference'=>$reference,'agreement'=>1,'amount_claimed'=>123.45,
+        ]);
+        $this->controller->store($request);
+        return DB::table('payment_complaints')->where('reference', $reference)->first()->id;
+    }
+
+    public function test_reports_are_searchable_and_unverified_reports_cannot_be_posted()
+    {
+        $id = $this->submit('#123456');
+        $this->submit('#123457');
+        session(['accType'=>'Admin','id'=>55]);
+        $list = $this->controller->adminIndex(Request::create('/verify-payments','GET',['search'=>'Report #'.$id, 'sponsor'=>'NELFUND']));
+        $rows = $list->getData()['paymentComplaintRows'];
+        $this->assertSame(1, $rows->total());
+        $this->assertEquals($id, $rows->first()->id);
+        $this->controller->approve(request(), $id);
+        $this->controller->bulkApprove(Request::create('/', 'POST', ['ids'=>[$id]]));
+        $this->assertSame(0, DB::table('invoices')->count());
+        $this->assertSame('submitted', DB::table('payment_complaints')->where('id',$id)->value('status'));
+    }
+
+    public function test_long_tracking_id_survives_review_and_duplicate_actions()
+    {
+        $ref = '#123456/'.str_repeat('ABCD', 22);
+        $id = $this->submit($ref);
+        $this->submit($ref);
+        $this->assertSame(1, DB::table('payment_complaints')->count());
+        session(['accType'=>'Admin','id'=>55]);
+        $this->controller->verify(Request::create('/', 'POST', ['checked_record'=>1,'amount'=>'63000']), $id);
+        $this->controller->approve(request(), $id);
+        $this->controller->reject(Request::create('/', 'POST', ['reason'=>'Please review.']), $id);
+        $this->assertSame('approved', DB::table('payment_complaints')->value('status'));
+        $this->assertSame($ref, DB::table('invoices')->value('orderId'));
+        $this->assertLessThanOrEqual(20, strlen(DB::table('invoices')->value('rrr')));
+        $this->assertSame(1, DB::table('invoices')->count());
+    }
+
+    public function test_mismatched_service_stays_under_review_and_cannot_be_approved()
+    {
+        $id = $this->submit('123456789010','SELF');
+        $this->app->instance(RemitaVerificationService::class, new class {
+            public function lookupReference($rrr, ...$args) {
+                return ['state'=>'paid','rrr'=>$rrr,'serviceTypeId'=>'different-service','status'=>'00','amount'=>65000];
+            }
+        });
+        session(['accType'=>'Admin','id'=>55]);
+        $this->controller->verify(request(), $id);
+        $this->controller->approve(request(), $id);
+        $this->assertSame('under_review', DB::table('payment_complaints')->value('status'));
+        $this->assertSame(0, DB::table('invoices')->count());
+    }
+
+    public function test_student_cannot_review_a_report()
+    {
+        $id = $this->submit('#123456');
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        $this->controller->adminShow(request(),$id);
+    }
+
+    public function test_progress_and_manual_review()
+    {
+        $id = $this->submit('#123456');
+        $other = $this->submit('#123457');
+        DB::table('payment_complaints')->where('id', $id)->update(['user_id'=>'42']);
+        $reports = PaymentClaimProgress::forStudent('41', true);
+        $this->assertCount(1, $reports);
+        $this->assertEquals(1, $reports->first()->ahead);
+        $this->assertStringContainsString('Queue', view('payment-support.progress',['reports'=>$reports,'compact'=>true])->render());
+        $data = $this->controller->studentIndex()->getData();
+        $this->assertStringContainsString('#123457', view('Student.payment issues',$data)->render());
+        session(['accType'=>'Admin','id'=>55]);
+        $this->controller->reject(Request::create('/', 'POST', ['reason'=>'Check the session.']), $id);
+        $this->assertEquals(0, PaymentClaimProgress::forStudent('41',true)->first()->ahead);
+        $this->assertStringContainsString('Check the session.',view('payment-support.progress',['reports'=>PaymentClaimProgress::forStudent('42',true)])->render());
+        $this->assertStringContainsString('checked_record',view('Admin.verify payment detail',$this->controller->adminShow(request(), $other)->getData())->render());
+        $this->controller->verify(Request::create('/', 'POST', ['checked_record'=>1,'amount'=>'55000']), $other);
+        $this->assertStringContainsString('55,000.00',view('Admin.verify payments',$this->controller->adminIndex(request())->getData())->render());
+        $this->controller->bulkApprove(Request::create('/', 'POST', ['ids'=>[$id,$other]]));
+        $this->controller->approve(request(), $other);
+        $this->assertSame(1,DB::table('invoices')->count());
+        $this->assertEquals(55000,DB::table('invoices')->value('amount'));
+        $this->assertSame('approved',PaymentClaimProgress::forStudent('41',true)->first()->status);
+    }
+
+    public function test_gateway_amount_and_service()
+    {
+        $id = $this->submit('012345678901','SELF');
+        $service = collect($this->controller->studentIndex()->getData()['paymentComplaintServices'])->firstWhere('key','school_fees');
+        $this->app->instance(RemitaVerificationService::class, new class($service['service_type_id']) {
+            public $service;
+            public function __construct($service) { $this->service = $service; }
+            public function lookupReference($rrr, ...$args) {
+                return ['state'=>'paid','rrr'=>$rrr,'serviceTypeId'=>$this->service,'status'=>'00','amount'=>65000];
+            }
+        });
+        session(['accType'=>'Admin','id'=>55]);
+        $this->controller->verify(request(),$id);
+        $this->assertStringContainsString('65,000.00',view('Admin.verify payment detail',$this->controller->adminShow(request(), $id)->getData())->render());
+        $this->controller->approve(request(),$id);
+        $this->assertEquals(65000, DB::table('invoices')->value('amount'));
+    }
+}
