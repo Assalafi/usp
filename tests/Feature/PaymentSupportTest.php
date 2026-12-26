@@ -112,7 +112,11 @@ class PaymentSupportTest extends TestCase
         $dashboard = fn () => PaymentClaimProgress::forStudent('41', true);
         $this->travel(3 * 86400 - 1)->seconds();
         $this->assertCount(3, $dashboard());
-        $html = view('payment-support.progress',['reports'=>$dashboard(),'compact'=>true])->render();
+        $html = view('payment-support.dashboard',['reports'=>$dashboard()])->render();
+        $this->assertStringNotContainsString('Report progress', $html);
+        $this->assertStringNotContainsString('Updated ', $html);
+        $this->assertStringNotContainsString('Payment details', $html);
+        $this->assertStringContainsString('View all', $html);
         $this->assertStringContainsString('#payment-history', $html);
         $this->assertStringContainsString('Correct and resend', $html);
         $this->assertSame(2, substr_count($html, '/dismiss'));
@@ -208,13 +212,13 @@ class PaymentSupportTest extends TestCase
         $reports = PaymentClaimProgress::forStudent('41', true);
         $this->assertCount(1, $reports);
         $this->assertEquals(1, $reports->first()->ahead);
-        $this->assertStringContainsString('Queue', view('payment-support.progress',['reports'=>$reports,'compact'=>true])->render());
+        $this->assertStringContainsString('Queue #2', view('payment-support.dashboard',['reports'=>$reports])->render());
         $data = $this->controller->studentIndex()->getData();
         $this->assertStringContainsString('#123457', view('Student.payment issues',$data)->render());
         session(['accType'=>'Admin','id'=>55]);
         $this->controller->reject(Request::create('/', 'POST', ['reason'=>'Check the session.']), $id);
         $this->assertEquals(0, PaymentClaimProgress::forStudent('41',true)->first()->ahead);
-        $this->assertStringContainsString('Check the session.',view('payment-support.progress',['reports'=>PaymentClaimProgress::forStudent('42',true),'compact'=>true])->render());
+        $this->assertStringContainsString('Check the session.',view('payment-support.dashboard',['reports'=>PaymentClaimProgress::forStudent('42',true)])->render());
         $this->assertStringContainsString('checked_record',view('Admin.verify payment detail',$this->controller->adminShow(request(), $other)->getData())->render());
         $this->controller->verify(Request::create('/', 'POST', ['checked_record'=>1,'amount'=>'55000']), $other);
         $this->assertStringContainsString('55,000.00',view('Admin.verify payments',$this->controller->adminIndex(request())->getData())->render());

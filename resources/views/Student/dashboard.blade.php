@@ -79,7 +79,7 @@
         @if ($myReports->isNotEmpty())
             <div class="ps-work" style="max-width:none;margin:18px 0">
                 @include('payment-support.ui')
-                @include('payment-support.progress', ['reports' => $myReports, 'compact' => true])
+                @include('payment-support.dashboard', ['reports' => $myReports])
             </div>
         @endif
 

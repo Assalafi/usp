@@ -1,16 +1,11 @@
 @php
     $labels = \App\Support\PaymentClaimProgress::LABELS;
     $steps = ['submitted', 'under_review', 'verified', 'approved'];
-    $dashboard = $compact ?? false;
 @endphp
 <section id="reports" class="ps-box ps-stack" aria-label="Your payment reports" style="scroll-margin-top:105px">
     <div class="ps-row">
         <div><span class="ps-eyebrow">Payment support</span><h2>My payment reports</h2></div>
-        @if ($dashboard)
-            <a class="ps-btn" href="{{ route('payment-issues.index') }}#reports">View all reports &rarr;</a>
-        @else
-            <a class="ps-btn" href="#new-report">New report</a>
-        @endif
+        <a class="ps-btn" href="#new-report">New report</a>
     </div>
     @forelse ($reports as $report)
         @php
@@ -52,28 +47,17 @@
                     @elseif ($report->status === 'rejected')
                         <a class="ps-btn ps-main" href="{{ route('payment-issues.index', ['correct' => $report->id]) }}#new-report">Correct and resend</a>
                     @endif
-                    @if ($dashboard)
-                        <form method="post" action="{{ route('payment-issues.dismiss', $report->id) }}">
-                            @csrf
-                            <button type="submit" class="ps-btn" aria-label="Dismiss report #{{ $report->id }} from your dashboard">Dismiss</button>
-                        </form>
-                    @endif
                 </div>
-                @if ($dashboard)
-                    <small>This notice disappears {{ $report->status === 'approved' ? '3 days after approval' : '7 days after rejection, or when you resend' }}. Dismissing it only hides it here. You can still find it in Payment support.</small>
-                @endif
             @endif
-            @if (!$dashboard)
-                <details>
-                    <summary>Payment details</summary>
-                    <dl class="ps-facts">
-                        <div class="ps-full"><dt>{{ $report->sponsor === 'NELFUND' ? 'Tracking ID' : 'RRR' }}</dt><dd class="ps-ref">{{ $report->reference }}</dd></div>
-                        <div><dt>Level</dt><dd>{{ $report->level }}</dd></div>
-                        <div><dt>Submitted</dt><dd>{{ \Carbon\Carbon::parse($report->created_at)->format('j M Y') }}</dd></div>
-                        @if ($report->student_note)<div class="ps-full"><dt>Your message</dt><dd>{{ $report->student_note }}</dd></div>@endif
-                    </dl>
-                </details>
-            @endif
+            <details>
+                <summary>Payment details</summary>
+                <dl class="ps-facts">
+                    <div class="ps-full"><dt>{{ $report->sponsor === 'NELFUND' ? 'Tracking ID' : 'RRR' }}</dt><dd class="ps-ref">{{ $report->reference }}</dd></div>
+                    <div><dt>Level</dt><dd>{{ $report->level }}</dd></div>
+                    <div><dt>Submitted</dt><dd>{{ \Carbon\Carbon::parse($report->created_at)->format('j M Y') }}</dd></div>
+                    @if ($report->student_note)<div class="ps-full"><dt>Your message</dt><dd>{{ $report->student_note }}</dd></div>@endif
+                </dl>
+            </details>
         </article>
     @empty
         <p class="ps-muted">No reports yet. After you send a report, you can follow it here and on your dashboard.</p>
