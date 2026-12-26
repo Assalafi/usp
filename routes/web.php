@@ -1018,7 +1018,7 @@ Route::get('/student-fee-clearance', function () {
     }
 
     $student = Student::where('user_id', session('id'))
-        ->select('fullname', 'username', 'program', 'session_of_entry', 'level_of_entry')
+        ->select('fullname', 'username', 'program', 'session_of_entry', 'level_of_entry', 'contact_email', 'contact_phone')
         ->first();
     if (!$student) {
         return redirect('/logout');
@@ -1038,16 +1038,13 @@ Route::get('/student-fee-clearance', function () {
             ? (int) $matches[1]
             : PHP_INT_MAX;
     };
-    $activeStart = $sessionStart(\App\Http\Controllers\SystemSettingsController::getSystemSession());
+    // Use the same session boundary as the balance used to generate the RRR.
+    $allSessions = collect($balance['sessions']);
     $sessionHistory = DB::table('session_history')
         ->where('username', (string) $student->username)
         ->get(['session', 'level', 'program'])
-        ->filter(function ($row) use ($sessionStart, $activeStart) {
-            $start = $sessionStart($row->session ?? '');
-            return $activeStart === PHP_INT_MAX || $start < $activeStart;
-        })
+        ->filter(fn ($row) => $allSessions->containsStrict(trim((string) $row->session)))
         ->values();
-    $allSessions = $sessionHistory->pluck('session')->map(fn ($session) => trim((string) $session))->filter()->unique()->values();
     if ($allSessions->isNotEmpty()) {
         $paymentHistory = DB::table('invoices')
             ->where('username', session('id'))
@@ -1064,10 +1061,10 @@ Route::get('/student-fee-clearance', function () {
         $paidBySession = $paymentHistory
             ->filter(fn ($invoice) => (int) ($invoice->fee_clearance ?? 0) !== 1)
             ->groupBy(fn ($invoice) => trim((string) $invoice->session))
-            ->map(fn ($rows) => (float) $rows->sum(fn ($invoice) => (float) ($invoice->base_amount ?: $invoice->amount)));
+            ->map(fn ($rows) => (float) $rows->sum(fn ($invoice) => (float) $invoice->base_amount ?: (float) $invoice->amount));
         $clearancePaid = (float) $paymentHistory
             ->filter(fn ($invoice) => (int) ($invoice->fee_clearance ?? 0) === 1)
-            ->sum(fn ($invoice) => (float) ($invoice->base_amount ?: $invoice->amount));
+            ->sum(fn ($invoice) => (float) $invoice->base_amount ?: (float) $invoice->amount);
         $sessionHistory->groupBy(fn ($row) => trim((string) $row->session))
             ->sortBy(fn ($rows, $session) => $sessionStart($session))
             ->each(function ($rows, $session) use (&$sessionBreakdown, &$clearancePaid, $student, $paidBySession) {
@@ -1083,10 +1080,10 @@ Route::get('/student-fee-clearance', function () {
                         ->value('amount') ?? 0));
                 }
                 $directPaid = (float) ($paidBySession[$session] ?? 0);
-                $available = max(0.0, $assessed - $directPaid);
-                $allocatedClearance = min($available, $clearancePaid);
-                $clearancePaid -= $allocatedClearance;
-                $paid = $directPaid + $allocatedClearance;
+                // Apply direct payments first. The clearance service also
+                // counts excess credit from other eligible sessions.
+                $clearancePaid += max(0.0, $directPaid - $assessed);
+                $paid = min($directPaid, $assessed);
                 $sessionBreakdown->push((object) [
                     'session' => $session,
                     'assessed' => $assessed,
@@ -1094,6 +1091,12 @@ Route::get('/student-fee-clearance', function () {
                     'remaining' => max(0.0, $assessed - $paid),
                 ]);
             });
+        foreach ($sessionBreakdown as $row) {
+            $credit = min($row->remaining, $clearancePaid);
+            $row->paid += $credit;
+            $row->remaining = round($row->remaining - $credit, 2);
+            $clearancePaid -= $credit;
+        }
     }
 
     $pendingInvoice = DB::table('invoices')
@@ -1156,8 +1159,7 @@ Route::get('dash', function () {
         $feeBalance = \App\Support\ReturningStudentFeeBalance::forUser(session('id'));
         if ($feeBalance['is_returning'] && (float) $feeBalance['balance'] > 0) {
             return redirect('/student-fee-clearance')->with('error',
-                'Please pay your full outstanding programme-fee balance for '
-                . $feeBalance['session'] . ' before using the portal for the new academic session.');
+                'Please clear the outstanding fees for the sessions listed below to regain portal access.');
         }
 
         // Login and the student-profile gate use the active academic session.

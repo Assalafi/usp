@@ -6,92 +6,278 @@
     <title>Clear outstanding fees | UNIMAID Portal</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
     <style>
-        :root{--brand:#257fba;--brand2:#48a9e7;--ink:#17324d;--muted:#607589;--line:#dce8f0;--danger:#9c2f37;--danger-bg:#fff3f3;--gold:#a66a00;--gold-bg:#fff8e8;--green:#167447;--green-bg:#effbf4}
-        *{box-sizing:border-box}body{min-height:100vh;margin:0;display:grid;place-items:center;padding:16px;background:linear-gradient(145deg,#eef8fe,#f9fbfd 58%,#eaf1f6);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink)}
-        .card{width:min(100%,700px);overflow:hidden;background:#fff;border:1px solid var(--line);border-radius:24px;box-shadow:0 24px 70px rgba(24,72,105,.16)}
-        .head{padding:27px 29px 26px;color:#fff;background:linear-gradient(135deg,var(--brand),var(--brand2))}.brand{display:flex;align-items:center;gap:11px;margin-bottom:24px;font-size:.78rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase}.brand img{width:43px;height:43px;padding:5px;object-fit:contain;background:#fff;border-radius:12px}.head h1{margin:0;font-size:clamp(1.35rem,4vw,1.9rem);line-height:1.2}.head p{margin:9px 0 0;color:rgba(255,255,255,.9);font-size:.93rem;line-height:1.55}.body{padding:28px 29px 30px}.notice{display:flex;gap:12px;align-items:flex-start;margin-bottom:18px;padding:15px 16px;border:1px solid #f0c8c9;border-radius:14px;background:var(--danger-bg);color:#7d2730;font-size:.91rem;line-height:1.55}.notice strong{display:block;margin-bottom:3px;color:var(--danger)}.icon{display:grid;place-items:center;flex:0 0 auto;width:34px;height:34px;border-radius:10px;background:#f8dfe0;font-weight:900}.person{margin-bottom:18px;color:var(--muted);font-size:.89rem}.person strong{display:block;color:var(--ink);font-size:1rem}.summary{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0}.summary div{padding:15px;border:1px solid var(--line);border-radius:14px;background:#f8fbfd}.summary small{display:block;margin-bottom:6px;color:var(--muted);font-size:.76rem}.summary strong{display:block;color:var(--ink);font-size:1.12rem}.summary .balance{border-color:#f0d9a5;background:var(--gold-bg)}.summary .balance strong{color:var(--gold)}.copy{margin:0 0 18px;color:var(--muted);font-size:.91rem;line-height:1.7}.payment-box{padding:19px;border:1px solid var(--line);border-radius:16px;background:#fbfdff}.payment-box h2{margin:0;color:var(--ink);font-size:1.04rem}.payment-box .sub{margin:5px 0 16px;color:var(--muted);font-size:.82rem;line-height:1.5}.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}.field label{display:block;margin-bottom:6px;color:var(--ink);font-size:.78rem;font-weight:800}.field input{width:100%;height:46px;padding:0 12px;border:1px solid #cbdde8;border-radius:11px;color:var(--ink);font-size:.95rem;outline:none}.field input:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(62,161,228,.14)}.amount{display:flex;justify-content:space-between;gap:10px;align-items:center;margin:14px 0;padding:12px 13px;border-radius:11px;background:var(--gold-bg);color:var(--gold);font-size:.83rem}.amount strong{font-size:1.1rem}.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 17px;border:0;border-radius:11px;font-size:.84rem;font-weight:800;text-decoration:none;cursor:pointer}.primary{width:100%;color:#fff;background:#1769aa}.primary:hover{color:#fff;background:#115889}.secondary{color:#1769aa;border:1px solid #b8d9ec;background:#f1f9fe}.logout{color:var(--danger);border:1px solid #e4c6c8;background:#fff}.pending{display:flex;gap:12px;align-items:flex-start;margin-bottom:16px;padding:14px;border:1px solid #f0d9a5;border-radius:12px;background:var(--gold-bg);color:#805800}.pending strong{display:block;color:#855d00}.pending span{display:block;margin-top:3px;color:#765f32;font-size:.78rem;line-height:1.45}.pending-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.pending-actions form{margin:0}.pending-actions .btn{min-height:39px;padding:0 12px;font-size:.76rem}.success{display:flex;gap:10px;align-items:flex-start;margin:16px 0;padding:13px 14px;border:1px solid #b9e3c9;border-radius:12px;background:var(--green-bg);color:var(--green);font-size:.83rem;line-height:1.5}.verify{margin-top:18px;padding-top:17px;border-top:1px solid #edf2f5}.verify form{display:flex;gap:8px}.verify input{flex:1;height:44px;padding:0 12px;border:1px solid #cbdde8;border-radius:10px;font-size:.88rem}.verify .btn{min-height:44px;white-space:nowrap}.foot{margin-top:20px;padding-top:17px;border-top:1px solid #edf2f5;color:#7b8d9b;font-size:.76rem;line-height:1.5;text-align:center}.spinner{display:inline-block;width:15px;height:15px;margin-right:7px;border:2px solid rgba(255,255,255,.45);border-top-color:#fff;border-radius:50%;vertical-align:-2px;animation:spin .7s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}@media(max-width:560px){body{padding:10px}.card{border-radius:18px}.head,.body{padding:22px 19px}.summary,.fields{grid-template-columns:1fr}.payment-box{padding:15px}.verify form{flex-direction:column}.verify .btn{width:100%}.actions{flex-direction:column}.actions .logout{order:2}.actions .btn{width:100%}}
-        .verify-head{display:flex;align-items:flex-start;gap:10px;margin-bottom:11px}.verify-badge{display:grid;place-items:center;flex:0 0 auto;width:36px;height:36px;border-radius:11px;background:#e7f3fb;color:#1769aa;font-size:1rem}.verify-head strong{display:block;color:var(--ink);font-size:.92rem}.verify-head span{display:block;margin-top:3px;color:var(--muted);font-size:.78rem;line-height:1.45}.rrr-control{position:relative;display:flex;align-items:center;min-height:52px;border:1px solid #cbdde8;border-radius:12px;background:#fff;transition:border-color .2s,box-shadow .2s}.rrr-control:focus-within{border-color:var(--brand);box-shadow:0 0 0 3px rgba(62,161,228,.14)}.rrr-control .prefix{padding-left:13px;color:#7d94a5;font-size:.78rem;font-weight:800;letter-spacing:.04em}.rrr-control input{min-width:0;flex:1;height:50px;padding:0 9px;border:0;outline:0;background:transparent;color:var(--ink);font-size:1rem;font-weight:700;letter-spacing:.08em}.rrr-control input::placeholder{color:#a4b5c1;font-weight:500;letter-spacing:.01em}.rrr-count{padding-right:13px;color:#8aa0ae;font-size:.72rem;white-space:nowrap}.verify-hint{margin:7px 0 12px;color:var(--muted);font-size:.76rem;line-height:1.45}.verify form{display:block}.verify .btn{width:100%;min-height:46px;white-space:nowrap}
-        .history{margin-top:20px;border:1px solid var(--line);border-radius:16px;background:#fff;overflow:hidden}.history summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 17px;color:var(--ink);font-size:.92rem;font-weight:800;cursor:pointer;list-style:none}.history summary::-webkit-details-marker{display:none}.history summary:after{content:'+';display:grid;place-items:center;width:25px;height:25px;border-radius:8px;background:#edf6fc;color:#1769aa;font-size:1.1rem}.history[open] summary:after{content:'−'}.history-caption{padding:0 17px 13px;color:var(--muted);font-size:.77rem;line-height:1.45}.session-list{display:grid;gap:9px;padding:0 13px 15px}.session-row{display:grid;grid-template-columns:1.1fr .9fr .9fr .9fr;gap:8px;padding:12px;border:1px solid #e6eef3;border-radius:11px;background:#f9fcfe}.session-row small{display:block;margin-bottom:4px;color:var(--muted);font-size:.69rem}.session-row strong{display:block;color:var(--ink);font-size:.83rem}.session-row .remaining strong{color:var(--gold)}.history-table-wrap{padding:0 13px 15px;overflow-x:auto}.history-table{width:100%;min-width:560px;border-collapse:collapse;font-size:.76rem}.history-table th{padding:9px 8px;border-bottom:1px solid #dce8f0;color:#607589;text-align:left;font-size:.68rem;letter-spacing:.04em;text-transform:uppercase}.history-table td{padding:10px 8px;border-bottom:1px solid #edf2f5;color:var(--ink);vertical-align:top}.history-table tr:last-child td{border-bottom:0}.history-empty{padding:5px 13px 16px;color:var(--muted);font-size:.78rem}.history-status{display:inline-block;padding:3px 7px;border-radius:999px;background:#effbf4;color:#167447;font-size:.68rem;font-weight:800}.history-status.clearance{background:#edf6fc;color:#1769aa}
-        @media(max-width:560px){.session-row{grid-template-columns:1fr 1fr;gap:10px}.session-row>div:first-child{grid-column:1/-1;padding-bottom:3px;border-bottom:1px solid #e6eef3}.history summary{padding:14px}.history-caption{padding-left:14px;padding-right:14px}.history-table-wrap{padding:0 10px 14px;overflow:visible}.history-table{display:block;min-width:0;font-size:.78rem}.history-table thead{display:none}.history-table tbody{display:block}.history-table tr{display:block;margin-bottom:10px;border:1px solid #e6eef3;border-radius:12px;background:#f9fcfe;overflow:hidden}.history-table tr:last-child{margin-bottom:0}.history-table td{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 10px;border-bottom:1px solid #edf2f5;text-align:right}.history-table td:last-child{border-bottom:0}.history-table td:before{content:attr(data-label);color:var(--muted);font-size:.68rem;font-weight:800;letter-spacing:.04em;text-align:left;text-transform:uppercase}.history-table .history-empty{display:block;text-align:left}.pending-actions{display:grid;grid-template-columns:1fr;gap:7px}.pending-actions .btn{width:100%}.body{padding:20px 16px 24px}.head{padding:22px 20px}.brand{margin-bottom:19px}.copy{font-size:.84rem;line-height:1.55}}
+        [hidden]{display:none!important}
+        *{box-sizing:border-box}
+        :root{--ink:#112f4a;--muted:#526a80;--line:#dce5ed;--blue:#075fa3;--pad:clamp(16px,2.4vw,28px)}
+        body{margin:0;background:#f2f6fa;color:var(--ink);font:1rem/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-wrap:anywhere}
+        main,header>div{width:min(1120px,94%);margin:auto}
+        header{background:white;border-bottom:1px solid var(--line)}
+        header>div,.brand,.between,.actions,.reference{display:flex;align-items:center;gap:12px}
+        header>div,.between,.reference{justify-content:space-between}
+        header>div{padding:14px 0}
+        .brand img{width:40px;height:46px;object-fit:contain}
+        .brand{font-weight:750;line-height:1.3}
+        small,.muted,.brand span{display:block;color:var(--muted);font-size:.875rem;font-weight:400}
+        .brand span{margin-top:3px}
+        a{color:var(--blue);text-underline-offset:3px}
+        header a{flex:none;padding:11px 4px;font-weight:600;font-size:.9rem}
+        main{padding:clamp(18px,3vw,38px) 0 40px}
+        h1,h2,p,ul{margin:0}
+        h1{font-size:clamp(1.45rem,3vw,2rem);letter-spacing:-.035em;line-height:1.2}
+        h2,summary{font-size:1.12rem;font-weight:700;line-height:1.4}
+        .between{flex-wrap:wrap}
+        .identity{font-size:.9rem;text-align:right}
+        .layout{display:grid;grid-template-columns:minmax(0,1.17fr) minmax(0,1fr);align-items:start;gap:22px;margin-top:22px}
+        .stack{display:grid;gap:16px;min-width:0}
+        .panel{background:white;border:1px solid var(--line);border-radius:18px;box-shadow:0 5px 16px #153f6310;min-width:0}
+        .pad,summary{padding:var(--pad)}
+        .total{background:linear-gradient(115deg,#0b3159,#075e83);color:white;padding:var(--pad);border-radius:17px 17px 0 0}
+        .total strong{display:block;font-size:clamp(1.8rem,4vw,2.5rem);line-height:1.3;letter-spacing:-.035em;margin:4px 0 14px}
+        .total p{font-size:.9rem;color:#e3f3ff;border-top:1px solid #ffffff42;padding-top:14px}
+        .label{font-size:.78rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#d1ebff}
+        .money{font-variant-numeric:tabular-nums}
+        .rows{list-style:none;padding:0}
+        .rows li{padding:16px 0;border-bottom:1px solid var(--line)}
+        .rows li:last-child{border:0;padding-bottom:0}
+        .due{color:#a43e12;font-weight:700}
+        .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:8px;margin-top:8px;font-size:.94rem}
+        .note{margin-top:14px;font-size:.86rem;color:var(--muted)}
+        .notice{padding:13px 16px;border-radius:12px;margin-top:14px;background:#e0efff;color:#124d7b;border:1px solid #bad9ed}
+        .error{background:#fff1ee;color:#92251d;border-color:#f4c9c3}
+        .success{background:#e4f8f0;color:#066047;border-color:#b4e5d5}
+        form,.fields{display:grid;gap:14px}
+        form{margin-top:18px}
+        label{display:block;font-size:.9rem;font-weight:650;margin-bottom:6px}
+        input,button,.btn{font:inherit;min-width:0;width:100%;border-radius:10px;min-height:48px}
+        input{background:white;border:1px solid #98afc3;padding:10px 12px;color:var(--ink)}
+        main button,.btn{display:flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;text-align:center;font-weight:650;cursor:pointer;background:var(--blue);color:white;border:1px solid transparent;padding:11px 12px;font-size:.94rem}
+        main button:hover,.btn:hover{background:#074776}
+        main .secondary,main .link{color:var(--blue);background:#eff7ff;border-color:#bfd9ed}
+        main .secondary:hover,main .link:hover{background:#dcefff}
+        main .link{border:none;background:transparent;font-size:.85rem}
+        button:disabled,[aria-disabled=true]{cursor:wait;opacity:.75;pointer-events:none}
+        :focus-visible{outline:3px solid #bc6900;outline-offset:3px}
+        summary{cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;list-style:none}
+        summary::-webkit-details-marker{display:none}
+        summary:after{content:'+';color:var(--blue);font-size:1.35rem}
+        details[open]>summary:after{content:'−'}
+        details .pad{padding-top:0}
+        h2+p,summary+p{margin-top:6px}
+        .reference,.rrr-control{background:#f0f6fc;border-radius:12px;padding:12px;margin:16px 0;flex-wrap:wrap}
+        .reference b{font-size:1.2rem;letter-spacing:.055em;user-select:all}
+        .reference button{width:auto;padding:6px 13px;background:white;color:var(--blue);border:1px solid var(--line)}
+        .actions{margin-top:16px;flex-wrap:wrap}
+        .actions>*{flex:1 1 130px}
+        .rrr-control{display:flex;align-items:center;gap:8px;margin:0;padding:0 12px;background:white;border:1px solid #98afc3}
+        .rrr-control input{border:0;padding:10px 0;letter-spacing:.06em}
+        .rrr-control:focus-within{outline:3px solid #bc6900}
+        .rrr-control input:focus{outline:none}
+        .spinner{width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+        @keyframes spin{to{transform:rotate(360deg)}}
+        @media(prefers-reduced-motion:reduce){.spinner{animation:none}}
+        @media(max-width:820px){
+            .layout{grid-template-columns:minmax(0,1fr);gap:16px;margin-top:16px}
+            main,header>div{width:min(620px,calc(100% - 28px))}
+            .identity{text-align:left;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center}
+            .brand{font-size:.9rem;gap:8px}.brand span{font-size:.8rem}
+            .brand img{width:32px;height:38px}
+            .between{gap:6px 12px}
+        }
+        @media(max-width:380px){.actions>*{flex-basis:100%}.grid{grid-template-columns:1fr}.grid>div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px}}
+        @media print{header a,.checkout,script{display:none}.layout{display:block}.total,.total p,.label{background:white;color:black}.panel{box-shadow:none}li{break-inside:avoid}}
     </style>
 </head>
 <body>
-    <main class="card" aria-labelledby="fee-title">
-        <section class="head">
-            <div class="brand"><img src="{{ asset('uploads/logo-transparent.png') }}" alt="University of Maiduguri crest"><span>University of Maiduguri Portal</span></div>
-            <h1 id="fee-title">Clear your outstanding programme fees</h1>
-            <p>Payment is required before you can continue into the 2026/2027 academic session.</p>
-        </section>
-        <section class="body">
-            @if(session('error'))<div class="notice"><span class="icon">!</span><div>{{ session('error') }}</div></div>@endif
-            @if(session('info'))<div class="notice"><span class="icon">i</span><div>{{ session('info') }}</div></div>@endif
-            @if(session('success'))<div class="success"><strong>Payment update:</strong><span>{{ session('success') }}</span></div>@endif
-            <div class="notice" role="alert"><span class="icon">!</span><div><strong>Portal access is temporarily restricted</strong>Please settle the complete outstanding balance below. Until Remita confirms the payment, only this page and logout are available.</div></div>
-            <div class="person"><strong>{{ $student->fullname }}</strong>{{ $student->username }}</div>
-            <p class="copy">Please complete the full programme-fee balance below. A detailed session-by-session breakdown and payment history is available after the payment section.</p>
-            <section class="payment-box" aria-labelledby="payment-heading">
-                <h2 id="payment-heading">Complete payment on this page</h2>
-                <p class="sub">Generate your Remita reference, open the secure PayNow widget, then verify the payment here.</p>
-                @if($pendingInvoice)
-                    <div class="pending"><span class="icon">&#8987;</span><div><strong>Payment reference ready</strong><span>RRR: <b>{{ $pendingInvoice->rrr ?: 'Pending reference' }}</b> · Amount: <b>&#8358;{{ number_format((float) ($pendingInvoice->base_amount ?: $pendingInvoice->amount), 2) }}</b></span><div class="pending-actions">
-                        @if($pendingInvoice->rrr)<button type="button" class="btn primary js-paynow" data-rrr="{{ $pendingInvoice->rrr }}" data-amount="{{ (float) $pendingInvoice->amount }}"><i class="fas fa-credit-card"></i>&nbsp; Pay now</button><a class="btn secondary js-verify" href="{{ url('/verify/' . urlencode($pendingInvoice->rrr) . '?clearance=1') }}"><i class="fas fa-sync-alt"></i>&nbsp; Verify</a>@endif
-                        <form action="{{ route('student.payment.cancel', $pendingInvoice->id) }}?clearance=1" method="POST" class="js-cancel-form">@csrf<button type="submit" class="btn logout"><i class="fas fa-times"></i>&nbsp; Cancel</button></form>
-                    </div></div></div>
-                @else
-                    <form action="{{ url('/invoices/school-fees') }}" method="GET" id="clearanceGenerateForm">
-                        <input type="hidden" name="page" value="school-fees"><input type="hidden" name="try" value="second"><input type="hidden" name="amount" value="{{ (float) $balance['balance'] }}"><input type="hidden" name="clearance" value="1">
-                        <div class="amount"><span>Amount required</span><strong>&#8358;{{ number_format((float) $balance['balance'], 2) }}</strong></div>
-                        <div class="fields"><div class="field"><label for="clearanceEmail">Email address</label><input id="clearanceEmail" type="email" name="email" value="{{ old('email', session('email')) }}" placeholder="you@example.com" required></div><div class="field"><label for="clearancePhone">Phone number</label><input id="clearancePhone" type="tel" name="phone" value="{{ old('phone', session('phone')) }}" placeholder="080..." required></div></div>
-                        <button type="submit" class="btn primary" style="margin-top:15px"><i class="fas fa-file-invoice-dollar"></i>&nbsp; Generate Remita reference</button>
-                    </form>
-                @endif
-                <div class="verify">
-                    <div class="verify-head"><span class="verify-badge">✓</span><div><strong>Already paid or completed the bank step?</strong><span>Confirm your Remita Retrieval Reference (RRR) to update your payment status.</span></div></div>
-                    <form action="{{ url('/verify') }}" method="GET" id="clearanceVerifyForm">
-                        <input type="hidden" name="clearance" value="1">
-                        <div class="rrr-control"><span class="prefix">RRR</span><input id="clearanceRrr" name="rrr" inputmode="numeric" autocomplete="off" pattern="[0-9]{12}" maxlength="12" minlength="12" placeholder="Enter 12 digits" aria-label="12-digit Remita Retrieval Reference" required><span class="rrr-count" id="rrrCount">0/12</span></div>
-                        <p class="verify-hint">Your RRR is the 12-digit number on your Remita receipt or payment confirmation. Enter numbers only.</p>
-                        <button type="submit" class="btn secondary"><i class="fas fa-check"></i>&nbsp; Verify payment</button>
-                    </form>
+    @php
+        $due = $sessionBreakdown->where('remaining', '>', 0);
+        $money = static fn ($value) => '₦' . number_format((float) $value, 2);
+        $reference = trim((string) ($pendingInvoice->rrr ?? ''));
+        $invoiceBase = (float) ($pendingInvoice->base_amount ?? 0) ?: (float) ($pendingInvoice->amount ?? 0);
+        $canPay = $due->isNotEmpty() && $reference !== '' && !empty($pendingInvoice->fee_clearance)
+            && round($invoiceBase, 2) === round($balance['balance'], 2);
+    @endphp
+    <header>
+        <div>
+            <div class="brand">
+                <img src="{{ asset('uploads/logo-transparent.png') }}" alt="">
+                <div>University of Maiduguri<span>Student portal</span></div>
+            </div>
+            <a href="{{ url('/logout') }}">Sign out</a>
+        </div>
+    </header>
+    <main>
+        <div class="between">
+            <h1>Programme fee clearance</h1>
+            <div class="identity"><strong>{{ $student->fullname }}</strong><small>{{ $student->username }}</small></div>
+        </div>
+        @foreach(['error', 'info', 'success'] as $type)
+            @if(session($type))
+                <div class="notice {{ $type }}" role="{{ $type === 'error' ? 'alert' : 'status' }}">{{ session($type) }}</div>
+            @endif
+        @endforeach
+        <div class="layout">
+            <section class="panel" aria-labelledby="due-title">
+                <div class="total">
+                    <div class="label">Outstanding programme fees</div>
+                    <strong class="money">{{ $money($balance['balance']) }}</strong>
+                    <p>Full portal access resumes once Remita confirms payment of the outstanding balance.</p>
+                </div>
+                <div class="pad">
+                    <h2 id="due-title">{{ $due->count() === 1 ? 'Session with outstanding fees' : 'Sessions with outstanding fees' }}</h2>
+                    <ul class="rows money">
+                        @forelse($due as $row)
+                            <li>
+                                <div class="between">
+                                    <strong>{{ $row->session }}</strong>
+                                    <span class="due">{{ $money($row->remaining) }} due</span>
+                                </div>
+                                <div class="grid">
+                                    <div><small>Assessed</small>{{ $money($row->assessed) }}</div>
+                                    <div><small>Paid or credited</small>{{ $money($row->paid) }}</div>
+                                </div>
+                            </li>
+                        @empty
+                            <li>Session details are unavailable. Contact the Bursary before paying.</li>
+                        @endforelse
+                    </ul>
+                    <p class="note">Clearance is recorded under {{ $balance['session'] }}. Credits are applied to the oldest outstanding fees first.</p>
                 </div>
             </section>
-            <details class="history">
-                <summary><span>Payment history and session balances</span></summary>
-                <p class="history-caption">This reference shows how the outstanding amount was calculated. The payment above remains the only action required.</p>
-                <div class="session-list">
-                    @forelse($sessionBreakdown as $row)
-                        <div class="session-row">
-                            <div><small>Academic session</small><strong>{{ $row->session }}</strong></div>
-                            <div><small>Expected</small><strong>&#8358;{{ number_format((float) $row->assessed, 2) }}</strong></div>
-                            <div><small>Paid</small><strong>&#8358;{{ number_format((float) $row->paid, 2) }}</strong></div>
-                            <div class="remaining"><small>Remaining</small><strong>&#8358;{{ number_format((float) $row->remaining, 2) }}</strong></div>
-                        </div>
+            <div class="stack checkout">
+                <section class="panel pad" aria-labelledby="payment-title">
+                    @if($pendingInvoice)
+                        @if($reference)
+                            <h2 id="payment-title">{{ $canPay ? 'Continue payment' : 'Check your existing reference' }}</h2>
+                            <div class="reference">
+                                <div><small>Remita reference (RRR)</small><b id="reference">{{ $reference }}</b></div>
+                                <button type="button" id="copyRrr" hidden>Copy RRR</button>
+                            </div>
+                            <div class="between"><span>Invoice total</span><strong class="money">{{ $money($pendingInvoice->amount) }}</strong></div>
+                            @if(!$canPay)
+                                <div class="notice error">This invoice does not match your clearance balance. If you paid, verify it first. Only cancel an unpaid reference.</div>
+                            @else
+                                <p class="note">Already paid? Verify this reference instead of paying again.</p>
+                            @endif
+                            <div class="actions">
+                                @if($canPay)
+                                    <button type="button" class="js-paynow" data-rrr="{{ $reference }}">Pay with Remita</button>
+                                @endif
+                                <a class="btn secondary js-verify" href="{{ url('/verify/' . urlencode($reference) . '?clearance=1') }}">Verify payment</a>
+                            </div>
+                        @else
+                            <h2 id="payment-title">Reference being processed</h2>
+                            <p class="muted">Remita hasn’t returned your reference yet. Check again shortly. If you already paid, verify your receipt below.</p>
+                            <a class="btn secondary actions" href="{{ route('student.fee.clearance') }}">Refresh status</a>
+                        @endif
+                        <form action="{{ route('student.payment.cancel', $pendingInvoice->id) }}?clearance=1" method="POST" class="js-cancel-form">
+                            @csrf
+                            <button type="submit" class="link">Cancel unpaid request</button>
+                        </form>
+                    @else
+                        @if($due->isEmpty())
+                            <h2 id="payment-title">Check your fee assessment</h2>
+                            <p class="muted">Please ask the Bursary to confirm the balance before you make a payment.</p>
+                        @else
+                        <h2 id="payment-title">Generate a payment reference</h2>
+                        <p class="muted">Check your contact details, then create one Remita reference for the full balance.</p>
+                        <form action="{{ url('/invoices/school-fees') }}" method="GET" id="clearanceGenerateForm">
+                            <input type="hidden" name="page" value="school-fees">
+                            <input type="hidden" name="try" value="second">
+                            <input type="hidden" name="amount" value="{{ (float) $balance['balance'] }}">
+                            <input type="hidden" name="clearance" value="1">
+                            <div>
+                                <label for="clearanceEmail">Email address</label>
+                                <input id="clearanceEmail" type="email" name="email" autocomplete="email" value="{{ old('email', $student->contact_email ?: session('email')) }}" placeholder="you@example.com" required>
+                            </div>
+                            <div>
+                                <label for="clearancePhone">Phone number</label>
+                                <input id="clearancePhone" type="tel" name="phone" autocomplete="tel" value="{{ old('phone', $student->contact_phone ?: session('phone')) }}" placeholder="08012345678" required>
+                            </div>
+                            <button type="submit">Generate Remita reference</button>
+                        </form>
+                        @endif
+                    @endif
+                </section>
+                <details class="panel" @if(!$pendingInvoice || !$reference) open @endif>
+                    <summary>{{ $reference ? 'Verify a different RRR' : 'Already paid?' }}</summary>
+                    <div class="pad">
+                        <p class="muted" id="rrrHint">Enter the 12-digit Remita Retrieval Reference (RRR) on your receipt to check your payment.</p>
+                        <form action="{{ url('/verify') }}" method="GET" id="clearanceVerifyForm">
+                            <input type="hidden" name="clearance" value="1">
+                            <div class="rrr-control">
+                                <input id="clearanceRrr" name="rrr" inputmode="numeric" autocomplete="off" pattern="[0-9]{12}" placeholder="Enter 12 digits" aria-label="Remita Retrieval Reference" aria-describedby="rrrHint" required>
+                                <small id="rrrCount">0/12</small>
+                            </div>
+                            <button type="submit" class="secondary">Verify payment</button>
+                        </form>
+                    </div>
+                </details>
+            </div>
+        </div>
+        <details class="panel" style="margin-top:18px">
+            <summary>All assessed sessions and payment history</summary>
+            <div class="pad">
+                <h2>Session balances</h2>
+                <ul class="rows money">
+                    @foreach($sessionBreakdown as $row)
+                        <li>
+                            <div class="between">
+                                <strong>{{ $row->session }}</strong>
+                                <span class="{{ $row->remaining > 0 ? 'due' : '' }}">{{ $row->remaining > 0 ? $money($row->remaining) . ' due' : ($row->assessed > 0 ? 'Cleared' : 'No fee assessed') }}</span>
+                            </div>
+                            <div class="grid">
+                                <div><small>Assessed</small>{{ $money($row->assessed) }}</div>
+                                <div><small>Paid or credited</small>{{ $money($row->paid) }}</div>
+                            </div>
+                        </li>
+                    @endforeach
+                </ul>
+                <hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
+                <h2>Confirmed payments</h2>
+                <p class="muted">Amounts credited towards programme fees, excluding separately recorded charges.</p>
+                <ul class="rows money">
+                    @forelse($paymentHistory as $payment)
+                        <li>
+                            <div class="between">
+                                <strong>{{ $payment->fee_clearance ? 'Clearance payment' : $payment->session }}</strong>
+                                <b>{{ $money((float) $payment->base_amount ?: $payment->amount) }}</b>
+                            </div>
+                            <div class="between muted">
+                                <span>{{ $payment->created_at ? \Carbon\Carbon::parse($payment->created_at)->format('d M Y') : 'Date unavailable' }}</span>
+                                <span>Reference: {{ $payment->rrr ?: 'Not available' }}</span>
+                            </div>
+                        </li>
                     @empty
-                        <div class="history-empty">No session breakdown is available yet.</div>
+                        <li>No confirmed programme-fee payments yet.</li>
                     @endforelse
-                </div>
-                <div class="history-table-wrap">
-                    <table class="history-table">
-                        <thead><tr><th>Date</th><th>Session</th><th>Reference</th><th>Amount paid</th><th>Status</th></tr></thead>
-                        <tbody>
-                            @forelse($paymentHistory as $payment)
-                                <tr><td data-label="Date">{{ $payment->created_at ? \Carbon\Carbon::parse($payment->created_at)->format('d M Y') : '—' }}</td><td data-label="Session">{{ $payment->session ?: 'Clearance' }}</td><td data-label="Reference">{{ $payment->rrr ?: '—' }}</td><td data-label="Amount paid">&#8358;{{ number_format((float) ($payment->base_amount ?: $payment->amount), 2) }}</td><td data-label="Status"><span class="history-status {{ (int) ($payment->fee_clearance ?? 0) === 1 ? 'clearance' : '' }}">{{ (int) ($payment->fee_clearance ?? 0) === 1 ? 'Clearance payment' : 'Paid' }}</span></td></tr>
-                            @empty
-                                <tr><td colspan="5" class="history-empty">No programme-fee payment has been recorded for the affected sessions.</td></tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-            </details>
-            <div class="actions"><a class="btn logout" href="{{ url('/logout') }}">Log out</a></div>
-            <div class="foot">Once Remita confirms the full payment, this restriction is removed automatically. Do not make another payment while a reference is pending.</div>
-        </section>
+                </ul>
+            </div>
+        </details>
     </main>
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <script id="remita-widget-script" src="{{ \App\Http\Controllers\SystemSettingsController::getRemitaBaseUrl() }}/payment/v1/remita-pay-inline.bundle.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    @if($canPay)
+        <script defer id="remita-widget-script" src="{{ \App\Http\Controllers\SystemSettingsController::getRemitaBaseUrl() }}/payment/v1/remita-pay-inline.bundle.js"></script>
+    @endif
     <script>
         (() => {
             const verifyUrl = @json(url('/verify'));
+            const copy = document.getElementById('copyRrr');
+            if (copy && navigator.clipboard?.writeText) {
+                copy.hidden = false;
+                copy.setAttribute('aria-live', 'polite');
+                copy.addEventListener('click', async () => {
+                    try {
+                        await navigator.clipboard.writeText(document.getElementById('reference').textContent.trim());
+                        copy.textContent = 'Copied';
+                    } catch {
+                        copy.textContent = 'Select the RRR to copy';
+                    }
+                    setTimeout(() => copy.textContent = 'Copy RRR', 2500);
+                });
+            }
+            window.addEventListener('pageshow', (event) => {
+                if (event.persisted) location.reload();
+            });
             const publicKey = @json(config('services.remita.public_key'));
             let scriptError = false;
             document.getElementById('remita-widget-script')?.addEventListener('error', () => { scriptError = true; }, { once:true });
@@ -137,7 +323,17 @@
                     HTMLFormElement.prototype.submit.call(form);
                 });
             }));
-            document.querySelectorAll('.js-verify,#clearanceVerifyForm').forEach((el)=>el.addEventListener('submit',()=>{ const b=el.matches('form')?el.querySelector('button'):el; if(b){b.innerHTML='<span class="spinner"></span>Checking...';b.setAttribute('aria-disabled','true');if(b.tagName==='BUTTON')b.disabled=true;} }));
+            const checking = button => {
+                button.innerHTML = '<span class="spinner"></span>Checking...';
+                button.setAttribute('aria-disabled','true');
+                if (button.tagName === 'BUTTON') button.disabled = true;
+            };
+            document.querySelector('.js-verify')?.addEventListener('click', function(event) {
+                if (!event.ctrlKey && !event.metaKey && !event.shiftKey) checking(this);
+            });
+            document.getElementById('clearanceVerifyForm')?.addEventListener('submit', function() {
+                checking(this.querySelector('button'));
+            });
         })();
     </script>
 </body>

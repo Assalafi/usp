@@ -85,8 +85,7 @@ class EnsureStudentProfileSubmitted
                 : null;
             if ($feeBalance && $feeBalance['is_returning'] && $feeBalance['balance'] > 0
                 && !$this->isAllowedWhilePaymentRestricted($request)) {
-                $message = 'Please pay your full outstanding programme-fee balance for '
-                    . $feeBalance['session'] . ' before using the portal for the new academic session.';
+                $message = 'Please clear the outstanding fees for the sessions listed below to regain portal access.';
                 if ($request->expectsJson() || $request->ajax()) {
                     return response()->json([
                         'message' => $message,
