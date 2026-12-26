@@ -945,6 +945,11 @@ Route::post('/mis-head/staff/access', [MisHeadDashboardController::class, 'saveS
 Route::post('/mis-head/staff/remove', [MisHeadDashboardController::class, 'removeSupport'])->name('mis-head.staff.remove')->middleware('role');
 Route::post('/mis-head/staff/bulk-assign', [MisHeadDashboardController::class, 'bulkAssignSupport'])->name('mis-head.staff.bulk-assign')->middleware('role');
 Route::post('/mis-head/staff/bulk-remove', [MisHeadDashboardController::class, 'bulkRemoveSupport'])->name('mis-head.staff.bulk-remove')->middleware('role');
+Route::prefix('nelfund-officer/reports')->name('nelfund-officer.reports.')->middleware('role')->group(function () {
+    Route::get('/', [PaymentComplaintController::class, 'officerIndex'])->name('index');
+    Route::get('/{id}', [PaymentComplaintController::class, 'officerShow'])->whereNumber('id')->name('show');
+    Route::post('/{id}/verify', [PaymentComplaintController::class, 'officerVerify'])->whereNumber('id')->name('verify');
+});
 Route::get('/nelfund-officer', [\App\Http\Controllers\NelfundOfficerController::class, 'index'])->name('nelfund-officer.dashboard')->middleware('role');
 Route::get('/nelfund-officer/manage', [\App\Http\Controllers\NelfundOfficerController::class, 'manage'])->name('nelfund-officer.manage')->middleware('role');
 Route::get('/nelfund-officer/manage/data', [\App\Http\Controllers\NelfundOfficerController::class, 'records'])->name('nelfund-officer.records')->middleware('role');

@@ -7,6 +7,7 @@
     $manageUrl = route('nelfund-officer.manage', ['session' => $selectedSession]);
     $canExport = \App\Support\PortalPermission::allows('/nelfund-officer', 'export');
 @endphp
+@include('Admin.nelfund-report-summary', ['counts' => $nelfundReportCounts, 'term' => $selectedSession])
 <section aria-label="Funding summary">
     <div class="nf-top" style="margin-bottom:10px">
         <div><h2>Funding summary</h2><p>{{ $sessionLabel }}</p></div>

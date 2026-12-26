@@ -135,6 +135,7 @@
                 @endif
             @endforeach
             @foreach ($nav->where('page', '!=', 'Dashboard')->where('link', '!=', '/staff-record')->where('link', '!=', '/staff-record-update')->where('link', '!=', '/admin-applicant')->whereNotIn('link', ['/mis-head', '/mis-head/staff', '/nelfund-officer']) as $nav)
+                @continue(in_array($nav->link, ['/verify payments', '/verify-payments', '/verify%20payments'], true) && \App\Support\PortalPermission::hasRole('NELFUND OFFICER'))
                 @if (!in_array($nav->link, $skiplinks))
                     @php
                         $skiplinks[] = $nav->link;
@@ -215,6 +216,15 @@
                     <a href="{{ route('nelfund-officer.manage') }}" class="nav-link">
                         <span class="pcoded-micon"><i class="fas fa-hand-holding-usd"></i></span>
                         <span class="pcoded-mtext">NELFUND Records</span>
+                    </a>
+                </li>
+            @endif
+
+            @if (session('accType') === 'Staff' && \App\Support\PortalPermission::hasRole('NELFUND OFFICER'))
+                <li class="nav-item @if (in_array($page, ['nelfund reports', 'nelfund report detail'], true)) active @endif">
+                    <a href="{{ route('nelfund-officer.reports.index') }}" class="nav-link">
+                        <span class="pcoded-micon"><i class="fas fa-clipboard-check"></i></span>
+                        <span class="pcoded-mtext">NELFUND Reports</span>
                     </a>
                 </li>
             @endif

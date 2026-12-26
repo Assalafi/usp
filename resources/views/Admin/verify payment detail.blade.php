@@ -2,20 +2,22 @@
     $claim = $paymentComplaint;
     $gateway = $paymentComplaintGateway;
     $labels = \App\Support\PaymentClaimProgress::LABELS;
-    $can = fn ($action) => \App\Support\PortalPermission::allows('/verify payments', $action);
+    $officer = $officerReview ?? false;
+    $routes = $officer ? 'nelfund-officer.reports.' : 'verify-payments.';
+    $can = fn ($action) => $officer ? $action === 'verify' : \App\Support\PortalPermission::allows('/verify payments', $action);
     $fund = $claim->sponsor === 'NELFUND';
     $open = in_array($claim->status, \App\Support\PaymentClaimProgress::OPEN, true);
     $verified = $claim->status === 'verified';
     $amount = $fund ? $claim->amount_claimed : ($gateway['amount'] ?? null);
     $money = fn ($value) => is_numeric($value) ? '₦'.number_format((float) $value, 2) : 'Not provided';
-    $backUrl = route('verify-payments.index');
+    $backUrl = route($routes.'index');
     $state = $gateway['state'] ?? '';
     $results = ['paid'=>'Payment successful','pending'=>'Payment pending','review'=>'Check details','failed'=>'Payment not successful','unavailable'=>'Unable to check'];
 @endphp
 <div class="ps-work ps-stack">
     @include('payment-support.ui')
     <header class="ps-top">
-        <div><span class="ps-eyebrow">Verify Payments / Report #{{ $claim->id }}</span><h1>{{ $claim->service_label }}</h1>
+        <div><span class="ps-eyebrow">{{ $officer ? 'NELFUND' : 'Verify Payments' }} / Report #{{ $claim->id }}</span><h1>{{ $claim->service_label }}</h1>
             <p>Sent {{ \Carbon\Carbon::parse($claim->created_at)->format('j M Y, g:i a') }} &middot; {{ $fund ? 'NELFUND' : 'Remita' }}</p></div>
         <a href="{{ $backUrl }}" class="ps-btn" id="psBack">&larr; All reports</a>
     </header>
@@ -24,10 +26,10 @@
         <div class="ps-banner ps-row">
             @if ($correctionId)
                 <strong>The student sent a corrected report. Review the new one instead.</strong>
-                <a class="ps-btn" href="{{ route('verify-payments.show', $correctionId) }}">Review report #{{ $correctionId }} &rarr;</a>
+                <a class="ps-btn" href="{{ route($routes.'show', $correctionId) }}">Review report #{{ $correctionId }} &rarr;</a>
             @else
                 <strong>The student corrected an earlier report.</strong>
-                <a class="ps-btn" href="{{ route('verify-payments.show', $claim->resubmitted_from_id) }}">Original report #{{ $claim->resubmitted_from_id }}</a>
+                <a class="ps-btn" href="{{ route($routes.'show', $claim->resubmitted_from_id) }}">Original report #{{ $claim->resubmitted_from_id }}</a>
             @endif
         </div>
     @endif
@@ -86,7 +88,9 @@
             @if ($claim->invoice_id)
                 <div class="ps-banner ps-success"><strong>Invoice #{{ $claim->invoice_id }} &middot; {{ $money($amount) }}</strong><br>This payment is in the student’s history.</div>
             @elseif ($open)
-                @if ($verified)
+                @if ($officer && $verified)
+                    <div class="ps-banner ps-success"><strong>{{ $money($amount) }} verified</strong><br>Waiting for approval from the accounts team. No further action is needed.</div>
+                @elseif ($verified)
                     <div class="ps-banner"><small>Amount to record</small><strong style="font-size:24px">{{ $money($amount) }}</strong><br>Confirm the student, payment service and session before approval.</div>
                     @if ($can('approve'))
                         <form method="post" action="{{ route('verify-payments.approve', $claim->id) }}" data-title="Approve this payment?"
@@ -98,15 +102,19 @@
                         <p>Waiting for an authorised officer to approve the payment.</p>
                     @endif
                 @elseif ($can('verify'))
-                    <form class="ps-stack" method="post" action="{{ route('verify-payments.verify', $claim->id) }}"
+                    <form class="ps-stack" method="post" action="{{ route($routes.'verify', $claim->id) }}"
                           data-title="{{ $fund ? 'Confirm this payment?' : 'Check this RRR?' }}"
                           data-confirm="{{ $fund ? 'Confirm that the NELFUND record matches this student, session and amount.' : 'We’ll check this reference with Remita. No payment will be added until approval.' }}">
                         @csrf
                         @if ($fund)
                             <div class="ps-banner">Compare the student ID, session and Tracking ID with your NELFUND records. The portal cannot check this ID for you.</div>
+                            @if ($officer)
+                                <p>Verification sends this report to the accounts team. It does not add a payment to the student’s account.</p>
+                            @endif
                             <label>Amount shown by NELFUND (₦)
                                 <input type="number" class="ps-input" name="amount" value="{{ old('amount') }}" min="0.01" max="100000000" step="0.01" inputmode="decimal" required placeholder="Enter the confirmed amount">
                             </label>
+                            <div class="ps-banner ps-warn" id="nfDifference" role="status" hidden></div>
                             <label class="ps-check"><input type="checkbox" name="checked_record" value="1" required>I checked the student, session, Tracking ID and amount.</label>
                         @else
                             <p>Check the RRR first. Compare the details from Remita with the student’s report before approval.</p>
@@ -128,7 +136,7 @@
                     </details>
                 @endif
             @else
-                <p>{{ $correctionId ? 'A new report replaces this one. The original decision stays here for reference.' : 'You can reopen this report if it needs another check.' }}</p>
+                <p>{{ $officer ? 'This report is closed. Only the accounts team can change the decision.' : ($correctionId ? 'A new report replaces this one. The original decision stays here for reference.' : 'You can reopen this report if it needs another check.') }}</p>
             @endif
             @if (!$correctionId && !$claim->invoice_id && $can('status'))
                 <details class="ps-line">
@@ -156,6 +164,26 @@
 </style>
 <script>
 (function(){
+    const input = document.querySelector('.ps-review input[name="amount"]');
+    const warning = document.getElementById('nfDifference');
+    if (input && warning) {
+        const reported = @json($claim->amount_claimed);
+        const money = new Intl.NumberFormat('en-NG', {style:'currency', currency:'NGN'});
+        const form = input.form;
+        const original = form.dataset.confirm;
+        function compare() {
+            const value = input.valueAsNumber;
+            const valid = Number.isFinite(value) && input.validity.valid;
+            warning.hidden = !valid || !reported || Math.round(value * 100) === Math.round(Number(reported) * 100);
+            warning.textContent = warning.hidden ? '' : 'The student reported ' + money.format(reported) + '. Check the difference before you continue.';
+            form.dataset.confirm = valid ? 'Verify ' + money.format(value) + ' for ' + @json($claim->student_number ?: $claim->user_id) + '? ' + original : original;
+        }
+        input.addEventListener('input', function () {
+            form.elements.checked_record.checked = false;
+            compare();
+        });
+        compare();
+    }
     const link = document.getElementById('psBack');
     if (!document.referrer) return;
     const from = new URL(document.referrer);

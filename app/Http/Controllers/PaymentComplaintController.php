@@ -27,6 +27,8 @@ class PaymentComplaintController extends Controller
     {
         abort_unless(session()->has('log'), 401);
         abort_unless(in_array(session('accType'), ['Staff', 'Admin'], true), 403);
+        // An additional page assignment must not expose the unrestricted finance endpoints.
+        abort_if(session('accType') === 'Staff' && PortalPermission::hasRole('NELFUND OFFICER'), 403);
         abort_unless(PortalPermission::allows('/verify payments', $action), 403, 'You do not have permission to manage payment reports.');
     }
 
@@ -193,17 +195,52 @@ class PaymentComplaintController extends Controller
         return redirect()->to(route('payment-issues.index') . '#reports')->with('success', 'Report #' . $id . ' received. You can follow it here or on your dashboard.');
     }
 
+    private function requireFundOfficer(): void
+    {
+        abort_unless(session()->has('log') && session('id') && session('accType') === 'Staff'
+            && trim((string) session('username')) !== '', 403);
+        $appointment = DB::table('staff')->where('username', session('username'))->value('appointment');
+        abort_unless(strtoupper(trim((string) $appointment)) === 'NELFUND OFFICER', 403);
+    }
+
+    public function officerIndex(Request $request)
+    {
+        $this->requireFundOfficer();
+        return $this->reportList($request, true);
+    }
+
     public function adminIndex(Request $request)
     {
         $this->requireAdminAction('view');
+        return $this->reportList($request, false);
+    }
+
+    private function reportList(Request $request, bool $officer)
+    {
         $filters = array_map(function ($value) {
             return is_string($value) ? mb_substr(trim($value), 0, 120) : '';
         }, array_merge(array_fill_keys(['status','sponsor','session','search'], ''), $request->only(['status','sponsor','session','search'])));
-        $query = DB::table('payment_complaints as c')->select('c.*')
-            ->selectSub(DB::table('payment_complaints as earlier')->whereIn('earlier.status', self::UNRESOLVED)
+        if ($officer) {
+            $filters['sponsor'] = 'NELFUND';
+            if ($filters['session'] === 'all') $filters['session'] = '';
+        }
+        $query = DB::table('payment_complaints as c')
+            ->select($officer ? ['c.id','c.status','c.student_number','c.student_name','c.user_id','c.service_label',
+                'c.session','c.level','c.reference','c.amount_claimed','c.verified_at','c.created_at'] : ['c.*'])
+            ->selectSub(DB::table('payment_complaints as earlier')
+                ->whereIn('earlier.status', $officer ? self::REVIEW_STAGES : self::UNRESOLVED)
+                ->when($officer, fn ($earlier) => $earlier->where('earlier.sponsor', 'NELFUND'))
                 ->whereColumn('earlier.id', '<=', 'c.id')->selectRaw('COUNT(*)'), 'position');
-        $query->when($filters['status'] !== '', fn ($q) => $q->where('status', $filters['status']));
-        $query->when($filters['sponsor'] !== '', fn ($q) => $q->where('sponsor', $filters['sponsor']));
+        if ($officer && $filters['status'] === 'waiting') {
+            $query->whereIn('c.status', self::REVIEW_STAGES);
+        } elseif ($filters['status'] !== '') {
+            $query->where('c.status', $filters['status']);
+        }
+        if ($officer) {
+            $query->where('c.sponsor', 'NELFUND');
+        } elseif ($filters['sponsor'] !== '') {
+            $query->where('c.sponsor', $filters['sponsor']);
+        }
         $query->when($filters['session'] !== '', fn ($q) => $q->where('session', $filters['session']));
         $query->when($filters['search'] !== '', function ($q) use ($filters) {
             // A leading # can be part of a NELFUND ID, not just a report number.
@@ -216,7 +253,17 @@ class PaymentComplaintController extends Controller
                 $inner->where('student_name', 'like', $term)->orWhere('student_number', 'like', $term)->orWhere('reference', 'like', $term);
             });
         });
-        $counts = DB::table('payment_complaints')->select('status', DB::raw('COUNT(*) as total'))->groupBy('status')->pluck('total', 'status');
+        $counts = $officer ? PaymentClaimProgress::nelfundCounts($filters['session'])
+            : DB::table('payment_complaints')->select('status', DB::raw('COUNT(*) as total'))->groupBy('status')->pluck('total', 'status');
+        if ($officer) {
+            return view('main', [
+                'page' => 'nelfund reports', 'title' => 'NELFUND payment reports',
+                'reports' => $query->orderByRaw("CASE WHEN status IN ('submitted','under_review') THEN 0 ELSE 1 END")
+                    ->orderBy('id')->paginate(25)->appends($request->only(['search','status','session'])),
+                'filters' => $filters, 'counts' => $counts,
+                'sessions' => PaymentClaimProgress::nelfundReports()->distinct()->orderByDesc('session')->pluck('session'),
+            ]);
+        }
         return view('main', [
             'page' => 'verify payments', 'title' => 'Verify Payments',
             'paymentComplaintRows' => $query->orderByRaw("CASE WHEN status IN ('submitted','under_review','verified') THEN 0 ELSE 1 END")->orderBy('id')->paginate(25)->withQueryString(),
@@ -228,18 +275,51 @@ class PaymentComplaintController extends Controller
     public function adminShow(Request $request, int $id)
     {
         $this->requireAdminAction('view');
-        $complaint = DB::table('payment_complaints')->where('id', $id)->first();
+        return $this->reportDetail($id, false);
+    }
+
+    public function officerShow(Request $request, int $id)
+    {
+        $this->requireFundOfficer();
+        return $this->reportDetail($id, true);
+    }
+
+    private function reportDetail(int $id, bool $officer)
+    {
+        $scope = $officer ? PaymentClaimProgress::nelfundReports() : DB::table('payment_complaints');
+        $complaint = (clone $scope)->where('id', $id)->first();
         abort_unless($complaint, 404);
-        $child = DB::table('payment_complaints')->where('resubmitted_from_id', $id)
+        if ($officer && $complaint->resubmitted_from_id && !(clone $scope)->where('user_id', $complaint->user_id)
+            ->where('id', $complaint->resubmitted_from_id)->exists()) {
+            $complaint->resubmitted_from_id = null;
+        }
+        $child = (clone $scope)->where('resubmitted_from_id', $id)
             ->where('user_id', $complaint->user_id)->value('id');
-        $events = Schema::hasTable('payment_complaint_events') ? DB::table('payment_complaint_events')->where('complaint_id', $id)->orderByDesc('id')->get() : collect();
-        $gateway = json_decode((string) ($complaint->gateway_response ?? ''), true) ?: [];
+        $events = Schema::hasTable('payment_complaint_events') ? DB::table('payment_complaint_events')
+            ->where('complaint_id', $id)->orderByDesc('id')
+            ->get(['action', 'to_status', 'actor_name', 'created_at', 'note']) : collect();
+        if ($officer) {
+            // The finance team's internal notes and gateway data are not part of the officer's checks.
+            $complaint->gateway_response = null;
+            $complaint->admin_note = null;
+            foreach ($events as $event) $event->note = null;
+        }
+        $gateway = $officer ? [] : (json_decode((string) ($complaint->gateway_response ?? ''), true) ?: []);
         return view('main', [
-            'page' => 'verify payment detail', 'title' => 'Review payment',
+            'officerReview' => $officer,
+            'page' => $officer ? 'nelfund report detail' : 'verify payment detail', 'title' => 'Review payment',
             'correctionId' => $child,
             'paymentComplaint' => $complaint, 'paymentComplaintEvents' => $events,
             'paymentComplaintGateway' => $gateway, 'paymentComplaintServices' => $this->services(),
         ]);
+    }
+
+    public function officerVerify(Request $request, int $id)
+    {
+        $this->requireFundOfficer();
+        $report = PaymentClaimProgress::nelfundReports()->where('id', $id)->first();
+        abort_unless($report && $report->sponsor === 'NELFUND', 404);
+        return $this->checkPayment($request, $report);
     }
 
     public function verify(Request $request, int $id)
@@ -247,6 +327,12 @@ class PaymentComplaintController extends Controller
         $this->requireAdminAction('verify');
         $complaint = DB::table('payment_complaints')->where('id', $id)->first();
         abort_unless($complaint, 404);
+        return $this->checkPayment($request, $complaint);
+    }
+
+    private function checkPayment(Request $request, object $complaint)
+    {
+        $id = $complaint->id;
         if (!in_array($complaint->status, self::REVIEW_STAGES, true)) {
             return back()->with('error', 'This report has already been reviewed. Refresh to see the latest update.');
         }
@@ -290,7 +376,7 @@ class PaymentComplaintController extends Controller
     {
         return DB::transaction(function () use ($original, $fields, $action, $note, $gateway) {
             $current = DB::table('payment_complaints')->where('id', $original->id)->lockForUpdate()->first();
-            if (!$current || $current->status !== $original->status || $current->invoice_id
+            if (!$current || $current->sponsor !== $original->sponsor || $current->status !== $original->status || $current->invoice_id
                 || $current->updated_at !== $original->updated_at) {
                 return back()->with('error', 'Another officer updated this report. Please check the latest details.');
             }
@@ -301,7 +387,11 @@ class PaymentComplaintController extends Controller
                 'status' => $stage, 'verified_by' => $paid ? session('id') : null,
                 'verified_at' => $paid ? now() : null, 'updated_at' => now(),
             ]);
-            $this->recordEvent($current, $action, $current->status, $stage, $note, $manual ? $fields : $gateway);
+            $evidence = $manual ? [
+                'student_amount' => $current->amount_claimed,
+                'confirmed_amount' => $fields['amount_claimed'],
+            ] : $gateway;
+            $this->recordEvent($current, $action, $current->status, $stage, $note, $evidence);
             if ($paid) return back()->with('success', ($manual ? 'NELFUND record checked.' : 'Remita confirmed the payment.') . ' This report is ready for approval.');
             $message = [
                 'review' => 'Check the details from Remita before continuing.',

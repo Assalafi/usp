@@ -136,6 +136,7 @@ class NelfundOfficerController extends Controller
             : ($sessionBreakdown->firstWhere('session', $selectedSession) ?: (object) ['records'=>0, 'students'=>0, 'amount'=>0]);
         return [
             'nelfundCurrentSession' => $currentSession, 'nelfundSelectedSession' => $selectedSession,
+            'nelfundReportCounts' => \App\Support\PaymentClaimProgress::nelfundCounts($selectedSession),
             'nelfundSummary' => $summary,
             'nelfundServicesBreakdown' => $services,
             'nelfundSessionBreakdown' => $sessionBreakdown,

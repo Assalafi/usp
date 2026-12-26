@@ -224,6 +224,119 @@ class PaymentSupportTest extends TestCase
         $this->controller->store(Request::create('/payment-issues', 'POST', $data));
     }
 
+    private function loginFundOfficer(): void
+    {
+        Schema::create('staff', function ($table) {
+            $table->increments('id');
+            $table->string('username');
+            $table->string('appointment');
+        });
+        DB::table('staff')->insert(['username'=>'OFFICER41', 'appointment'=>'NELFUND OFFICER']);
+        session(['accType'=>'Staff','id'=>84,'username'=>'OFFICER41']);
+    }
+
+    public function test_officer_queue_dashboard_and_detail_are_nelfund_only()
+    {
+        $rrr = $this->submit('123456789012', 'SELF');
+        $pending = $this->submit('#123456');
+        $other = $this->submit('#123457');
+        DB::table('payment_complaints')->where('id',$other)->update(['session'=>'2025/2026','status'=>'approved']);
+        $this->loginFundOfficer();
+        $list = $this->controller->officerIndex(Request::create('/', 'GET', ['sponsor'=>'Self Sponsor','status'=>'waiting']));
+        $data = $list->getData();
+        $this->assertSame(1, $data['reports']->total());
+        $this->assertEquals($pending, $data['reports']->first()->id);
+        $this->assertEquals(1, $data['reports']->first()->position);
+        $this->assertEquals(2, $data['counts']->sum());
+        $this->assertEquals(1, PaymentClaimProgress::nelfundCounts('2026/2027')->sum());
+        $summary = view('Admin.nelfund-report-summary', ['counts'=>$data['counts'],'term'=>'2026/2027'])->render();
+        $this->assertStringContainsString('status=waiting', $summary);
+        $this->assertStringContainsString('session=2026%2F2027', $summary);
+        $html = view('Admin.nelfund-officer-reports', $data)->render();
+        $this->assertStringContainsString('#123456', $html);
+        $this->assertStringNotContainsString('123456789012', $html);
+        $this->assertStringNotContainsString('bulk-approve', $html);
+        $detail = view('Admin.verify payment detail', $this->controller->officerShow(request(), $pending)->getData())->render();
+        $this->assertStringContainsString(route('nelfund-officer.reports.verify',$pending), $detail);
+        $this->assertStringNotContainsString('/verify-payments/', $detail);
+        $this->assertStringNotContainsString('Reject report', $detail);
+        $this->assertStringNotContainsString('Save status', $detail);
+        $this->assertStringNotContainsString('Approve payment', $detail);
+        foreach (['officerShow','officerVerify'] as $method) {
+            try {
+                $this->controller->$method(request(), $rrr);
+                $this->fail('A self-sponsored report must be out of scope.');
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+                $this->assertSame(404, $e->getStatusCode());
+            }
+        }
+        $this->assertSame('submitted', DB::table('payment_complaints')->where('id',$rrr)->value('status'));
+    }
+
+    public function test_officer_verifies_once_without_posting_or_using_admin_actions()
+    {
+        $id = $this->submit('#123456');
+        $this->loginFundOfficer();
+        $check = Request::create('/', 'POST', ['checked_record'=>1,'amount'=>'42500.50','status'=>'approved']);
+        $this->controller->officerVerify($check, $id);
+        $this->controller->officerVerify(Request::create('/', 'POST', ['checked_record'=>1,'amount'=>'1']), $id);
+        $row = DB::table('payment_complaints')->where('id',$id)->first();
+        $this->assertSame('verified', $row->status);
+        $this->assertEquals(84, $row->verified_by);
+        $this->assertEquals(42500.50, $row->amount_claimed);
+        $this->assertNull($row->invoice_id);
+        $this->assertEquals(1, PaymentClaimProgress::nelfundCounts('all')->get('verified'));
+        $detail = view('Admin.verify payment detail', $this->controller->officerShow(request(), $id)->getData())->render();
+        $this->assertStringNotContainsString('Approve payment', $detail);
+        $this->assertStringNotContainsString('Mark as verified', $detail);
+        $this->assertStringNotContainsString('Save status', $detail);
+        $this->assertStringNotContainsString('Reject report', $detail);
+        foreach (['adminIndex','adminShow','verify','approve','reject','bulkApprove','updateStatus'] as $method) {
+            try {
+                $this->controller->$method($check, $id);
+                $this->fail("The general $method action must not be available.");
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+                $this->assertSame(403, $e->getStatusCode());
+            }
+        }
+        $this->assertSame(0, DB::table('invoices')->count());
+        session(['accType'=>'Admin','id'=>55]);
+        $this->controller->approve(request(), $id);
+        $this->assertEquals(42500.50, DB::table('invoices')->value('amount'));
+    }
+
+    public function test_officer_must_confirm_the_record_and_enter_a_valid_amount()
+    {
+        $id = $this->submit('#123456');
+        $this->loginFundOfficer();
+        foreach ([['amount'=>'12000'], ['amount'=>'0','checked_record'=>1], ['amount'=>'15.567','checked_record'=>1]] as $data) {
+            try {
+                $this->controller->officerVerify(Request::create('/', 'POST', $data), $id);
+                $this->fail('Verification cannot skip the record check or amount validation.');
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                $this->assertArrayHasKey(isset($data['checked_record']) ? 'amount' : 'checked_record', $e->errors());
+            }
+        }
+        $this->assertSame('submitted', DB::table('payment_complaints')->where('id',$id)->value('status'));
+        $this->assertSame(0, DB::table('invoices')->count());
+    }
+
+    public function test_officer_access_stops_when_the_appointment_is_removed()
+    {
+        $id = $this->submit('#123456');
+        $this->loginFundOfficer();
+        session(['appointment'=>'NELFUND OFFICER']);
+        DB::table('staff')->update(['appointment'=>'OTHER']);
+        foreach (['officerIndex','officerShow','officerVerify'] as $method) {
+            try {
+                $this->controller->$method(request(), $id);
+                $this->fail('A former officer cannot access the reports.');
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+                $this->assertSame(403, $e->getStatusCode());
+            }
+        }
+    }
+
     public function test_student_cannot_review_a_report()
     {
         $id = $this->submit('#123456');

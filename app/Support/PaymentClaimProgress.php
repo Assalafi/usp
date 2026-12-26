@@ -19,6 +19,18 @@ final class PaymentClaimProgress
         'rejected' => 'Read the reason below before sending a corrected report.',
     ];
 
+    public static function nelfundReports(?string $session = null)
+    {
+        return DB::table('payment_complaints')->where('sponsor', 'NELFUND')
+            ->when($session && strtolower($session) !== 'all', fn ($query) => $query->where('session', $session));
+    }
+
+    public static function nelfundCounts(?string $session = null)
+    {
+        return self::nelfundReports($session)->select('status')->selectRaw('COUNT(*) as total')
+            ->groupBy('status')->pluck('total', 'status');
+    }
+
     public static function forStudent(string $id, bool $dashboard = false)
     {
         $query = DB::table('payment_complaints as mine')
