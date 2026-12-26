@@ -72,6 +72,30 @@ class RemitaPaymentService
             Log::warning($context . ' reference request interrupted', ['invoice_id'=>$attemptId,'exception_type'=>get_class($exception)]);
             return ['success'=>false,'message'=>'Remita is still processing this request. Please try again shortly; do not create another payment.','invoice_id'=>$attemptId,'ambiguous'=>true];
         }
+
+        // Remita rejects an order reference that it has seen before, even if
+        // the original attempt is no longer present in our invoice table.
+        // Retry once with a fresh, collision-resistant reference instead of
+        // exposing the gateway's raw "Duplicate Order Ref" message to users.
+        if (!$result['success'] && self::isDuplicateOrderResponse($result)) {
+            $retryOrderId = self::generateOrderId();
+            $retryPrepared = self::preparedWithOrderId($prepared, $retryOrderId);
+            DB::table('invoices')->where('id', $attemptId)->update([
+                'orderId' => $retryOrderId,
+                'updated_at' => now(),
+            ]);
+            try {
+                $result = self::createReference($retryPrepared, $context . ' retry');
+                if ($result['success']) {
+                    $prepared = $retryPrepared;
+                }
+            } catch (\Throwable $exception) {
+                Log::warning($context . ' duplicate-order retry interrupted', [
+                    'invoice_id' => $attemptId,
+                    'exception_type' => get_class($exception),
+                ]);
+            }
+        }
         if (!$result['success']) {
             $httpCode = (int) ($result['http_code'] ?? 0);
             $message = (string) ($result['message'] ?? '');
@@ -92,6 +116,43 @@ class RemitaPaymentService
             self::storeSplitItems($attemptId, $prepared['line_items'] ?? []);
         });
         return ['success'=>true,'rrr'=>$rrr,'invoice_id'=>$attemptId,'recovered'=>false];
+    }
+
+    /** Generate a unique order reference for this merchant profile. */
+    public static function generateOrderId(): string
+    {
+        for ($attempt = 0; $attempt < 10; $attempt++) {
+            // Timestamp + random suffix avoids the old narrow random range,
+            // while remaining a numeric Remita order reference.
+            $candidate = now()->format('ymdHis')
+                . str_pad((string) random_int(0, 999), 3, '0', STR_PAD_LEFT);
+            if (!DB::table('invoices')->where('orderId', $candidate)->exists()) {
+                return $candidate;
+            }
+        }
+
+        return now()->format('ymdHis') . random_int(100, 999);
+    }
+
+    private static function isDuplicateOrderResponse(array $result): bool
+    {
+        $haystack = strtolower((string) ($result['message'] ?? '') . ' ' . json_encode($result['response'] ?? []));
+        return preg_match('/duplicate\s+order|order\s*ref.*(used|exist|duplicate)|already\s+exist/', $haystack) === 1;
+    }
+
+    private static function preparedWithOrderId(array $prepared, string $orderId): array
+    {
+        $next = $prepared;
+        $next['payload'] = array_merge((array) ($next['payload'] ?? []), ['orderId' => $orderId]);
+        $profile = self::profileFromPrepared($next);
+        $next['hash'] = hash('sha512',
+            $profile['merchant_id']
+            . ($next['service_type_id'] ?? $next['payload']['serviceTypeId'] ?? '')
+            . $orderId
+            . ($next['payload']['amount'] ?? self::formatKobo(self::toKobo($next['total_amount'] ?? 0)))
+            . $profile['api_key']
+        );
+        return $next;
     }
 
     private static function storeSplitItems(int $invoiceId, array $items): void

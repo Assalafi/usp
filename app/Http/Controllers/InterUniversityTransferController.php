@@ -421,7 +421,7 @@ class InterUniversityTransferController extends Controller
         }
 
         $user = DB::table('users')->where('id', session('id'))->first();
-        $orderId = time() . rand(1000, 9999);
+        $orderId = RemitaPaymentService::generateOrderId();
         $description = 'INTER-UNIVERSITY TRANSFER FEE';
         try {
             $prepared = RemitaPaymentService::prepare(

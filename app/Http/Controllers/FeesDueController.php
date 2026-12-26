@@ -1088,7 +1088,7 @@ class FeesDueController extends Controller
             return redirect()->back()->withInput()->withErrors(['session' => 'Choose the current, a listed, or the next academic session.']);
         }
 
-        $orderId = (string) random_int(92343459459, 93438458488);
+        $orderId = RemitaPaymentService::generateOrderId();
         $payer = [
             'name' => $payerName,
             'email' => $payerEmail,

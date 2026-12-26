@@ -667,7 +667,7 @@ class InvoicesController extends Controller
             ? 'hostel'
             : ($req->page === 'id-card' ? 'id_card' : 'school_fees');
 
-        $orderId = (string) random_int(92343459459, 93438458488);
+        $orderId = RemitaPaymentService::generateOrderId();
         try {
             $prepared = RemitaPaymentService::prepare(
                 $serviceKey,
@@ -806,7 +806,7 @@ class InvoicesController extends Controller
             return $respond($request, 'You already have an open payment for this service. Complete, verify or cancel it before creating another one.');
         }
 
-        $orderId = (string) random_int(92343459459, 93438458488);
+        $orderId = RemitaPaymentService::generateOrderId();
         $name = trim((string) $student->fullname) . ' (' . session('username') . ')';
         $amount = (float) ($service['amount'] ?? 0);
         if ($amount <= 0) {
@@ -897,7 +897,7 @@ class InvoicesController extends Controller
         $amount = (float) \App\Http\Controllers\SystemSettingsController::get('putme_fee', 2000);
         $description = config('services.remita.post_utme_description');
         $name = $datas['name'] = $name . ' (' . session('username') . ')';
-        $orderId = (string) random_int(92343459459, 93438458488);
+        $orderId = RemitaPaymentService::generateOrderId();
         try {
             $prepared = RemitaPaymentService::prepare(
                 'post_utme',

@@ -767,7 +767,7 @@ class ChangeOfCourseController extends Controller
         } else {
             $amount = (float) SystemSettingsController::get('change_of_course_fee_voluntary', 100000);
         }
-        $orderId = time() . rand(1000, 9999);
+        $orderId = RemitaPaymentService::generateOrderId();
         $description = 'CHANGE OF COURSE FEE';
 
         // Sanitize strings - remove non-ASCII chars (Remita Java backend rejects them)
@@ -854,7 +854,7 @@ class ChangeOfCourseController extends Controller
 
         // Prepare Remita payment data
         $amount = $application->amount;
-        $orderId = time() . rand(1000, 9999);
+        $orderId = RemitaPaymentService::generateOrderId();
         $description = 'CHANGE OF COURSE FEE';
 
         // Sanitize strings - remove non-ASCII chars (Remita Java backend rejects them)
