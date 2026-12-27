@@ -107,6 +107,7 @@ final class NelfundPaymentService
         $normal = fn ($value) => strtoupper(trim((string) $value));
         $students = [];
         $refs = [];
+        $existing = [];
         $studentNumbers = collect($rows)->pluck('student')->map($normal)->filter()->unique()->values();
         foreach ($studentNumbers->chunk(self::LOOKUP_CHUNK) as $numbers) {
             $matches = DB::table('students as s')->leftJoin('users as u', 'u.id', '=', 's.user_id')
@@ -121,7 +122,16 @@ final class NelfundPaymentService
             }
         }
         foreach (collect($rows)->pluck('reference')->map($normal)->filter()->unique()->chunk(self::LOOKUP_CHUNK) as $chunk) {
-            foreach (DB::table('invoices')->whereIn('rrr', $chunk)->when($exceptId, fn ($q) => $q->where('id', '!=', $exceptId))->pluck('rrr') as $ref) $refs[$normal($ref)] = true;
+            $matches = DB::table('invoices')
+                ->whereIn('rrr', $chunk)
+                ->when($exceptId, fn ($q) => $q->where('id', '!=', $exceptId))
+                ->get(['id', 'rrr', 'username', 'session', 'status', 'fees_type', 'description']);
+            foreach ($matches as $match) {
+                $refs[$normal($match->rrr)] = true;
+                if ($match->fees_type === 'nelfund' && $match->description === self::DESCRIPTION) {
+                    $existing[$normal($match->rrr)] = $match;
+                }
+            }
         }
         $uniqueStudents = collect($students)->filter()->unique('id')->values();
         $histories = [];
@@ -142,10 +152,16 @@ final class NelfundPaymentService
             $number = $normal($row['student'] ?? ''); $reference = trim((string) ($row['reference'] ?? ''));
             $rowNumber = (int) ($row['row'] ?? $index + 1);
             $student = $students[$number] ?? null;
+            $match = $existing[$normal($reference)] ?? null;
+            $sameRecord = $match
+                && $student
+                && (string) $match->username === (string) $student->user_id
+                && (string) $match->session === (string) $session;
             $error = null; $warning = null;
             if (!$student) $error = 'Student number was not found or matches more than one record.';
             elseif (!preg_match('/^[A-Za-z0-9][A-Za-z0-9._\/-]{0,19}$/D', $reference)) $error = 'Enter a unique payment reference of up to 20 characters.';
-            elseif (isset($refs[$normal($reference)]) || isset($seen[$normal($reference)])) $error = 'This payment reference is already recorded or repeated in this batch.';
+            elseif (isset($seen[$normal($reference)])) $error = 'This payment reference is repeated in this batch.';
+            elseif (isset($refs[$normal($reference)]) && !$sameRecord) $error = 'This payment reference belongs to another payment. Check the student and session.';
             if (!$error) {
                 $history = $histories[$normal($student->username)] ?? null;
                 $new = $session === trim((string) $student->session_of_entry);
@@ -160,24 +176,26 @@ final class NelfundPaymentService
                 $faculty = $student->faculty; $department = $student->department;
                 if ($program !== $student->program) {
                     $matches = $programmes->get($program, collect());
-                    $match = $matches->first(fn ($p) => $p->faculty === $faculty && $p->department === $department) ?: ($matches->count() === 1 ? $matches->first() : null);
-                    if (!$match) $error = 'The programme recorded for this session could not be matched uniquely.';
-                    else { $faculty = $match->faculty; $department = $match->department; }
+                    $programMatch = $matches->first(fn ($p) => $p->faculty === $faculty && $p->department === $department) ?: ($matches->count() === 1 ? $matches->first() : null);
+                    if (!$programMatch) $error = 'The programme recorded for this session could not be matched uniquely.';
+                    else { $faculty = $programMatch->faculty; $department = $programMatch->department; }
                 }
                 $schedule = (float) ($fees->get(implode('|', [$faculty,$department,$program,$level,$academicType]), collect())->max('amount') ?? 0);
                 $rawAmount = str_replace([',', ' '], '', trim((string) ($row['amount'] ?? '')));
-                $amount = $type === 'full' ? $schedule : (is_numeric($rawAmount) ? (float) $rawAmount : 0);
+                $amount = $type === 'full'
+                    ? ($sameRecord && is_numeric($rawAmount) && (float) $rawAmount > 0 ? (float) $rawAmount : $schedule)
+                    : (is_numeric($rawAmount) ? (float) $rawAmount : 0);
                 $prior = $funded[(string) $student->user_id] ?? null;
-                if (!$error && $type === 'full' && $prior) $error = 'This student already has NELFUND funding for this session. Use part payment or edit the existing record.';
-                if (!$error && $type === 'full' && isset($seenStudents[(string) $student->user_id])) $error = 'This student already has a full-payment row in this batch.';
+                if (!$error && $type === 'full' && $prior && !$sameRecord) $error = 'This student already has NELFUND funding for this session. Use part payment or edit the existing record.';
+                if (!$error && $type === 'full' && isset($seenStudents[(string) $student->user_id]) && !$sameRecord) $error = 'This student already has a full-payment row in this batch.';
                 if (!$error && (round($amount, 2) <= 0 || $amount > 100000000 || !is_finite($amount))) $error = $type === 'full' ? 'No valid school-fee amount was found.' : 'Enter a positive payment amount (maximum ₦100,000,000).';
-                if (!$error && $type === 'full' && $rawAmount !== '' && (!is_numeric($rawAmount) || (float) $rawAmount != 0)) $error = 'For calculated full payments, leave amount blank or enter zero.';
-                if (!$error && $type === 'part' && ($prior || isset($seenStudents[(string) $student->user_id]))) $warning = 'Additional funding for this student in this session.';
+                if (!$error && $type === 'full' && !$sameRecord && $rawAmount !== '' && (!is_numeric($rawAmount) || (float) $rawAmount != 0)) $error = 'For calculated full payments, leave amount blank or enter zero.';
+                if (!$error && $type === 'part' && !$sameRecord && ($prior || isset($seenStudents[(string) $student->user_id]))) $warning = 'Additional funding for this student in this session.';
                 if (!$error && $type === 'part' && $schedule > 0 && $amount > $schedule) $warning = 'Entered amount exceeds the fee schedule. Check the funding document.';
             }
             if ($error) { $issues[] = ['row'=>$rowNumber,'student'=>$number,'reference'=>$reference,'message'=>$error]; continue; }
             $seen[$normal($reference)] = true; $seenStudents[(string) $student->user_id] = true;
-            $prepared[] = ['row'=>$rowNumber, 'student_id'=>(int) $student->id, 'student_user_id'=>(string) $student->user_id,
+            $prepared[] = ['row'=>$rowNumber, 'existing_id'=>$sameRecord ? (int) $match->id : null, 'student_id'=>(int) $student->id, 'student_user_id'=>(string) $student->user_id,
                 'student'=>$student->username, 'name'=>$student->fullname, 'reference'=>$reference, 'session'=>$session,
                 'level'=>$level, 'faculty'=>$faculty, 'department'=>$department, 'program'=>$program, 'amount'=>round($amount,2),
                 'service_type_id'=>$service, 'type'=>$type, 'warning'=>$warning];
@@ -191,7 +209,32 @@ final class NelfundPaymentService
             $this->assertAudit();
             $student = DB::table('students')->where('id', $row['student_id'])->where('user_id', $row['student_user_id'])->lockForUpdate()->first();
             if (!$student) throw ValidationException::withMessages(['student'=>'Student record changed. Review the payment again.']);
-            if (DB::table('invoices')->where('rrr', $row['reference'])->exists()) throw ValidationException::withMessages(['reference'=>'Reference is already recorded.']);
+            if (!empty($row['existing_id'])) {
+                $existing = DB::table('invoices')->where('id', $row['existing_id'])->lockForUpdate()->first();
+                abort_unless($existing
+                    && $this->normalReference($existing->rrr) === $this->normalReference($row['reference'])
+                    && (string) $existing->username === (string) $row['student_user_id']
+                    && (string) $existing->session === (string) $row['session']
+                    && (string) $existing->fees_type === 'nelfund'
+                    && (string) $existing->description === self::DESCRIPTION, 422,
+                    'The existing NELFUND record no longer matches this student and session.');
+                $fields = $this->fields($row);
+                unset($fields['orderId']);
+                DB::table('invoices')->where('id', $existing->id)->update($fields + [
+                    'name' => $student->fullname.' ('.$student->username.')',
+                    'status' => 'Paid',
+                    'payment_method' => 'Upload',
+                    'updated_at' => now(),
+                ]);
+                NelfundActivity::record('payment_updated', (int) $existing->id, array_merge(
+                    $this->auditFields($row),
+                    ['source'=>$source, 'upload_type'=>$row['type'], 'matched_existing'=>true,
+                     'before'=>['amount'=>$existing->base_amount ?: $existing->amount],
+                     'after'=>['amount'=>$row['amount']]]
+                ));
+                return (int) $existing->id;
+            }
+            if (DB::table('invoices')->where('rrr', $row['reference'])->exists()) throw ValidationException::withMessages(['reference'=>'Reference is already recorded for another payment.']);
             if ($row['type'] === 'full' && DB::table('invoices')->where('username', $row['student_user_id'])->where('session', $row['session'])->where('fees_type','nelfund')->where('description',self::DESCRIPTION)->whereIn('status',self::PAID)->exists()) throw ValidationException::withMessages(['student'=>'The student already has funding for this session.']);
             $id = DB::table('invoices')->insertGetId(array_merge($this->fields($row), [
                 'username'=>$row['student_user_id'], 'name'=>$student->fullname.' ('.$student->username.')', 'phone'=>'nelfund', 'email'=>'nelfund',
@@ -285,6 +328,11 @@ final class NelfundPaymentService
     private function auditFields(array $row): array
     {
         return ['student_user_id'=>$row['student_user_id'],'student_number'=>$row['student'],'rrr'=>$row['reference'],'session'=>$row['session'],'amount'=>$row['amount']];
+    }
+
+    private function normalReference($value): string
+    {
+        return strtoupper(trim((string) $value));
     }
 
     private function assertAudit(): void
