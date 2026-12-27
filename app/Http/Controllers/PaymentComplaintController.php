@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Schema;
 
 class PaymentComplaintController extends Controller
 {
-    private const REVIEW_STAGES = ['submitted', 'under_review'];
+    private const REVIEW_STAGES = PaymentClaimProgress::REVIEW;
     private const UNRESOLVED = PaymentClaimProgress::OPEN;
 
     private function requireStudent(): void
@@ -235,6 +235,9 @@ class PaymentComplaintController extends Controller
                 ->whereIn('earlier.status', $officer ? self::REVIEW_STAGES : self::UNRESOLVED)
                 ->when($officer, fn ($earlier) => $earlier->where('earlier.sponsor', 'NELFUND'))
                 ->whereColumn('earlier.id', '<=', 'c.id')->selectRaw('COUNT(*)'), 'position');
+        // Keep older bookmarked links working without offering separate queues.
+        $filters['status'] = PaymentClaimProgress::stage($filters['status']);
+        if ($officer && $filters['status'] === 'under_review') $filters['status'] = 'waiting';
         if ($officer && $filters['status'] === 'waiting') {
             $query->whereIn('c.status', self::REVIEW_STAGES);
         } elseif ($officer && $filters['status'] !== '') {
@@ -272,7 +275,12 @@ class PaymentComplaintController extends Controller
         if ($filters['service'] !== '') $query->where('c.service_key', $filters['service']);
         $counts = (clone $query)->select('c.status')->selectRaw('COUNT(*) as total')
             ->groupBy('c.status')->pluck('total', 'status');
-        if ($filters['status'] !== '') $query->where('c.status', $filters['status']);
+        $counts['under_review'] = ($counts['under_review'] ?? 0) + $counts->pull('submitted', 0);
+        if ($filters['status'] === 'under_review') {
+            $query->whereIn('c.status', self::REVIEW_STAGES);
+        } elseif ($filters['status'] !== '') {
+            $query->where('c.status', $filters['status']);
+        }
         return view('main', [
             'page' => 'verify payments', 'title' => 'Verify Payments',
             'paymentComplaintRows' => $query->orderByRaw("CASE WHEN status IN ('submitted','under_review','verified') THEN 0 ELSE 1 END")->orderBy('id')->paginate(25)->withQueryString(),

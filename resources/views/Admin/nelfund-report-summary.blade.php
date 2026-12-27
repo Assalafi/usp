@@ -14,7 +14,7 @@
         </a>
     </div>
     <div class="nf-report-totals">
-        @foreach (['waiting'=>'To verify', 'verified'=>'Awaiting approval', 'approved'=>'Approved', 'rejected'=>'Rejected'] as $key => $label)
+        @foreach (['waiting'=>'Under review', 'verified'=>'Awaiting approval', 'approved'=>'Approved', 'rejected'=>'Rejected'] as $key => $label)
             <a href="{{ $toReports($key) }}" class="nf-report-{{ $key }}">
                 <span>{{ $label }}</span>
                 <strong>{{ number_format($key === 'waiting' ? $pending : ($counts[$key] ?? 0)) }}</strong>

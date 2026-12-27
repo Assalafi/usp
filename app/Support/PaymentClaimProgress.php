@@ -6,11 +6,19 @@ use Illuminate\Support\Facades\DB;
 
 final class PaymentClaimProgress
 {
+    public const REVIEW = ['submitted', 'under_review'];
     public const OPEN = ['submitted', 'under_review', 'verified'];
     public const LABELS = [
         'submitted' => 'Submitted', 'under_review' => 'Under review',
         'verified' => 'Verified', 'approved' => 'Approved', 'rejected' => 'Rejected',
     ];
+    // Keep the original submission event for the audit trail. In the queue,
+    // both newly submitted and previously checked reports need verification.
+    public static function stage(string $status): string
+    {
+        return $status === 'submitted' ? 'under_review' : $status;
+    }
+
     public const GUIDANCE = [
         'submitted' => 'We received your report. You don’t need to send it again.',
         'under_review' => 'The accounts team is checking your payment. No action is needed now.',

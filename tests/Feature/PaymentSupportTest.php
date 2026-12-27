@@ -171,7 +171,8 @@ class PaymentSupportTest extends TestCase
         $id = $this->submit('#123456');
         $open = $renderRow();
         $this->assertStringContainsString('Queue #1', $open);
-        $this->assertStringContainsString('Submitted', $open);
+        $this->assertStringContainsString('Under review', $open);
+        $this->assertStringNotContainsString('Submitted', $open);
         $this->assertStringNotContainsString('/dismiss', $open);
         $this->assertStringNotContainsString('#123456', $open);
         session(['id'=>55,'accType'=>'Admin']);
@@ -364,6 +365,32 @@ class PaymentSupportTest extends TestCase
             } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
                 $this->assertSame(403, $e->getStatusCode());
             }
+        }
+    }
+
+    public function test_under_review_includes_new_and_previously_checked_reports_exactly_once()
+    {
+        $first = $this->submit('#123456');
+        $second = $this->submit('123456789012', 'SELF');
+        $other = $this->submit('#123457');
+        DB::table('payment_complaints')->where('id', $second)->update(['status'=>'under_review']);
+        DB::table('payment_complaints')->where('id', $other)->update(['status'=>'rejected','rejection_reason'=>'Check the session.']);
+        $history = view('payment-support.progress', ['reports'=>PaymentClaimProgress::forStudent('41')])->render();
+        $this->assertSame(2, substr_count($history, 'aria-current="step"'));
+        $this->assertStringNotContainsString('ps-pill ps-submitted', $history);
+        $this->assertSame(2, substr_count($history, 'ps-pill ps-under_review'));
+        $this->assertStringContainsString('<dt>Submitted</dt>', $history);
+        session(['id'=>55,'accType'=>'Admin']);
+        foreach (['submitted','under_review'] as $filter) {
+            $data = $this->controller->adminIndex(Request::create('/verify-payments','GET',['status'=>$filter]))->getData();
+            $this->assertSame('under_review', $data['paymentComplaintFilters']['status']);
+            $this->assertEquals([$first,$second], $data['paymentComplaintRows']->pluck('id')->all());
+            $this->assertEquals(2, $data['paymentComplaintCounts']->get('under_review'));
+            $this->assertEquals(3, $data['paymentComplaintCounts']->sum());
+            $html = view('Admin.verify payments', $data)->render();
+            $this->assertStringNotContainsString('New reports', $html);
+            $this->assertStringNotContainsString('status=submitted', $html);
+            $this->assertStringContainsString('status=under_review', $html);
         }
     }
 

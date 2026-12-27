@@ -13,7 +13,8 @@
                     <small>{{ Str::limit($report->rejection_reason, 80) }}</small>
                 @endif
             </div>
-            <span class="ps-pill ps-{{ $report->status }}">{{ \App\Support\PaymentClaimProgress::LABELS[$report->status] }}</span>
+            @php $stage = \App\Support\PaymentClaimProgress::stage($report->status); @endphp
+            <span class="ps-pill ps-{{ $stage }}">{{ \App\Support\PaymentClaimProgress::LABELS[$stage] }}</span>
             @if ($report->status === 'approved' || $report->status === 'rejected')
                 <div class="ps-actions">
                     @if ($report->status === 'approved')

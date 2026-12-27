@@ -1,5 +1,6 @@
 @php
     $claim = $paymentComplaint;
+    $stageLabel = \App\Support\PaymentClaimProgress::stage($claim->status);
     $gateway = $paymentComplaintGateway;
     $labels = \App\Support\PaymentClaimProgress::LABELS;
     $officer = $officerReview ?? false;
@@ -41,7 +42,7 @@
     <div class="ps-split">
         <div class="ps-stack">
             <section class="ps-box ps-stack">
-                <div class="ps-row"><h2>{{ $claim->student_name ?: 'Student' }}</h2><span class="ps-pill ps-{{ $claim->status }}">{{ $labels[$claim->status] }}</span></div>
+                <div class="ps-row"><h2>{{ $claim->student_name ?: 'Student' }}</h2><span class="ps-pill ps-{{ $stageLabel }}">{{ $labels[$stageLabel] }}</span></div>
                 <dl class="ps-facts">
                     <div><dt>Student ID</dt><dd>{{ $claim->student_number ?: $claim->user_id }}</dd></div>
                     <div><dt>Session and level</dt><dd>{{ $claim->session }} &middot; {{ $claim->level }} level</dd></div>
@@ -143,7 +144,7 @@
             @else
                 <p>{{ $officer ? 'This report is closed. Only the accounts team can change the decision.' : ($correctionId ? 'A new report replaces this one. The original decision stays here for reference.' : 'You can reopen this report if it needs another check.') }}</p>
             @endif
-            @if (!$correctionId && !$claim->invoice_id && $can('status'))
+            @if (!$correctionId && !$claim->invoice_id && $stageLabel !== 'under_review' && $can('status'))
                 <details class="ps-line">
                     <summary>{{ $open ? 'Change review status' : 'Reopen report' }}</summary>
                     <form method="post" action="{{ route('verify-payments.status', $claim->id) }}" class="ps-stack"
@@ -151,9 +152,7 @@
                         @csrf
                         <label>New status<select class="ps-input" name="status" required>
                             <option value="">Choose a status</option>
-                            @foreach (['submitted','under_review'] as $stage)
-                                @if ($claim->status !== $stage)<option value="{{ $stage }}">{{ $labels[$stage] }}</option>@endif
-                            @endforeach
+                            <option value="under_review">Under review</option>
                         </select></label>
                         <label>Internal note (optional)<textarea class="ps-input" name="note" maxlength="2000" rows="2">{{ old('note') }}</textarea></label>
                         <button type="submit" class="ps-btn">Save status</button>

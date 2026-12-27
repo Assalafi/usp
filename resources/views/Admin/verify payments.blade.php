@@ -3,7 +3,7 @@
     $filters = $paymentComplaintFilters;
     $counts = $paymentComplaintCounts;
     $stages = \App\Support\PaymentClaimProgress::LABELS;
-    $stages['submitted'] = 'New reports';
+    unset($stages['submitted']);
     $stages['verified'] = 'Ready to approve';
     $funding = ['Self Sponsor'=>'Remita','NELFUND'=>'NELFUND'];
     $bulk = \App\Support\PortalPermission::allows('/verify payments', 'bulk_approve');
@@ -121,6 +121,7 @@
                     @foreach ($rows as $row)
                         @php
                             $fund = $row->sponsor === 'NELFUND';
+                            $stage = \App\Support\PaymentClaimProgress::stage($row->status);
                             $verified = $row->status === 'verified';
                             $confirmed = $verified || $row->status === 'approved';
                             $amount = $fund ? $row->amount_claimed : (json_decode((string) $row->gateway_response, true)['amount'] ?? null);
@@ -156,7 +157,7 @@
                                 <small>{{ !is_numeric($displayAmount) ? 'Not provided' : ($confirmed ? 'Verified' : 'Reported') }}</small>
                             </td>
                             <td data-label="Status">
-                                <span class="ps-pill ps-{{ $row->status }}">{{ $stages[$row->status] }}</span>
+                                <span class="ps-pill ps-{{ $stage }}">{{ $stages[$stage] }}</span>
                                 @if (in_array($row->status, \App\Support\PaymentClaimProgress::OPEN, true))
                                     <small>Queue #{{ number_format($row->position) }}</small>
                                 @endif

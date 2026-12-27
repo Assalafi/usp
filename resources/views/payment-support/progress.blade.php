@@ -1,6 +1,6 @@
 @php
     $labels = \App\Support\PaymentClaimProgress::LABELS;
-    $steps = ['submitted', 'under_review', 'verified', 'approved'];
+    $steps = ['under_review', 'verified', 'approved'];
 @endphp
 <section id="reports" class="ps-box ps-stack" aria-label="Your payment reports" style="scroll-margin-top:105px">
     <div class="ps-row">
@@ -10,6 +10,7 @@
     @forelse ($reports as $report)
         @php
             $open = in_array($report->status, \App\Support\PaymentClaimProgress::OPEN, true);
+            $stage = \App\Support\PaymentClaimProgress::stage($report->status);
             $ahead = (int) $report->ahead;
         @endphp
         <article class="ps-line ps-stack" id="report-{{ $report->id }}">
@@ -18,12 +19,12 @@
                     <h3>{{ $report->service_label }} &middot; {{ $report->session }}</h3>
                     <small>Report #{{ $report->id }} &middot; {{ $report->sponsor === 'NELFUND' ? 'NELFUND' : 'Remita' }} &middot; Updated {{ \Carbon\Carbon::parse($report->updated_at)->format('j M Y, g:i a') }}</small>
                 </div>
-                <span class="ps-pill ps-{{ $report->status }}">{{ $labels[$report->status] }}</span>
+                <span class="ps-pill ps-{{ $stage }}">{{ $labels[$stage] }}</span>
             </div>
             @if ($report->status !== 'rejected')
                 <ol class="ps-steps" aria-label="Report progress">
                     @foreach ($steps as $step)
-                        <li class="{{ $loop->index <= array_search($report->status, $steps) ? 'reached' : '' }}" @if ($step === $report->status) aria-current="step" @endif>{{ $labels[$step] }}</li>
+                        <li class="{{ $loop->index <= array_search($stage, $steps) ? 'reached' : '' }}" @if ($step === $stage) aria-current="step" @endif>{{ $labels[$step] }}</li>
                     @endforeach
                 </ol>
             @endif
@@ -74,5 +75,5 @@
 .ps-work .ps-steps li.reached{color:#075b91;font-weight:700}
 .ps-work .ps-steps li.reached:before,.ps-work .ps-steps li.reached:after{background:#0c75bb;border-color:#0c75bb}
 .ps-work .ps-steps li[aria-current]:before{box-shadow:0 0 0 4px #d9efff}
-@media(max-width:430px){.ps-work .ps-steps{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ps-work .ps-steps li{display:flex;align-items:center;text-align:left;gap:7px;font-size:13px}.ps-work .ps-steps li:before{margin:0;flex:none}.ps-work .ps-steps li:after{display:none}}
+@media(max-width:430px){.ps-work .ps-steps{gap:4px}.ps-work .ps-steps li{font-size:12px}}
 </style>

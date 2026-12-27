@@ -17,7 +17,7 @@
 .vp-admin .ps-danger{color:#a7253f}
 .vp-admin .ps-box,.vp-admin .fr-ledger{border:1px solid var(--border);border-radius:14px;background:white;box-shadow:0 3px 9px #242c4804}
 .vp-admin .ps-banner{margin-bottom:12px}
-.vp-admin .vp-stages{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:13px;margin:0 0 20px}
+.vp-admin .vp-stages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin:0 0 20px}
 .vp-admin .vp-submitted{--tone:#534bd4;--tint:#eeedff}
 .vp-admin .vp-under_review{--tone:#a25b08;--tint:#fff3d7}
 .vp-admin .vp-verified{--tone:#1655b0;--tint:#e6f1ff}
@@ -103,7 +103,6 @@
 @container(max-width:760px){
     .vp-admin .vp-stages{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
     .vp-admin .fr-metric{gap:7px}
-    .vp-admin .fr-metric:last-child{grid-column:1/-1;flex-direction:row;align-items:center}
     .vp-admin .fr-metric-label{font-size:13px;flex-wrap:nowrap}
     .vp-admin .fr-metric>strong{font-size:23px}
     .vp-admin .fr-header-actions{width:100%;flex-wrap:nowrap}

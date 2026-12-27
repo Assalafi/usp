@@ -1,5 +1,6 @@
 @php
-    $labels = ['waiting' => 'To verify'] + \App\Support\PaymentClaimProgress::LABELS;
+    $labels = ['waiting' => 'Under review'] + \App\Support\PaymentClaimProgress::LABELS;
+    unset($labels['submitted'], $labels['under_review']);
     $labels['verified'] = 'Awaiting approval';
     $term = $filters['session'] ?: 'all';
     $indexUrl = route('nelfund-officer.reports.index');
@@ -18,7 +19,7 @@
     </header>
     @include('payment-support.messages')
     <nav class="ps-stats" aria-label="NELFUND reports for {{ $filters['session'] ?: 'all sessions' }}">
-        @foreach ([''=>'All reports', 'waiting'=>'To verify', 'verified'=>'Awaiting approval', 'approved'=>'Approved', 'rejected'=>'Rejected'] as $key => $label)
+        @foreach ([''=>'All reports'] + $labels as $key => $label)
             <a class="ps-stat" href="{{ route('nelfund-officer.reports.index', array_filter(['session'=>$filters['session'],'status'=>$key])) }}"
                @if ($selected === $key) aria-current="page" @endif>
                 <span>{{ $label }}</span>
@@ -26,7 +27,7 @@
             </a>
         @endforeach
     </nav>
-    <small>Totals for {{ $filters['session'] ?: 'all sessions' }}. Choose a total to see that group. “To verify” includes new reports and those under review.</small>
+    <small>Totals for {{ $filters['session'] ?: 'all sessions' }}. Choose Under review to see reports that still need verification.</small>
     <section class="ps-box ps-stack">
         <div class="ps-row">
             <div>
@@ -86,7 +87,7 @@
                             <strong>{{ is_numeric($item->amount_claimed) ? '₦'.number_format((float) $item->amount_claimed, 2) : 'Not provided' }}</strong>
                             @if ($item->amount_claimed)<small>{{ $item->verified_at ? 'Checked' : 'Student reported' }}</small>@endif
                         </td>
-                        <td data-key="Status"><span class="ps-pill ps-{{ $item->status }}">{{ $labels[$item->status] }}</span>
+                        <td data-key="Status"><span class="ps-pill ps-{{ $needsCheck ? 'under_review' : $item->status }}">{{ $labels[$needsCheck ? 'waiting' : $item->status] }}</span>
                             @if ($needsCheck)<small>Queue #{{ number_format($item->position) }}</small>@endif
                         </td>
                         <td class="ps-full">
