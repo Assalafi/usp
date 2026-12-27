@@ -294,6 +294,45 @@ class PaymentComplaintController extends Controller
         return $this->reportDetail($id, true);
     }
 
+    /** Update only the academic context of a linked invoice from the report detail page. */
+    public function updatePaymentAcademic(Request $request, int $id, int $invoice)
+    {
+        abort_unless(session()->has('log'), 401);
+        abort_unless(session('accType') === 'Admin', 403, 'Only administrators can edit payment records.');
+
+        $validated = $request->validate([
+            'session' => ['required', 'string', 'max:20'],
+            'level' => ['required', 'string', 'max:20'],
+        ]);
+        $session = trim((string) $validated['session']);
+        $level = trim((string) $validated['level']);
+        $allowedSessions = $this->sessions();
+        if ($allowedSessions !== [] && !in_array($session, $allowedSessions, true)) {
+            return back()->withErrors(['session' => 'Choose one of the available academic sessions.']);
+        }
+
+        $complaint = DB::table('payment_complaints')->where('id', $id)->first();
+        abort_unless($complaint, 404);
+        $profile = $this->profile((string) $complaint->user_id);
+        $identifiers = collect([
+            (string) $complaint->user_id,
+            (string) ($profile->username ?? ''),
+            (string) ($complaint->student_number ?? ''),
+        ])->map(fn ($value) => trim($value))->filter()->unique()->values()->all();
+        $record = DB::table('invoices')->where('id', $invoice)->whereIn('username', $identifiers)->first();
+        abort_unless($record, 404);
+
+        DB::table('invoices')->where('id', $record->id)->update([
+            'session' => $session, 'level' => $level, 'updated_at' => now(),
+        ]);
+        $this->recordEvent($complaint, 'invoice_academic_updated', $complaint->status, $complaint->status,
+            'Payment record #' . $record->id . ' academic session and level updated by an administrator.', [
+                'invoice_id' => $record->id, 'session' => $session, 'level' => $level,
+            ]);
+
+        return back()->with('success', 'Payment record updated successfully.');
+    }
+
     private function reportDetail(int $id, bool $officer)
     {
         $scope = $officer ? PaymentClaimProgress::nelfundReports() : DB::table('payment_complaints');
@@ -373,6 +412,7 @@ class PaymentComplaintController extends Controller
             'correctionId' => $child,
             'paymentComplaint' => $complaint, 'paymentComplaintEvents' => $events,
             'paymentComplaintGateway' => $gateway, 'paymentComplaintServices' => $this->services(),
+            'paymentComplaintSessions' => $this->sessions(),
             'studentProfile' => $studentProfile, 'studentPaymentRecords' => $studentPayments,
             'studentPaymentSummary' => $studentPaymentSummary, 'studentAcademicTitles' => $studentAcademicTitles,
         ]);

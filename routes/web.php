@@ -1877,6 +1877,8 @@ Route::get('/verify-payments', [PaymentComplaintController::class, 'adminIndex']
     ->name('verify-payments.index')->middleware('role');
 Route::get('/verify-payments/{id}', [PaymentComplaintController::class, 'adminShow'])
     ->whereNumber('id')->name('verify-payments.show')->middleware('role');
+Route::post('/verify-payments/{id}/payments/{invoice}/academic', [PaymentComplaintController::class, 'updatePaymentAcademic'])
+    ->whereNumber('id')->whereNumber('invoice')->name('verify-payments.payment-academic')->middleware('role');
 Route::post('/verify-payments/{id}/verify', [PaymentComplaintController::class, 'verify'])
     ->whereNumber('id')->name('verify-payments.verify')->middleware('role');
 Route::post('/verify-payments/{id}/approve', [PaymentComplaintController::class, 'approve'])

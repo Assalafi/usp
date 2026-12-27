@@ -95,7 +95,7 @@
                         <div class="vp-payment-table-wrap">
                             <table class="vp-payment-table">
                                 <caption class="sr-only">All payment records for {{ $studentProfile->fullname ?? $claim->student_name }}</caption>
-                                <thead><tr><th>Date</th><th>Description</th><th>Session / level</th><th>Amount</th><th>Reference</th><th>Status</th></tr></thead>
+                                <thead><tr><th>Date</th><th>Description</th><th>Session / level</th><th>Amount</th><th>Reference</th><th>Status</th><th>Admin action</th></tr></thead>
                                 <tbody>
                                     @foreach ($studentPaymentRecords as $record)
                                         @php $recordStatus = trim((string) ($record->status ?? 'Unknown')); @endphp
@@ -106,6 +106,33 @@
                                             <td>{{ $money($paymentMoney($record)) }}</td>
                                             <td class="vp-reference">{{ $record->rrr ?: ($record->orderId ?: 'Not provided') }}</td>
                                             <td><span class="vp-status vp-status-{{ $paymentStatusClass($recordStatus) }}">{{ $recordStatus }}</span></td>
+                                            <td>
+                                                <details class="vp-edit-record">
+                                                    <summary><i class="fas fa-pen" aria-hidden="true"></i> Edit academic details</summary>
+                                                    <form method="post" action="{{ route('verify-payments.payment-academic', [$claim->id, $record->id]) }}" class="vp-edit-form" data-title="Update this payment record?" data-confirm="Change the academic session and level for this payment record?">
+                                                        @csrf
+                                                        <label>Academic session
+                                                            <select name="session" class="ps-input" required>
+                                                                @foreach ($paymentComplaintSessions ?? [] as $paymentSession)
+                                                                    <option value="{{ $paymentSession }}" @selected($paymentSession === $record->session)>{{ $paymentSession }}</option>
+                                                                @endforeach
+                                                                @if ($record->session && !in_array($record->session, $paymentComplaintSessions ?? [], true))
+                                                                    <option value="{{ $record->session }}" selected>{{ $record->session }}</option>
+                                                                @endif
+                                                            </select>
+                                                        </label>
+                                                        <label>Level
+                                                            @php $levels = array_values(array_unique(array_filter(array_merge(['100','200','300','400','500','600','700'], [$record->level])))); @endphp
+                                                            <select name="level" class="ps-input" required>
+                                                                @foreach ($levels as $paymentLevel)
+                                                                    <option value="{{ $paymentLevel }}" @selected((string) $paymentLevel === (string) $record->level)>{{ $paymentLevel }} level</option>
+                                                                @endforeach
+                                                            </select>
+                                                        </label>
+                                                        <button type="submit" class="ps-btn ps-main"><i class="fas fa-save" aria-hidden="true"></i> Save</button>
+                                                    </form>
+                                                </details>
+                                            </td>
                                         </tr>
                                     @endforeach
                                 </tbody>
@@ -242,7 +269,7 @@
 .vp-payment-summary span{display:block;color:#647b94;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
 .vp-payment-summary strong{display:block;color:#12375b;font-size:20px;margin-top:5px;overflow-wrap:anywhere}
 .vp-payment-table-wrap{overflow:auto;border:1px solid #dce7f2;border-radius:12px;background:#fff}
-.vp-payment-table{width:100%;min-width:760px;border-collapse:collapse;font-size:13px}
+.vp-payment-table{width:100%;min-width:900px;border-collapse:collapse;font-size:13px}
 .vp-payment-table th{background:#f3f7fb;color:#506a84;text-align:left;font-size:11px;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
 .vp-payment-table th,.vp-payment-table td{padding:12px 13px;border-bottom:1px solid #e5edf4;vertical-align:top}
 .vp-payment-table tbody tr:last-child td{border-bottom:0}
@@ -251,6 +278,7 @@
 .vp-reference{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:nowrap;color:#365878}
 .vp-status{display:inline-flex;border-radius:999px;padding:5px 9px;font-weight:600;font-size:12px;white-space:nowrap}
 .vp-status-paid{background:#dcf6e9;color:#13724b}.vp-status-pending{background:#fff1d4;color:#946000}.vp-status-other{background:#edf1f5;color:#5b6d7e}
+.vp-edit-record{min-width:190px}.vp-edit-record summary{cursor:pointer;color:#0a71b8;font-weight:600;white-space:nowrap}.vp-edit-record summary i{margin-right:5px}.vp-edit-form{display:grid;gap:8px;margin-top:10px;padding:10px;border:1px solid #dce7f2;border-radius:10px;background:#f7fafd}.vp-edit-form label{display:grid;gap:4px;color:#536b83;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}.vp-edit-form .ps-input{font-size:12px;padding:8px 9px}.vp-edit-form .ps-btn{font-size:12px;padding:8px 10px}
 .vp-empty{padding:14px;border:1px dashed #cbd9e6;border-radius:10px;background:#f8fbfd}
 @media(max-width:700px){.vp-payment-summary{grid-template-columns:1fr}.vp-payment-table{min-width:690px}.vp-student-profile .ps-row,.vp-payment-history .ps-row{align-items:flex-start;gap:10px}.vp-student-profile .ps-row .ps-pill,.vp-payment-history .ps-row .ps-pill{flex:none}}
 @media(max-width:1079px){.ps-work .ps-split>div:first-child{display:contents}.ps-work .ps-log{order:3}}
