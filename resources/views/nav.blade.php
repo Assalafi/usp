@@ -247,13 +247,7 @@
 
         @endif
 
-        @if (session('accType') == 'Admin')
-            <li class="nav-item @if ($page == 'nelfund approvals') active @endif">
-                <a href="{{ route('nelfund-approvals.index') }}" class="nav-link">
-                    <span class="pcoded-micon"><i class="fas fa-user-check"></i></span>
-                    <span class="pcoded-mtext">NELFUND Approvals</span>
-                </a>
-            </li>
+            @if (session('accType') == 'Admin')
             <li class="nav-item pcoded-hasmenu @if (
                 $page == 'committee meetings' ||
                     $page == 'committee role' ||
@@ -348,6 +342,7 @@
             <li class="nav-item pcoded-hasmenu @if (
                 $page == 'fees due' ||
                     $page == 'verify payments' ||
+                    $page == 'nelfund approvals' ||
                     $page == 'remita split report' ||
                     $page == 'remita finance live' ||
                     $page == 'fees type' ||
@@ -368,6 +363,7 @@
                         class="nav-item pcoded-hasmenu @if (
                             $page == 'fees due' ||
                             $page == 'verify payments' ||
+                            $page == 'nelfund approvals' ||
                             $page == 'remita split report' ||
                                 $page == 'remita finance live' ||
                                 $page == 'fees type' ||
@@ -382,6 +378,15 @@
                                     class="">Fees Collection</a></li>
                             <li class="@if (in_array($page, ['verify payments', 'verify payment detail'])) active @endif"><a href="/verify-payments"
                                     class=""><i class="fas fa-shield-check me-1"></i>Verify Payments</a></li>
+                            @if (session('accType') === 'Admin')
+                                @php
+                                    $nelfundApprovalCount = \Illuminate\Support\Facades\Schema::hasTable('nelfund_payment_action_requests')
+                                        ? \Illuminate\Support\Facades\DB::table('nelfund_payment_action_requests')->where('status', 'pending')->count()
+                                        : 0;
+                                @endphp
+                                <li class="@if ($page == 'nelfund approvals') active @endif"><a href="{{ route('nelfund-approvals.index') }}"
+                                        class=""><i class="fas fa-user-check me-1"></i>NELFUND approvals @if($nelfundApprovalCount)<span class="badge badge-warning ml-1">{{ number_format($nelfundApprovalCount) }}</span>@endif</a></li>
+                            @endif
                             <li class="@if ($page == 'remita split report') active @endif"><a href="/admin/remita-split-report"
                                     class=""><i class="fas fa-chart-pie me-1"></i>Split Payment Report</a></li>
                             <li class="@if ($page == 'remita finance live') active @endif"><a href="/admin/remita-finance-live"

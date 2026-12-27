@@ -191,6 +191,8 @@
     .nfm{--nfm-space:24px;gap:20px}.nfm-overview-results{gap:20px}.nfm-summary,.nfm-overview .nf-metrics{grid-template-columns:minmax(0,1.45fr) repeat(2,minmax(0,1fr));gap:13px}.nfm-stat-money,.nfm-overview .nf-metric.funding{grid-column:auto}.nfm-stat,.nfm-overview .nf-metric{padding:19px}.nfm-stat>strong,.nfm-overview .nf-metric-value{font-size:clamp(25px,2vw,35px)}.nfm-stat-money>strong,.nfm-overview .nf-metric.funding .nf-metric-value{font-size:clamp(27px,2.3vw,36px)}.nfm .nf-filter-primary{grid-template-columns:minmax(0,1.65fr) minmax(150px,1fr) auto}.nfm .nf-filter-primary .nf-filter-actions{grid-column:auto}.nfm .nf-filter-extra{grid-template-columns:repeat(3,minmax(0,1fr))}.nfm-overview .nf-funding-detail{grid-template-columns:minmax(0,.85fr) minmax(0,1.45fr)}.nfm-overview .nf-session-picker{display:flex;align-items:center;min-width:0}.nfm-overview .nf-session-picker .nf-select{width:auto;min-width:150px}
 }
 @media(prefers-reduced-motion:reduce){.nfm-spinner,.nfm-downloading i{animation-duration:1.5s}.nfm-progress-track>div{transition:none}}
+.nfm-pending-pill{display:inline-flex;align-items:center;gap:5px;background:#fff5dd;color:#8b5b00;border:1px solid #f0d99d;white-space:nowrap}
+.nfm-pending-record{display:block!important;color:#8b5b00!important;font-weight:700;margin-top:4px}
 .nfm-dialog.nfm-receipt-dialog{width:min(580px,calc(100% - 24px))}
 .nfm-receipt-summary{display:flex;align-items:center;gap:13px;padding:16px;border:1px solid #d9e7ef;background:#f3f8fb;border-radius:12px;margin-bottom:14px}
 .nfm-receipt-summary>.nf-icon{flex:0 0 44px;width:44px;height:44px;display:grid;place-items:center}

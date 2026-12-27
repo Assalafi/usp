@@ -210,10 +210,48 @@ class NelfundOfficerController extends Controller
         $page = min(max(1, Paginator::resolveCurrentPage()), max(1, (int) ceil($summary->records / $perPage)));
         $rows = $this->detailQuery($filtered)->orderByDesc('i.updated_at')->orderByDesc('i.id')->forPage($page, $perPage)->get();
         $records = new LengthAwarePaginator($rows, (int) $summary->records, $perPage, $page, ['path' => route('nelfund-officer.manage'), 'query' => $request->except('page')]);
+        $pendingActions = $this->pendingInvoiceActions((string) $this->officer()->username);
         return [
             'nelfundCurrentSession' => $currentSession, 'nelfundSelectedSession' => (string) $request->input('session'),
             'nelfundRecords' => $records, 'nelfundSummary' => $summary,
+            'nelfundPendingInvoiceActions' => $pendingActions,
         ];
+    }
+
+    /**
+     * Return pending officer requests keyed by invoice ID. New records are not
+     * in the paid ledger yet, while edits/removals need to be visibly locked
+     * in the ledger until an administrator decides them.
+     */
+    private function pendingInvoiceActions(string $username): array
+    {
+        if (!Schema::hasTable('nelfund_payment_action_requests')) return [];
+
+        $actions = [];
+        $rows = DB::table('nelfund_payment_action_requests')
+            ->where('actor_username', $username)
+            ->where('status', 'pending')
+            ->get(['id', 'action', 'source', 'payload', 'created_at']);
+
+        foreach ($rows as $row) {
+            $payload = json_decode((string) $row->payload, true) ?: [];
+            $ids = [];
+            if (!empty($payload['invoice_id'])) $ids[] = (int) $payload['invoice_id'];
+            foreach ((array) ($payload['invoice_ids'] ?? []) as $id) $ids[] = (int) $id;
+            foreach ((array) ($payload['rows'] ?? []) as $item) {
+                if (!empty($item['existing_id'])) $ids[] = (int) $item['existing_id'];
+            }
+            foreach (array_unique(array_filter($ids)) as $invoiceId) {
+                $actions[$invoiceId] = [
+                    'request_id' => (int) $row->id,
+                    'action' => (string) $row->action,
+                    'source' => (string) $row->source,
+                    'created_at' => $row->created_at,
+                ];
+            }
+        }
+
+        return $actions;
     }
 
     public function receipt(string $rrr)
