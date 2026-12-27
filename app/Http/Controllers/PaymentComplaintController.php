@@ -446,9 +446,12 @@ class PaymentComplaintController extends Controller
                 'amount.regex' => 'Enter an amount with no more than two decimal places.',
                 'checked_record.accepted' => 'Please check the student, Tracking ID and amount against the NELFUND records.',
             ]);
+            $amount = round((float) $request->input('amount'), 2);
+            $dryRunError = $this->dryRunNelfundInvoice($complaint, $amount);
+            if ($dryRunError) return back()->with('error', $dryRunError);
             return $this->saveCheck($complaint, [
-                'amount_claimed' => round((float) $request->input('amount'), 2),
-            ], 'verified', 'Tracking ID checked against NELFUND records.');
+                'amount_claimed' => $amount,
+            ], 'verified', 'Tracking ID checked and invoice creation simulation passed without inserting a record.');
         }
         try {
             $gateway = app(\App\Services\RemitaVerificationService::class)->lookupReference(
@@ -472,6 +475,75 @@ class PaymentComplaintController extends Controller
         return $this->saveCheck($complaint, [
             'gateway_response' => json_encode($gateway, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE),
         ], 'gateway_check', 'Remita check: ' . $state, $gateway);
+    }
+
+    /**
+     * Build and insert the same invoice payload used at approval time, but inside
+     * a transaction that is deliberately rolled back. This catches schema and
+     * duplicate-reference errors before an officer marks a report verified.
+     */
+    private function dryRunNelfundInvoice(object $complaint, float $amount): ?string
+    {
+        $service = $this->service((string) $complaint->service_key);
+        if (!$service) return 'This payment service is no longer available. Please ask an administrator to refresh the service settings.';
+        $profile = $this->profile((string) $complaint->user_id);
+        if (!$profile) return 'The student account could not be found, so this payment cannot be prepared.';
+
+        $reference = trim((string) $complaint->reference);
+        $rrr = strlen($reference) <= 20 ? $reference : 'NF-' . substr(hash('sha256', strtolower($reference)), 0, 17);
+        $existing = DB::table('invoices')->where('rrr', $rrr)->first([
+            'id', 'username', 'name', 'session', 'level', 'status', 'rrr',
+        ]);
+        if ($existing) {
+            $owner = DB::table('students')->where(function ($query) use ($existing) {
+                $query->where('user_id', $existing->username)->orWhere('username', $existing->username);
+            })->first(['username', 'fullname', 'level', 'session_of_entry']);
+            $ownerName = trim((string) ($existing->name ?: ($owner->fullname ?? 'another student')));
+            $ownerId = trim((string) ($owner->username ?? $existing->username ?? 'unknown ID'));
+            $ownerSession = trim((string) ($existing->session ?: ($owner->session_of_entry ?? 'unknown session')));
+            $ownerLevel = trim((string) ($existing->level ?: ($owner->level ?? 'unknown level')));
+            return 'This reference is already recorded for ' . $ownerName . ' (' . $ownerId . ') in ' . $ownerSession . ', ' . $ownerLevel . '. It cannot be used for this student.';
+        }
+        if ($complaint->service_key === 'school_fees' && DB::table('invoices')
+            ->where('username', $complaint->user_id)->where('session', $complaint->session)
+            ->where('fees_type', 'nelfund')->where('description', NelfundPaymentService::DESCRIPTION)
+            ->whereIn('status', NelfundPaymentService::PAID)->exists()) {
+            return 'This student already has a confirmed NELFUND school-fee payment for ' . $complaint->session . '. Check the existing payment before verifying another report.';
+        }
+
+        $description = [
+            'school_fees' => NelfundPaymentService::DESCRIPTION,
+            'id_card' => 'ID CARDS',
+            'change_of_course' => 'CHANGE OF COURSE FEE',
+            'inter_university_transfer' => 'INTER-UNIVERSITY TRANSFER FEE',
+        ][$complaint->service_key] ?? $complaint->service_label;
+        $payload = [
+            'username' => $complaint->user_id, 'name' => $profile->fullname ?? $complaint->student_name,
+            'email' => $profile->contact_email ?? $profile->home_email ?? '',
+            'phone' => $profile->contact_phone ?? $profile->home_phone ?? $profile->account_phone ?? '',
+            'amount' => $amount, 'base_amount' => $amount, 'surcharge_amount' => 0,
+            'rrr' => $rrr, 'orderId' => $reference, 'description' => $description,
+            'payment_method' => 'Upload', 'status' => 'Paid', 'rrr_status' => 'NELFUND_MANUAL',
+            'serviceTypeId' => $service['service_type_id'], 'fees_type' => 'nelfund',
+            'amount_type' => 'nelfund', 'session' => $complaint->session,
+            'faculty' => $profile->faculty ?? null, 'department' => $profile->department ?? null,
+            'program' => $profile->program ?? null, 'level' => $complaint->level,
+            'created_at' => now(), 'updated_at' => now(),
+        ];
+        try {
+            DB::transaction(function () use ($payload) {
+                DB::table('invoices')->insert($payload);
+                throw new \RuntimeException('__nelfund_invoice_dry_run__');
+            });
+        } catch (\RuntimeException $exception) {
+            if ($exception->getMessage() === '__nelfund_invoice_dry_run__') return null;
+            Log::warning('NELFUND invoice dry-run failed', ['complaint_id' => $complaint->id, 'type' => get_class($exception)]);
+            return 'The payment could not be prepared for approval. Please check the student account and try again.';
+        } catch (\Throwable $exception) {
+            Log::warning('NELFUND invoice dry-run failed', ['complaint_id' => $complaint->id, 'type' => get_class($exception)]);
+            return 'The payment could not be prepared for approval. Please check the student account and try again.';
+        }
+        return null;
     }
 
     // Do not hold a database lock while waiting for Remita. Recheck after the

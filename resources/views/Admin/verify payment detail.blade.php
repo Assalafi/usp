@@ -209,7 +209,7 @@
                         @csrf
                         @if ($fund)
                             @if ($officer)
-                                <div class="ps-banner"><strong>Check the NELFUND record first</strong><br>Match the Tracking ID, student ID and academic session. Enter the amount shown in NELFUND.</div>
+                                <div class="ps-banner"><strong>Check the NELFUND record first</strong><br>Match the Tracking ID, student ID and academic session. Enter the amount shown in NELFUND. We will also test that the payment can be recorded without saving anything yet.</div>
                             @else
                                 <div class="ps-banner">Compare the student ID, session and Tracking ID with your NELFUND records. The portal cannot check this ID for you.</div>
                             @endif
