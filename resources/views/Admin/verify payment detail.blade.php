@@ -114,7 +114,7 @@
                                                         <label>Academic session
                                                             <select name="session" class="ps-input" required>
                                                                 @foreach ($paymentComplaintSessions ?? [] as $paymentSession)
-                                                                    <option value="{{ $paymentSession }}" @selected($paymentSession === $record->session)>{{ $paymentSession }}</option>
+                                                                    <option value="{{ $paymentSession }}" {{ $paymentSession === $record->session ? 'selected' : '' }}>{{ $paymentSession }}</option>
                                                                 @endforeach
                                                                 @if ($record->session && !in_array($record->session, $paymentComplaintSessions ?? [], true))
                                                                     <option value="{{ $record->session }}" selected>{{ $record->session }}</option>
@@ -125,7 +125,7 @@
                                                             @php $levels = array_values(array_unique(array_filter(array_merge(['100','200','300','400','500','600','700'], [$record->level])))); @endphp
                                                             <select name="level" class="ps-input" required>
                                                                 @foreach ($levels as $paymentLevel)
-                                                                    <option value="{{ $paymentLevel }}" @selected((string) $paymentLevel === (string) $record->level)>{{ $paymentLevel }} level</option>
+                                                                    <option value="{{ $paymentLevel }}" {{ (string) $paymentLevel === (string) $record->level ? 'selected' : '' }}>{{ $paymentLevel }} level</option>
                                                                 @endforeach
                                                             </select>
                                                         </label>
