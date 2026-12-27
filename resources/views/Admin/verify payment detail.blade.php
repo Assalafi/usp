@@ -43,6 +43,23 @@
     @endif
     <div class="ps-split">
         <div class="ps-stack">
+            @if (!$officer && $studentProfile)
+                <section class="ps-box ps-stack vp-student-profile">
+                    <div class="ps-row"><h2><i class="fas fa-user-graduate" aria-hidden="true"></i> Student profile</h2><span class="ps-pill ps-approved">Account details</span></div>
+                    <dl class="ps-facts">
+                        <div><dt>Full name</dt><dd>{{ $studentProfile->fullname ?: ($studentProfile->account_name ?? 'Not provided') }}</dd></div>
+                        <div><dt>Student ID</dt><dd>{{ $studentProfile->username ?: $claim->student_number ?: $claim->user_id }}</dd></div>
+                        <div><dt>Portal account</dt><dd>{{ $studentProfile->user_id ?: 'Not provided' }}</dd></div>
+                        <div><dt>Email</dt><dd>{{ $studentProfile->contact_email ?: ($studentProfile->home_email ?? 'Not provided') }}</dd></div>
+                        <div><dt>Phone</dt><dd>{{ $studentProfile->contact_phone ?: ($studentProfile->home_phone ?: ($studentProfile->account_phone ?? 'Not provided')) }}</dd></div>
+                        <div><dt>Faculty / college</dt><dd>{{ $studentAcademicTitles['faculty'] ?: ($studentProfile->faculty ?? 'Not provided') }}</dd></div>
+                        <div><dt>Department</dt><dd>{{ $studentAcademicTitles['department'] ?: ($studentProfile->department ?? 'Not provided') }}</dd></div>
+                        <div><dt>Programme</dt><dd>{{ $studentAcademicTitles['program'] ?: ($studentProfile->program ?? 'Not provided') }}</dd></div>
+                        <div><dt>Current level</dt><dd>{{ $studentProfile->level ?: 'Not provided' }}</dd></div>
+                        <div><dt>Entry session</dt><dd>{{ $studentProfile->session_of_entry ?: 'Not provided' }}</dd></div>
+                    </dl>
+                </section>
+            @endif
             <section class="ps-box ps-stack">
                 <div class="ps-row"><h2>@if ($officer)<i class="fas fa-user-graduate" aria-hidden="true"></i>@endif {{ $claim->student_name ?: 'Student' }}</h2><span class="ps-pill ps-{{ $stageLabel }}">{{ $labels[$stageLabel] }}</span></div>
                 <dl class="ps-facts">
@@ -60,6 +77,45 @@
                     <div class="ps-banner ps-fail"><strong>Reason shown to the student</strong><br>{{ $claim->rejection_reason }}</div>
                 @endif
             </section>
+            @if (!$officer)
+                @php
+                    $paymentCount = (int) ($studentPaymentSummary['records'] ?? 0);
+                    $paymentMoney = fn ($row) => (float) (($row->base_amount ?? 0) ?: ($row->amount ?? 0));
+                    $paymentStatusClass = fn ($status) => in_array(strtolower(trim((string) $status)), ['paid', 'successful', 'success'], true)
+                        ? 'paid' : (in_array(strtolower(trim((string) $status)), ['pending', 'processing'], true) ? 'pending' : 'other');
+                @endphp
+                <section class="ps-box ps-stack vp-payment-history">
+                    <div class="ps-row"><div><h2><i class="fas fa-receipt" aria-hidden="true"></i> All payment records</h2><p class="ps-muted">Every invoice linked to this student account, including pending and cancelled attempts.</p></div><span class="ps-pill ps-under_review">{{ $paymentCount }} record{{ $paymentCount === 1 ? '' : 's' }}</span></div>
+                    <div class="vp-payment-summary" aria-label="Payment summary">
+                        <div><span>Paid records</span><strong>{{ $studentPaymentSummary['paid_count'] ?? 0 }}</strong></div>
+                        <div><span>Total paid</span><strong>{{ $money($studentPaymentSummary['paid_amount'] ?? 0) }}</strong></div>
+                        <div><span>Pending records</span><strong>{{ $studentPaymentSummary['pending_count'] ?? 0 }}</strong></div>
+                    </div>
+                    @if ($paymentCount)
+                        <div class="vp-payment-table-wrap">
+                            <table class="vp-payment-table">
+                                <caption class="sr-only">All payment records for {{ $studentProfile->fullname ?? $claim->student_name }}</caption>
+                                <thead><tr><th>Date</th><th>Description</th><th>Session / level</th><th>Amount</th><th>Reference</th><th>Status</th></tr></thead>
+                                <tbody>
+                                    @foreach ($studentPaymentRecords as $record)
+                                        @php $recordStatus = trim((string) ($record->status ?? 'Unknown')); @endphp
+                                        <tr>
+                                            <td>{{ $record->created_at ? \Carbon\Carbon::parse($record->created_at)->format('j M Y, g:i a') : '—' }}</td>
+                                            <td><strong>{{ $record->description ?: ($record->fees_type ?: 'Payment') }}</strong>@if ($record->payment_method)<small>{{ $record->payment_method }}</small>@endif</td>
+                                            <td>{{ $record->session ?: '—' }}@if ($record->level)<small>{{ $record->level }} level</small>@endif</td>
+                                            <td>{{ $money($paymentMoney($record)) }}</td>
+                                            <td class="vp-reference">{{ $record->rrr ?: ($record->orderId ?: 'Not provided') }}</td>
+                                            <td><span class="vp-status vp-status-{{ $paymentStatusClass($recordStatus) }}">{{ $recordStatus }}</span></td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @else
+                        <p class="ps-muted vp-empty">No payment records were found for this student account.</p>
+                    @endif
+                </section>
+            @endif
             @if (!$fund)
                 <section class="ps-box ps-stack">
                     <div class="ps-row"><h2>Remita payment details</h2>
@@ -180,6 +236,23 @@
 </div>
 <style>
 .ps-work .ps-review .ps-btn{width:100%}
+.vp-student-profile .ps-facts dd,.vp-payment-history .ps-facts dd{overflow-wrap:anywhere}
+.vp-payment-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.vp-payment-summary>div{border:1px solid #dce7f2;border-radius:12px;background:#f7fafd;padding:12px 14px;min-width:0}
+.vp-payment-summary span{display:block;color:#647b94;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.vp-payment-summary strong{display:block;color:#12375b;font-size:20px;margin-top:5px;overflow-wrap:anywhere}
+.vp-payment-table-wrap{overflow:auto;border:1px solid #dce7f2;border-radius:12px;background:#fff}
+.vp-payment-table{width:100%;min-width:760px;border-collapse:collapse;font-size:13px}
+.vp-payment-table th{background:#f3f7fb;color:#506a84;text-align:left;font-size:11px;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.vp-payment-table th,.vp-payment-table td{padding:12px 13px;border-bottom:1px solid #e5edf4;vertical-align:top}
+.vp-payment-table tbody tr:last-child td{border-bottom:0}
+.vp-payment-table td strong,.vp-payment-table td small{display:block}
+.vp-payment-table td small{color:#71869b;margin-top:3px}
+.vp-reference{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:nowrap;color:#365878}
+.vp-status{display:inline-flex;border-radius:999px;padding:5px 9px;font-weight:600;font-size:12px;white-space:nowrap}
+.vp-status-paid{background:#dcf6e9;color:#13724b}.vp-status-pending{background:#fff1d4;color:#946000}.vp-status-other{background:#edf1f5;color:#5b6d7e}
+.vp-empty{padding:14px;border:1px dashed #cbd9e6;border-radius:10px;background:#f8fbfd}
+@media(max-width:700px){.vp-payment-summary{grid-template-columns:1fr}.vp-payment-table{min-width:690px}.vp-student-profile .ps-row,.vp-payment-history .ps-row{align-items:flex-start;gap:10px}.vp-student-profile .ps-row .ps-pill,.vp-payment-history .ps-row .ps-pill{flex:none}}
 @media(max-width:1079px){.ps-work .ps-split>div:first-child{display:contents}.ps-work .ps-log{order:3}}
 </style>
 <script>

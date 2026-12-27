@@ -315,12 +315,66 @@ class PaymentComplaintController extends Controller
             foreach ($events as $event) $event->note = null;
         }
         $gateway = $officer ? [] : (json_decode((string) ($complaint->gateway_response ?? ''), true) ?: []);
+        // Give administrators enough context to verify that a report belongs to the
+        // right student.  Keep this out of the NELFUND officer view because that
+        // workflow deliberately exposes only the funding fields they need.
+        $studentProfile = null;
+        $studentPayments = collect();
+        $studentPaymentSummary = [
+            'records' => 0, 'paid_count' => 0, 'paid_amount' => 0.0,
+            'pending_count' => 0, 'other_count' => 0,
+        ];
+        $studentAcademicTitles = ['faculty' => null, 'department' => null, 'program' => null];
+        if (!$officer) {
+            $studentProfile = $this->profile((string) $complaint->user_id);
+            if ($studentProfile) {
+                foreach (['faculty' => 'faculty', 'department' => 'department', 'program' => 'program'] as $key => $table) {
+                    $code = trim((string) ($studentProfile->{$key} ?? ''));
+                    if ($code !== '' && Schema::hasTable($table)) {
+                        $studentAcademicTitles[$key] = DB::table($table)->where('code', $code)->value('title') ?: $code;
+                    } elseif ($code !== '') {
+                        $studentAcademicTitles[$key] = $code;
+                    }
+                }
+                $identifiers = collect([
+                    (string) $complaint->user_id,
+                    (string) ($studentProfile->username ?? ''),
+                    (string) ($complaint->student_number ?? ''),
+                ])->map(fn ($value) => trim($value))->filter()->unique()->values()->all();
+                if ($identifiers !== []) {
+                    $studentPayments = DB::table('invoices')
+                        ->where(function ($query) use ($identifiers) {
+                            foreach ($identifiers as $index => $identifier) {
+                                $index === 0
+                                    ? $query->where('username', $identifier)
+                                    : $query->orWhere('username', $identifier);
+                            }
+                        })
+                        ->select([
+                            'id', 'username', 'name', 'description', 'fees_type', 'session', 'level',
+                            'amount', 'base_amount', 'surcharge_amount', 'status', 'rrr',
+                            'payment_method', 'orderId', 'created_at', 'updated_at',
+                        ])->orderByDesc('created_at')->orderByDesc('id')->get();
+                    $paidStatuses = ['paid', 'successful', 'success'];
+                    $studentPaymentSummary['records'] = $studentPayments->count();
+                    $studentPaymentSummary['paid_count'] = $studentPayments->filter(fn ($row) => in_array(strtolower(trim((string) $row->status)), $paidStatuses, true))->count();
+                    $studentPaymentSummary['paid_amount'] = $studentPayments->sum(function ($row) use ($paidStatuses) {
+                        return in_array(strtolower(trim((string) $row->status)), $paidStatuses, true)
+                            ? (float) (($row->base_amount ?? 0) ?: ($row->amount ?? 0)) : 0.0;
+                    });
+                    $studentPaymentSummary['pending_count'] = $studentPayments->filter(fn ($row) => in_array(strtolower(trim((string) $row->status)), ['pending', 'processing'], true))->count();
+                    $studentPaymentSummary['other_count'] = max(0, $studentPaymentSummary['records'] - $studentPaymentSummary['paid_count'] - $studentPaymentSummary['pending_count']);
+                }
+            }
+        }
         return view('main', [
             'officerReview' => $officer,
             'page' => $officer ? 'nelfund report detail' : 'verify payment detail', 'title' => 'Review payment',
             'correctionId' => $child,
             'paymentComplaint' => $complaint, 'paymentComplaintEvents' => $events,
             'paymentComplaintGateway' => $gateway, 'paymentComplaintServices' => $this->services(),
+            'studentProfile' => $studentProfile, 'studentPaymentRecords' => $studentPayments,
+            'studentPaymentSummary' => $studentPaymentSummary, 'studentAcademicTitles' => $studentAcademicTitles,
         ]);
     }
 
