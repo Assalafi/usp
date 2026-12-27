@@ -600,14 +600,22 @@ class PaymentComplaintController extends Controller
             // NELFUND ID on the report and order, never truncate two IDs to the same prefix.
             $ref = $complaint->reference;
             $rrr = strlen($ref) <= 20 ? $ref : 'NF-' . substr(hash('sha256', strtolower($ref)), 0, 17);
-            if (DB::table('invoices')->where('rrr', $rrr)->exists()) {
-                throw new \DomainException('An invoice already uses this reference. Check the existing invoice before continuing.');
+            $referenceConflict = DB::table('invoices')->where('rrr', $rrr)->first([
+                'id', 'rrr', 'username', 'name', 'session', 'level', 'amount', 'base_amount',
+                'status', 'fees_type', 'description', 'faculty', 'department', 'program', 'created_at',
+            ]);
+            if ($referenceConflict) {
+                throw new \DomainException($this->invoiceConflictMessage($referenceConflict, 'reference'));
             }
-            if ($fund && $complaint->service_key === 'school_fees' && DB::table('invoices')
+            $existingFunding = $fund && $complaint->service_key === 'school_fees' ? DB::table('invoices')
                 ->where('username', $complaint->user_id)->where('session', $complaint->session)
                 ->where('fees_type', 'nelfund')->where('description', NelfundPaymentService::DESCRIPTION)
-                ->whereIn('status', NelfundPaymentService::PAID)->exists()) {
-                throw new \DomainException('This student already has NELFUND funding for this session. Check the existing payment first.');
+                ->whereIn('status', NelfundPaymentService::PAID)->first([
+                    'id', 'rrr', 'username', 'name', 'session', 'level', 'amount', 'base_amount',
+                    'status', 'fees_type', 'description', 'faculty', 'department', 'program', 'created_at',
+                ]) : null;
+            if ($existingFunding) {
+                throw new \DomainException($this->invoiceConflictMessage($existingFunding, 'funding'));
             }
             $profile = $this->profile($complaint->user_id);
             if (!$profile) throw new \DomainException('The student account could not be found.');
@@ -637,6 +645,36 @@ class PaymentComplaintController extends Controller
             ]);
             $this->recordEvent($complaint, 'approved', 'verified', 'approved', 'Payment added to the student’s history.', ['invoice_id' => $invoiceId, 'amount' => $amount]);
         });
+    }
+
+    private function invoiceConflictMessage(object $invoice, string $kind = 'reference'): string
+    {
+        $student = DB::table('students as s')->leftJoin('users as u', 'u.id', '=', 's.user_id')
+            ->where(function ($query) use ($invoice) {
+                $query->where('s.user_id', (string) $invoice->username)
+                    ->orWhere('s.username', (string) $invoice->username)
+                    ->orWhere('u.username', (string) $invoice->username);
+            })->select([
+                's.username', 's.fullname', 's.level', 's.session_of_entry', 's.faculty', 's.department', 's.program',
+            ])->first();
+        $name = trim((string) ($invoice->name ?: ($student->fullname ?? 'Unknown student')));
+        $studentNumber = trim((string) ($student->username ?? $invoice->username ?? 'Unknown ID'));
+        $session = trim((string) ($invoice->session ?: ($student->session_of_entry ?? 'Unknown session')));
+        $level = trim((string) ($invoice->level ?: ($student->level ?? 'Unknown level')));
+        $amount = (float) (($invoice->base_amount ?? 0) ?: ($invoice->amount ?? 0));
+        $status = trim((string) ($invoice->status ?? 'Unknown'));
+        $faculty = trim((string) ($invoice->faculty ?: ($student->faculty ?? 'Not provided')));
+        $department = trim((string) ($invoice->department ?: ($student->department ?? 'Not provided')));
+        $program = trim((string) ($invoice->program ?: ($student->program ?? 'Not provided')));
+        $date = !empty($invoice->created_at) ? (string) $invoice->created_at : 'Not provided';
+        $reason = $kind === 'funding'
+            ? 'This student already has a confirmed NELFUND payment for the selected session.'
+            : 'This payment reference is already used by another payment.';
+        return $reason . ' Existing record #' . $invoice->id . ': ' . $name . ' (' . $studentNumber . '). '
+            . 'Session: ' . $session . '; level: ' . $level . '; amount: NGN ' . number_format($amount, 2)
+            . '; status: ' . $status . '; faculty/college: ' . $faculty . '; department: ' . $department
+            . '; programme: ' . $program . '; reference: ' . ($invoice->rrr ?: 'Not provided')
+            . '; recorded: ' . $date . '. Review this existing record before approving.';
     }
 
     private function approvalError(\Throwable $error): string
