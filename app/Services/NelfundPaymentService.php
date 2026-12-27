@@ -248,7 +248,14 @@ final class NelfundPaymentService
 
     public function editableQuery()
     {
-        return DB::table('invoices')->where('fees_type','nelfund')->where('description',self::DESCRIPTION)->whereIn('status',self::PAID);
+        // Historical imports contain harmless casing/trailing-space differences.
+        // Use the same normalized eligibility rule for officer edits/removals
+        // and administrator approvals so a queued request cannot become
+        // impossible to approve merely because of legacy formatting.
+        return DB::table('invoices')
+            ->whereRaw('LOWER(TRIM(COALESCE(fees_type, ""))) = ?', ['nelfund'])
+            ->whereRaw('TRIM(COALESCE(description, "")) = ?', [self::DESCRIPTION])
+            ->whereRaw("LOWER(TRIM(COALESCE(status, ''))) IN ('paid','successful','success')");
     }
 
     public function update(int $id, array $input): void

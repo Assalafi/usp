@@ -152,10 +152,14 @@ final class NelfundPaymentApprovalService
         $ids = $payload['invoice_ids'] ?? (isset($payload['invoice_id']) ? [$payload['invoice_id']]
             : array_filter(array_column($payload['rows'] ?? [], 'existing_id')));
         if (!$ids) return [];
-        $query = DB::table('invoices')->where('fees_type','nelfund')->where('description',NelfundPaymentService::DESCRIPTION)
+        $query = DB::table('invoices')
+            ->whereRaw('LOWER(TRIM(COALESCE(fees_type, ""))) = ?', ['nelfund'])
+            ->whereRaw('TRIM(COALESCE(description, "")) = ?', [NelfundPaymentService::DESCRIPTION])
             ->whereIn('id', $ids)->orderBy('id');
         if ($lock) $query->lockForUpdate();
-        if (!isset($payload['rows'])) $query->whereIn('status', NelfundPaymentService::PAID);
+        if (!isset($payload['rows'])) {
+            $query->whereRaw("LOWER(TRIM(COALESCE(status, ''))) IN ('paid','successful','success')");
+        }
         $records = $query->get(['id','username','name','rrr','session','level','amount','base_amount','status','updated_at']);
         abort_unless($records->count() === count(array_unique($ids)), 422, 'A selected payment is no longer available.');
         return $records->keyBy('id')->map(fn ($record) => (array) $record)->all();

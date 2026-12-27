@@ -121,6 +121,23 @@ class NelfundPaymentMatchTest extends TestCase
         $queue->review([$first],'approve','reviewer',9,null);
     }
 
+    public function test_admin_can_approve_removal_of_legacy_formatted_nelfund_record(): void
+    {
+        $id = DB::table('invoices')->insertGetId([
+            'username' => '41', 'name' => 'Legacy student', 'fees_type' => ' NELFUND ',
+            'description' => self::DESCRIPTION . '  ', 'amount' => '50000', 'base_amount' => '50000',
+            'rrr' => 'LEGACY-001', 'session' => '2025/2026', 'status' => ' paid ',
+        ]);
+        $queue = app(NelfundPaymentApprovalService::class);
+        $requestId = $queue->queueDelete($id, 'Duplicate legacy credit', 'NELFUND', 7);
+
+        session(['log' => true, 'username' => 'admin', 'id' => 9, 'accType' => 'Admin']);
+        $queue->review([$requestId], 'approve', 'admin', 9, null);
+
+        $this->assertSame('Cancelled', DB::table('invoices')->where('id', $id)->value('status'));
+        $this->assertSame('approved', DB::table('nelfund_payment_action_requests')->where('id', $requestId)->value('status'));
+    }
+
     public function test_stale_bulk_decision_rolls_back_and_can_be_rejected_with_reason(): void
     {
         $queue = app(NelfundPaymentApprovalService::class);
