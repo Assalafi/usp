@@ -10,11 +10,16 @@
     $verified = $claim->status === 'verified';
     $amount = $fund ? $claim->amount_claimed : ($gateway['amount'] ?? null);
     $money = fn ($value) => is_numeric($value) ? '₦'.number_format((float) $value, 2) : 'Not provided';
-    $backUrl = route($routes.'index');
+    $listQuery = request()->only(['search','status','session','page']);
+    if (!$officer) $listQuery += request()->only(['service','sponsor']);
+    $backUrl = route($routes.'index', $listQuery);
     $state = $gateway['state'] ?? '';
     $results = ['paid'=>'Payment successful','pending'=>'Payment pending','review'=>'Check details','failed'=>'Payment not successful','unavailable'=>'Unable to check'];
 @endphp
-<div class="ps-work ps-stack">
+@unless ($officer)
+    @include('payment-support.finance')
+@endunless
+<div class="ps-work ps-stack {{ $officer ? '' : 'fr-app vp-admin vp-detail' }}">
     @include('payment-support.ui')
     <header class="ps-top">
         <div><span class="ps-eyebrow">{{ $officer ? 'NELFUND' : 'Verify Payments' }} / Report #{{ $claim->id }}</span><h1>{{ $claim->service_label }}</h1>
@@ -185,7 +190,7 @@
         compare();
     }
     const link = document.getElementById('psBack');
-    if (!document.referrer) return;
+    if (location.search || !document.referrer) return;
     const from = new URL(document.referrer);
     if (from.origin === location.origin && from.pathname === new URL(link.href).pathname) {
         link.href = from.href;

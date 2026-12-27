@@ -54,6 +54,36 @@ class PaymentSupportTest extends TestCase
         return DB::table('payment_complaints')->where('reference', $reference)->first()->id;
     }
 
+    public function test_finance_stage_totals_keep_the_other_filters_when_switching_status()
+    {
+        $new = $this->submit('#100001');
+        $verified = $this->submit('#100002');
+        $otherTerm = $this->submit('#100003');
+        $otherService = $this->submit('#100004');
+        $this->submit('123456789000', 'SELF');
+        DB::table('payment_complaints')->where('id',$verified)->update(['status'=>'verified','amount_claimed'=>55000]);
+        DB::table('payment_complaints')->where('id',$otherTerm)->update(['session'=>'2025/2026']);
+        DB::table('payment_complaints')->where('id',$otherService)->update(['service_key'=>'other']);
+        session(['accType'=>'Admin','id'=>55]);
+        $params = ['status'=>'submitted','service'=>'school_fees','sponsor'=>'NELFUND','session'=>'2026/2027','search'=>'#10000'];
+        $data = $this->controller->adminIndex(Request::create('/verify-payments','GET',$params))->getData();
+        $this->assertEquals(1,$data['paymentComplaintRows']->total());
+        $this->assertEquals($new,$data['paymentComplaintRows']->first()->id);
+        $this->assertEquals(2,$data['paymentComplaintCounts']->sum());
+        $this->assertEquals(1,$data['paymentComplaintCounts']->get('verified'));
+        $html = view('Admin.verify payments', $data)->render();
+        $this->assertStringContainsString('status=verified', $html);
+        $this->assertStringContainsString('search=%2310000', $html);
+        $this->assertStringNotContainsString('type="checkbox" name="ids[]"', $html);
+        $params['status'] = 'verified';
+        $verifiedList = $this->controller->adminIndex(Request::create('/verify-payments','GET',$params))->getData();
+        $this->assertEquals($verified, $verifiedList['paymentComplaintRows']->first()->id);
+        $this->assertStringContainsString('type="checkbox" name="ids[]"', view('Admin.verify payments',$verifiedList)->render());
+        $params['search'] = 'No matching name';
+        $empty = $this->controller->adminIndex(Request::create('/verify-payments','GET',$params))->getData();
+        $this->assertStringContainsString('No matching reports', view('Admin.verify payments',$empty)->render());
+    }
+
     public function test_reports_are_searchable_and_unverified_reports_cannot_be_posted()
     {
         $id = $this->submit('#123456');

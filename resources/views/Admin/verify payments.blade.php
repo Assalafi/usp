@@ -1,124 +1,241 @@
 @php
     $rows = $paymentComplaintRows;
     $filters = $paymentComplaintFilters;
-    $stages = \App\Support\PaymentClaimProgress::LABELS;
     $counts = $paymentComplaintCounts;
+    $stages = \App\Support\PaymentClaimProgress::LABELS;
+    $stages['submitted'] = 'New reports';
+    $stages['verified'] = 'Ready to approve';
+    $funding = ['Self Sponsor'=>'Remita','NELFUND'=>'NELFUND'];
     $bulk = \App\Support\PortalPermission::allows('/verify payments', 'bulk_approve');
     $selectable = $bulk && $rows->contains('status','verified');
     $index = route('verify-payments.index');
+    $returnFilters = array_filter($filters, fn ($value) => $value !== '');
+    if ($rows->currentPage() > 1) $returnFilters['page'] = $rows->currentPage();
+    $scope = array_filter($filters, fn ($v,$key) => $key !== 'status' && $v !== '', ARRAY_FILTER_USE_BOTH);
+    $icons = ['submitted'=>'inbox','under_review'=>'search','verified'=>'check-double','approved'=>'check-circle','rejected'=>'times-circle'];
 @endphp
-<div class="ps-work ps-stack">
-    @include('payment-support.ui')
-    <header class="ps-top">
-        <div><span class="ps-eyebrow">Fees / Payment reports</span><h1>Verify Payments</h1>
-            <p>Check each payment separately. You can approve several verified reports together.</p>
+@include('payment-support.ui')
+@include('payment-support.finance')
+<div class="fr-app ps-work vp-admin vp-index">
+    <header class="fr-header">
+        <div>
+            <span class="fr-eyebrow">Bursary <span>/</span> Fees collection</span>
+            <h1>Verify Payments</h1>
         </div>
-        <a class="ps-btn" href="{{ request()->fullUrl() }}">Refresh list</a>
+        <div class="fr-header-actions">
+            <label class="fr-session">
+                <span>Academic session</span>
+                <select name="session" form="vpSearch" aria-label="Academic session" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()">
+                    <option value="">All sessions</option>
+                    @foreach ($paymentComplaintSessions as $term)
+                        <option value="{{ $term }}" {{ $filters['session'] === $term ? 'selected' : '' }}>{{ $term }}</option>
+                    @endforeach
+                </select>
+                <i class="fas fa-chevron-down" aria-hidden="true"></i>
+            </label>
+            <a class="fr-btn" href="{{ request()->fullUrl() }}"><i class="fas fa-sync-alt" aria-hidden="true"></i> Refresh</a>
+        </div>
     </header>
     @include('payment-support.messages')
-    <nav class="ps-stats" aria-label="Reports across all sessions">
+    <nav class="vp-stages" aria-label="Filter payment reports by status">
         @foreach ($stages as $key => $label)
-            <a class="ps-stat" href="{{ route('verify-payments.index', ['status' => $key]) }}" @if($filters['status'] === $key) aria-current="page" @endif>
-                <span>{{ $key === 'submitted' ? 'New reports' : ($key === 'verified' ? 'Ready to approve' : $label) }}</span>
+            <a class="fr-metric vp-{{ $key }}" href="{{ route('verify-payments.index', $scope + ['status'=>$key]) }}"
+                @if ($filters['status'] === $key) aria-current="page" @endif>
+                <span class="fr-metric-label"><i class="fas fa-{{ $icons[$key] }}" aria-hidden="true"></i>{{ $label }}</span>
                 <strong>{{ number_format($counts[$key] ?? 0) }}</strong>
             </a>
         @endforeach
     </nav>
-    <small>Totals include all sessions. Choose a total to see those reports.</small>
-    <section class="ps-box ps-stack">
-        <div class="ps-row">
-            <div><h2>Payment reports ({{ number_format($rows->total()) }})</h2><p>Open reports appear first, oldest first. You can review any report.</p></div>
-            <a class="ps-btn" href="{{ $index }}">Clear filters</a>
+    <section class="fr-card fr-ledger">
+        <div class="fr-ledger-head">
+            <div>
+                <h2>Payment reports <span class="vp-count">{{ number_format($rows->total()) }}</span></h2>
+                <p>Open reports come first, starting with the oldest.</p>
+            </div>
+            <a class="fr-btn" href="{{ $index }}"><i class="fas fa-undo" aria-hidden="true"></i> Reset</a>
         </div>
-        <form class="ps-filters" method="get" action="{{ $index }}" role="search">
-            <label>Find a report<input class="ps-input" type="search" name="search" maxlength="120" value="{{ $filters['search'] }}" placeholder="Name, student ID, reference or Report #12" aria-label="Search by name, student ID, report number, RRR or Tracking ID"></label>
-            <label>Status<select class="ps-input" name="status"><option value="">All statuses</option>
-                @foreach ($stages as $key => $label)
-                    <option value="{{ $key }}" {{ $filters['status'] === $key ? 'selected' : '' }}>{{ $label }}</option>
-                @endforeach
-            </select></label>
-            <label>Sponsor<select class="ps-input" name="sponsor"><option value="">All sponsors</option>
-                @foreach (['Self Sponsor'=>'Remita','NELFUND'=>'NELFUND'] as $value => $label)
-                    <option value="{{ $value }}" {{ $filters['sponsor'] === $value ? 'selected' : '' }}>{{ $label }}</option>
-                @endforeach
-            </select></label>
-            <label>Session<select class="ps-input" name="session"><option value="">All sessions</option>
-                @foreach ($paymentComplaintSessions as $term)
-                    <option value="{{ $term }}" {{ $filters['session'] === $term ? 'selected' : '' }}>{{ $term }}</option>
-                @endforeach
-            </select></label>
-            <button class="ps-btn ps-main" type="submit">Apply filters</button>
+        <form class="vp-filters" method="get" action="{{ $index }}" role="search" id="vpSearch">
+            <label>Find a report
+                <input type="search" name="search" value="{{ $filters['search'] }}" maxlength="120" placeholder="Name, student ID, RRR or Tracking ID" aria-label="Search by name, student ID, RRR, Tracking ID or Report #12">
+            </label>
+            <button type="button" class="fr-btn vp-more" aria-expanded="false" aria-controls="vpSponsor vpService vpStatus" id="vpToggle" hidden>
+                <i class="fas fa-filter" aria-hidden="true"></i> <span>Filters</span>
+            </button>
+            <label class="vp-option" id="vpSponsor">Sponsor
+                <select name="sponsor">
+                    <option value="">All sponsors</option>
+                    @foreach ($funding as $value => $label)
+                        <option value="{{ $value }}" {{ $filters['sponsor'] === $value ? 'selected' : '' }}>{{ $label }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <label class="vp-option" id="vpService">Payment service
+                <select name="service">
+                    <option value="">All services</option>
+                    @foreach ($paymentComplaintServices as $item)
+                        <option value="{{ $item['key'] }}" {{ $filters['service'] === $item['key'] ? 'selected' : '' }}>{{ $item['label'] }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <label class="vp-option" id="vpStatus">Status
+                <select name="status">
+                    <option value="">All statuses</option>
+                    @foreach ($stages as $key => $label)
+                        <option value="{{ $key }}" {{ $filters['status'] === $key ? 'selected' : '' }}>{{ $label }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <button class="fr-btn fr-primary" type="submit"><i class="fas fa-search" aria-hidden="true"></i> Search</button>
         </form>
+        <div class="vp-scope">
+            <span><strong>{{ number_format($counts->sum()) }}</strong> {{ Str::plural('report', $counts->sum()) }} &middot; {{ $filters['session'] ?: 'All sessions' }} &middot; {{ $funding[$filters['sponsor']] ?? 'All sponsors' }}</span>
+            @if ($filters['status'] !== '')
+                <a href="{{ route('verify-payments.index', $scope) }}">Show all statuses &times;</a>
+            @else
+                <span>Choose a status above to filter the list.</span>
+            @endif
+        </div>
         @if ($rows->isEmpty())
-            <div class="ps-banner">No reports found. Try a different reference or clear the filters.</div>
+            <div class="vp-empty">
+                <i class="fas fa-inbox" aria-hidden="true"></i>
+                <h2>{{ $scope || $filters['status'] ? 'No matching reports' : 'No payment reports yet' }}</h2>
+                <p>{{ $scope || $filters['status'] ? 'Try another student ID or reference, or clear the filters.' : 'New reports from students will appear here.' }}</p>
+                @if ($scope || $filters['status'])<a class="fr-btn" href="{{ $index }}">Clear filters</a>@endif
+            </div>
         @else
-            <form class="ps-stack" method="post" action="{{ route('verify-payments.bulk-approve') }}" id="reportBatch"
-                  data-title="Approve these payments?" data-confirm="This adds each selected payment to the student’s history. Check the names and amounts first.">
+            <form method="post" action="{{ route('verify-payments.bulk-approve') }}" id="reportBatch"
+                  data-title="Approve these payments?" data-confirm="Check the names and amounts first.">
                 @csrf
                 @if ($selectable)
-                    <div class="ps-row ps-banner">
-                        <label class="ps-check"><input type="checkbox" id="allReady"> Select verified reports on this page</label>
+                    <div class="vp-batch">
+                        <label><input type="checkbox" id="allReady"> Select all verified on this page</label>
                         <span id="picked" aria-live="polite">0 selected</span>
-                        <button class="ps-btn ps-good" id="approveSelected" type="submit" disabled>Approve selected</button>
+                        <button class="fr-btn fr-primary" type="submit" id="approveSelected" disabled>Approve selected</button>
                     </div>
                 @endif
-                <table class="ps-table" aria-label="Student payment reports">
+                <table class="vp-records" aria-label="Payment reports">
                     <thead><tr>
-                        @if ($selectable)<th class="ps-checkcol"><span class="sr-only">Select</span></th>@endif
-                        <th>Student</th><th>Payment</th><th>Reference</th><th class="ps-stagecol">Status</th><th class="ps-reviewcol">Action</th>
+                        <th>Student</th><th>Payment</th><th>Reference</th><th>Amount</th><th>Status</th><th>Action</th>
                     </tr></thead>
                     <tbody>
                     @foreach ($rows as $row)
                         @php
                             $fund = $row->sponsor === 'NELFUND';
                             $verified = $row->status === 'verified';
+                            $confirmed = $verified || $row->status === 'approved';
                             $amount = $fund ? $row->amount_claimed : (json_decode((string) $row->gateway_response, true)['amount'] ?? null);
+                            $displayAmount = $confirmed ? $amount : $row->amount_claimed;
+                            $name = trim((string) $row->student_name) ?: 'Name unavailable';
+                            $initials = collect(preg_split('/\s+/u', $name))->take(2)->map(fn ($part) => mb_substr($part,0,1))->implode('');
                         @endphp
                         <tr>
-                            @if ($selectable)
-                                <td class="ps-full">@if ($verified)
-                                    <label class="ps-check"><input type="checkbox" name="ids[]" value="{{ $row->id }}" data-amount="{{ $amount }}" aria-label="Approve report #{{ $row->id }} for {{ $row->student_name }}"><span class="ps-select-text">Select report #{{ $row->id }}</span></label>
-                                @endif</td>
-                            @endif
-                            <td data-key="Student">
-                                <small>Report #{{ $row->id }}</small>
-                                <strong>{{ $row->student_name ?: 'Name unavailable' }}</strong><small>{{ $row->student_number ?: $row->user_id }}</small>
-                                <small>{{ \Carbon\Carbon::parse($row->created_at)->format('j M Y, g:i a') }}</small>
+                            <td class="vp-person">
+                                <div class="vp-identity">
+                                    @if ($selectable && $verified)
+                                        <label class="vp-select"><input type="checkbox" name="ids[]" value="{{ $row->id }}" data-amount="{{ $amount }}" aria-label="Select report #{{ $row->id }} for {{ $name }}"></label>
+                                    @else
+                                        <span class="vp-avatar" aria-hidden="true">{{ $initials }}</span>
+                                    @endif
+                                    <div>
+                                        <strong>{{ $name }}</strong>
+                                        <small>{{ $row->student_number ?: $row->user_id }}</small>
+                                        <small>Report #{{ $row->id }} &middot; {{ \Carbon\Carbon::parse($row->created_at)->format('j M Y') }}</small>
+                                    </div>
+                                </div>
                             </td>
-                            <td data-key="Payment">
-                                <strong>{{ $row->service_label }}</strong><small>{{ $row->session }} &middot; {{ $row->level }} level</small>
-                                @if ($verified || $row->status === 'approved')<strong>₦{{ number_format((float) $amount, 2) }}</strong>@endif
+                            <td data-label="Payment"><strong>{{ $row->service_label }}</strong><small>{{ $row->session }} &middot; {{ $row->level }} level</small></td>
+                            <td data-label="Reference">
+                                <span class="vp-source {{ $fund ? 'vp-fund' : '' }}">{{ $fund ? 'NELFUND' : 'Remita RRR' }}</span>
+                                <span class="vp-ref" id="ref-{{ $row->id }}" title="{{ $row->reference }}">{{ $row->reference }}</span>
+                                <button type="button" class="vp-copy" data-copy="ref-{{ $row->id }}" aria-label="Copy reference for report #{{ $row->id }}">
+                                    <i class="far fa-copy" aria-hidden="true"></i> <span aria-live="polite">Copy</span>
+                                </button>
                             </td>
-                            <td data-key="{{ $fund ? 'Tracking ID' : 'Remita reference' }}"><small>{{ $fund ? 'NELFUND' : 'Remita RRR' }}</small><span class="ps-ref">{{ $row->reference }}</span></td>
-                            <td><span class="ps-pill ps-{{ $row->status }}">{{ $stages[$row->status] }}</span>
-                                @if (in_array($row->status, \App\Support\PaymentClaimProgress::OPEN, true))<small>Queue #{{ number_format($row->position) }}</small>@endif
+                            <td data-label="Amount" class="vp-money">
+                                <strong>{{ is_numeric($displayAmount) ? '₦'.number_format((float) $displayAmount, 2) : '—' }}</strong>
+                                <small>{{ !is_numeric($displayAmount) ? 'Not provided' : ($confirmed ? 'Verified' : 'Reported') }}</small>
                             </td>
-                            <td class="ps-full"><a class="ps-btn" aria-label="Review report #{{ $row->id }}" href="{{ route('verify-payments.show', $row->id) }}">Review &rarr;</a></td>
+                            <td data-label="Status">
+                                <span class="ps-pill ps-{{ $row->status }}">{{ $stages[$row->status] }}</span>
+                                @if (in_array($row->status, \App\Support\PaymentClaimProgress::OPEN, true))
+                                    <small>Queue #{{ number_format($row->position) }}</small>
+                                @endif
+                            </td>
+                            <td class="vp-review">
+                                <a class="fr-btn" aria-label="Review report #{{ $row->id }}" href="{{ route('verify-payments.show', ['id'=>$row->id] + $returnFilters) }}">
+                                    {{ in_array($row->status, ['approved','rejected'], true) ? 'View' : 'Review' }} <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                                </a>
+                            </td>
                         </tr>
                     @endforeach
                     </tbody>
                 </table>
             </form>
-            <div class="ps-row">
-                <small>Showing {{ $rows->firstItem() }}–{{ $rows->lastItem() }} of {{ number_format($rows->total()) }}</small>
+            <footer class="vp-pages">
+                <span>Showing {{ $rows->firstItem() }}–{{ $rows->lastItem() }} of {{ number_format($rows->total()) }}</span>
                 @if ($rows->hasPages())
-                    <nav class="ps-actions" aria-label="Report pages">
-                        @if ($rows->previousPageUrl())<a class="ps-btn" href="{{ $rows->previousPageUrl() }}">&larr; Previous</a>@endif
-                        <span>Page {{ $rows->currentPage() }} of {{ $rows->lastPage() }}</span>
-                        @if ($rows->nextPageUrl())<a class="ps-btn" href="{{ $rows->nextPageUrl() }}">Next &rarr;</a>@endif
+                    <nav aria-label="Report pages">
+                        @if ($rows->previousPageUrl())<a class="fr-btn" href="{{ $rows->previousPageUrl() }}">&larr; Previous</a>@endif
+                        <span>{{ $rows->currentPage() }} / {{ $rows->lastPage() }}</span>
+                        @if ($rows->nextPageUrl())<a class="fr-btn" href="{{ $rows->nextPageUrl() }}">Next &rarr;</a>@endif
                     </nav>
                 @endif
-            </div>
+            </footer>
         @endif
     </section>
 </div>
-<style>
-@media(min-width:1151px){.ps-work .ps-select-text{display:none}}
-</style>
-@if ($selectable)
 <script>
 (function(){
+    const panel = document.getElementById('vpSearch');
+    document.querySelectorAll('.vp-copy').forEach(button => {
+        button.addEventListener('click', async () => {
+            const ref = document.getElementById(button.dataset.copy);
+            const feedback = button.querySelector('span');
+            try {
+                await navigator.clipboard.writeText(ref.textContent);
+                feedback.textContent = 'Copied';
+            } catch (error) {
+                ref.classList.add('vp-show-ref');
+                const range = document.createRange();
+                range.selectNodeContents(ref);
+                const selection = window.getSelection();
+                selection.removeAllRanges();
+                selection.addRange(range);
+                feedback.textContent = 'Select Copy';
+            }
+            setTimeout(() => feedback.textContent = 'Copy', 2200);
+        });
+    });
+    const toggle = document.getElementById('vpToggle');
+    const active = Array.from(panel.querySelectorAll('.vp-option select')).filter(el => el.value).length;
+    function showFilters(open) {
+        panel.classList.toggle('vp-folded', !open);
+        toggle.setAttribute('aria-expanded', String(open));
+        toggle.querySelector('span').textContent = open ? 'Hide filters' : (active ? 'Filters (' + active + ')' : 'Filters');
+    }
+    toggle.hidden = false;
+    showFilters(false);
+    toggle.addEventListener('click', () => showFilters(panel.classList.contains('vp-folded')));
+    document.querySelectorAll('.vp-index a.fr-btn, .vp-index a.fr-metric, .vp-scope a').forEach(link => {
+        link.addEventListener('click', e => {
+            if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+            if (link.hasAttribute('aria-busy')) { e.preventDefault(); return; }
+            link.setAttribute('aria-busy','true');
+            const loading = document.createElement('span');
+            loading.className = 'vp-loader';
+            loading.setAttribute('aria-label','Loading');
+            loading.setAttribute('role','status');
+            link.prepend(loading);
+        });
+    });
+    window.addEventListener('pageshow', () => {
+        document.querySelectorAll('.vp-index .vp-loader').forEach(node => {
+            node.parentElement.removeAttribute('aria-busy');
+            node.remove();
+        });
+    });
     const form = document.getElementById('reportBatch');
+    if (!form || !document.getElementById('allReady')) return;
     const all = document.getElementById('allReady');
     const boxes = Array.from(form.querySelectorAll('[name="ids[]"]'));
     function sync(){
@@ -137,4 +254,3 @@
     sync();
 })();
 </script>
-@endif
