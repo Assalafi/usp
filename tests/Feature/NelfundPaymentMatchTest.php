@@ -138,6 +138,29 @@ class NelfundPaymentMatchTest extends TestCase
         $this->assertSame('approved', DB::table('nelfund_payment_action_requests')->where('id', $requestId)->value('status'));
     }
 
+    public function test_duplicate_removal_approval_is_idempotent(): void
+    {
+        $id = $this->paymentId('DUPLICATE-001');
+        $queue = app(NelfundPaymentApprovalService::class);
+        $first = $queue->queueDelete($id, 'Duplicate payment', 'NELFUND', 7);
+        // Simulate a duplicate request created by an older version before the
+        // queue guard was introduced.
+        $second = DB::table('nelfund_payment_action_requests')->insertGetId([
+            'action' => 'delete', 'source' => 'delete', 'invoice_id' => $id,
+            'actor_id' => 7, 'actor_username' => 'NELFUND', 'status' => 'pending',
+            'payload' => json_encode(['invoice_id' => $id, 'reason' => 'Duplicate payment']),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        session(['log' => true, 'username' => 'admin', 'id' => 9, 'accType' => 'Admin']);
+        $queue->approve($first, 'admin', 9);
+        $result = $queue->approve($second, 'admin', 9);
+
+        $this->assertSame(0, $result['count']);
+        $this->assertSame('Cancelled', DB::table('invoices')->where('id', $id)->value('status'));
+        $this->assertSame('approved', DB::table('nelfund_payment_action_requests')->where('id', $second)->value('status'));
+    }
+
     public function test_stale_bulk_decision_rolls_back_and_can_be_rejected_with_reason(): void
     {
         $queue = app(NelfundPaymentApprovalService::class);

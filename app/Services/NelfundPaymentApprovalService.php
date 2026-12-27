@@ -29,12 +29,32 @@ final class NelfundPaymentApprovalService
 
     public function queueDelete(int $invoiceId, string $reason, string $actorUsername, $actorId = null): int
     {
+        $this->assertNoPendingDelete([$invoiceId], $actorUsername);
         return $this->queue('delete', 'delete', $invoiceId, ['invoice_id' => $invoiceId, 'reason' => $reason], $actorUsername, $actorId);
     }
 
     public function queueBulkDelete(array $invoiceIds, string $reason, string $actorUsername, $actorId = null): int
     {
+        $this->assertNoPendingDelete($invoiceIds, $actorUsername);
         return $this->queue('delete', 'bulk_delete', null, ['invoice_ids' => array_values($invoiceIds), 'reason' => $reason], $actorUsername, $actorId);
+    }
+
+    private function assertNoPendingDelete(array $ids, string $actorUsername): void
+    {
+        if (!Schema::hasTable('nelfund_payment_action_requests')) return;
+        $wanted = array_flip(array_filter(array_map('intval', $ids), fn ($id) => $id > 0));
+        if (!$wanted) return;
+
+        foreach (DB::table('nelfund_payment_action_requests')->where('status', 'pending')->where('action', 'delete')->where('actor_username', $actorUsername)->pluck('payload') as $raw) {
+            $payload = json_decode((string) $raw, true) ?: [];
+            $existing = !empty($payload['invoice_ids']) ? (array) $payload['invoice_ids']
+                : [$payload['invoice_id'] ?? null];
+            foreach ($existing as $id) {
+                if (isset($wanted[(int) $id])) {
+                    throw ValidationException::withMessages(['payment' => 'A removal request for one of these payments is already awaiting administrator approval.']);
+                }
+            }
+        }
     }
 
     /** Lock in ID order; a conflict rolls back every decision in this selection. */
@@ -68,7 +88,12 @@ final class NelfundPaymentApprovalService
         return DB::transaction(function () use ($id, $reviewerUsername, $reviewerId, $note) {
             $request = $this->pending($id);
             $payload = $this->payload($request);
-            if (isset($payload['before']) && $payload['before'] != $this->snapshot($payload, true)) {
+            $deleteIds = $request->action === 'delete' ? $this->deleteIds($payload, $request) : [];
+            // Two officer clicks (or two older requests) can target the same
+            // payment. Once the first request has cancelled it, approving the
+            // duplicate should be harmless and auditable, not an error.
+            $alreadyRemoved = $deleteIds && $this->allAlreadyRemoved($deleteIds);
+            if (!$alreadyRemoved && isset($payload['before']) && $payload['before'] != $this->snapshot($payload, true)) {
                 abort(422, "Payment details changed after request #$id was submitted. Reject it and request a fresh submission.");
             }
             $result = ['action' => $request->action, 'count' => 0];
@@ -83,7 +108,10 @@ final class NelfundPaymentApprovalService
                 $this->payments->update((int) ($payload['invoice_id'] ?? $request->invoice_id), (array) ($payload['data'] ?? []));
                 $result['count'] = 1;
             } elseif ($request->action === 'delete') {
-                if (!empty($payload['invoice_ids'])) {
+                if ($alreadyRemoved) {
+                    $result['count'] = 0;
+                    $note = trim((string) $note) !== '' ? $note : 'Already removed by an earlier approved request.';
+                } elseif (!empty($payload['invoice_ids'])) {
                     $result['count'] = $this->payments->removeMany((array) $payload['invoice_ids'], (string) ($payload['reason'] ?? 'Approved by administrator'));
                 } else {
                     $this->payments->remove((int) ($payload['invoice_id'] ?? $request->invoice_id), (string) ($payload['reason'] ?? 'Approved by administrator'));
@@ -106,6 +134,25 @@ final class NelfundPaymentApprovalService
             ]);
             return $result;
         }, 3);
+    }
+
+    private function deleteIds(array $payload, object $request): array
+    {
+        $ids = !empty($payload['invoice_ids']) ? (array) $payload['invoice_ids']
+            : [$payload['invoice_id'] ?? $request->invoice_id];
+        return array_values(array_unique(array_filter(array_map('intval', $ids), fn ($id) => $id > 0)));
+    }
+
+    private function allAlreadyRemoved(array $ids): bool
+    {
+        $records = DB::table('invoices')
+            ->whereIn('id', $ids)
+            ->whereRaw('LOWER(TRIM(COALESCE(fees_type, ""))) = ?', ['nelfund'])
+            ->whereRaw('TRIM(COALESCE(description, "")) = ?', [NelfundPaymentService::DESCRIPTION])
+            ->get(['id', 'status']);
+
+        if ($records->count() !== count($ids)) return false;
+        return $records->every(fn ($record) => strtolower(trim((string) $record->status)) === 'cancelled');
     }
 
     public function reject(int $id, string $reviewerUsername, $reviewerId = null, string $reason = ''): void
