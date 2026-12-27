@@ -4,6 +4,7 @@
     $gateway = $paymentComplaintGateway;
     $labels = \App\Support\PaymentClaimProgress::LABELS;
     $officer = $officerReview ?? false;
+    if ($officer) $labels['verified'] = 'Awaiting approval';
     $routes = $officer ? 'nelfund-officer.reports.' : 'verify-payments.';
     $can = fn ($action) => $officer ? $action === 'verify' : \App\Support\PortalPermission::allows('/verify payments', $action);
     $fund = $claim->sponsor === 'NELFUND';
@@ -17,15 +18,16 @@
     $state = $gateway['state'] ?? '';
     $results = ['paid'=>'Payment successful','pending'=>'Payment pending','review'=>'Check details','failed'=>'Payment not successful','unavailable'=>'Unable to check'];
 @endphp
-@unless ($officer)
-    @include('payment-support.finance')
-@endunless
-<div class="ps-work ps-stack {{ $officer ? '' : 'fr-app vp-admin vp-detail' }}">
+@include('payment-support.finance')
+<div class="ps-work ps-stack fr-app vp-admin vp-detail {{ $officer ? 'nf-check' : '' }}">
     @include('payment-support.ui')
+    @if ($officer)
+        @include('Admin.nelfund-reports-style')
+    @endif
     <header class="ps-top">
-        <div><span class="ps-eyebrow">{{ $officer ? 'NELFUND' : 'Verify Payments' }} / Report #{{ $claim->id }}</span><h1>{{ $claim->service_label }}</h1>
+        <div><span class="ps-eyebrow">@if ($officer)<i class="fas fa-file-invoice" aria-hidden="true"></i>@endif {{ $officer ? 'NELFUND' : 'Verify Payments' }} / Report #{{ $claim->id }}</span><h1>{{ $claim->service_label }}</h1>
             <p>Sent {{ \Carbon\Carbon::parse($claim->created_at)->format('j M Y, g:i a') }} &middot; {{ $fund ? 'NELFUND' : 'Remita' }}</p></div>
-        <a href="{{ $backUrl }}" class="ps-btn" id="psBack">&larr; All reports</a>
+        <a href="{{ $backUrl }}" class="ps-btn" id="psBack"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back to reports</a>
     </header>
     @include('payment-support.messages')
     @if ($correctionId || $claim->resubmitted_from_id)
@@ -42,11 +44,15 @@
     <div class="ps-split">
         <div class="ps-stack">
             <section class="ps-box ps-stack">
-                <div class="ps-row"><h2>{{ $claim->student_name ?: 'Student' }}</h2><span class="ps-pill ps-{{ $stageLabel }}">{{ $labels[$stageLabel] }}</span></div>
+                <div class="ps-row"><h2>@if ($officer)<i class="fas fa-user-graduate" aria-hidden="true"></i>@endif {{ $claim->student_name ?: 'Student' }}</h2><span class="ps-pill ps-{{ $stageLabel }}">{{ $labels[$stageLabel] }}</span></div>
                 <dl class="ps-facts">
                     <div><dt>Student ID</dt><dd>{{ $claim->student_number ?: $claim->user_id }}</dd></div>
                     <div><dt>Session and level</dt><dd>{{ $claim->session }} &middot; {{ $claim->level }} level</dd></div>
-                    <div><dt>{{ $fund ? 'NELFUND Tracking ID' : 'Remita reference (RRR)' }}</dt><dd class="ps-ref">{{ $claim->reference }}</dd></div>
+                    <div><dt>{{ $fund ? 'NELFUND Tracking ID' : 'Remita reference (RRR)' }}</dt><dd class="ps-ref" id="nfReference">{{ $claim->reference }}</dd>
+                        @if ($officer)
+                            <dd><button class="nf-copy" type="button" hidden><i class="far fa-copy" aria-hidden="true"></i><span aria-live="polite">Copy Tracking ID</span></button></dd>
+                        @endif
+                    </div>
                     <div><dt>{{ $fund && ($verified || $claim->invoice_id) ? 'Checked amount' : 'Amount reported' }}</dt><dd>{{ $money($claim->amount_claimed) }}</dd></div>
                     @if ($claim->student_note)<div class="ps-full"><dt>Student’s message</dt><dd style="white-space:pre-wrap">{{ $claim->student_note }}</dd></div>@endif
                 </dl>
@@ -77,7 +83,7 @@
                 </section>
             @endif
             <section class="ps-box ps-stack ps-log">
-                <h2>Review history</h2>
+                <h2>@if ($officer)<i class="fas fa-history" aria-hidden="true"></i>@endif Review history</h2>
                 <ol class="ps-history">
                     @foreach ($paymentComplaintEvents as $event)
                         <li>
@@ -90,7 +96,13 @@
             </section>
         </div>
         <aside class="ps-box ps-stack ps-review">
-            <h2>{{ $open ? 'Review payment' : 'Decision' }}</h2>
+            <h2>
+                @if ($officer)
+                    <i class="fas fa-clipboard-check" aria-hidden="true"></i>{{ $stageLabel === 'under_review' ? 'Verify payment' : 'Review outcome' }}
+                @else
+                    {{ $open ? 'Review payment' : 'Decision' }}
+                @endif
+            </h2>
             @if ($claim->invoice_id)
                 <div class="ps-banner ps-success"><strong>Invoice #{{ $claim->invoice_id }} &middot; {{ $money($amount) }}</strong><br>This payment is in the student’s history.</div>
             @elseif ($open)
@@ -113,9 +125,10 @@
                           data-confirm="{{ $fund ? 'Confirm that the NELFUND record matches this student, session and amount.' : 'We’ll check this reference with Remita. No payment will be added until approval.' }}">
                         @csrf
                         @if ($fund)
-                            <div class="ps-banner">Compare the student ID, session and Tracking ID with your NELFUND records. The portal cannot check this ID for you.</div>
                             @if ($officer)
-                                <p>Verification sends this report to the accounts team. It does not add a payment to the student’s account.</p>
+                                <div class="ps-banner"><strong>Check the NELFUND record first</strong><br>Match the Tracking ID, student ID and academic session. Enter the amount shown in NELFUND.</div>
+                            @else
+                                <div class="ps-banner">Compare the student ID, session and Tracking ID with your NELFUND records. The portal cannot check this ID for you.</div>
                             @endif
                             <label>Amount shown by NELFUND (₦)
                                 <input type="number" class="ps-input" name="amount" value="{{ old('amount') }}" min="0.01" max="100000000" step="0.01" inputmode="decimal" required placeholder="Enter the confirmed amount">
@@ -125,7 +138,10 @@
                         @else
                             <p>Check the RRR first. Compare the details from Remita with the student’s report before approval.</p>
                         @endif
-                        <button type="submit" class="ps-btn ps-main">{{ $fund ? 'Mark as verified' : ($gateway ? 'Check RRR again' : 'Check RRR with Remita') }}</button>
+                        <button type="submit" class="ps-btn ps-main">@if ($officer)<i class="fas fa-check-circle" aria-hidden="true"></i>@endif {{ $fund ? 'Mark as verified' : ($gateway ? 'Check RRR again' : 'Check RRR with Remita') }}</button>
+                        @if ($officer)
+                            <small>Verified reports go to the accounts team. The payment appears on the student’s account only after approval.</small>
+                        @endif
                     </form>
                 @else
                     <p>This report needs to be checked by a verification officer.</p>
@@ -168,6 +184,27 @@
 </style>
 <script>
 (function(){
+    const copy = document.querySelector('.nf-check .nf-copy');
+    if (copy && navigator.clipboard && navigator.clipboard.writeText) {
+        copy.hidden = false;
+        const label = copy.querySelector('span');
+        let timer;
+        copy.addEventListener('click', async function () {
+            const tracking = document.getElementById('nfReference');
+            try {
+                await navigator.clipboard.writeText(tracking.textContent);
+                label.textContent = 'Copied';
+            } catch {
+                const range = document.createRange();
+                range.selectNodeContents(tracking);
+                window.getSelection().removeAllRanges();
+                window.getSelection().addRange(range);
+                label.textContent = 'ID selected. Copy manually.';
+            }
+            clearTimeout(timer);
+            timer = setTimeout(() => label.textContent = 'Copy Tracking ID', 3000);
+        });
+    }
     const input = document.querySelector('.ps-review input[name="amount"]');
     const warning = document.getElementById('nfDifference');
     if (input && warning) {

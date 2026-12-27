@@ -238,11 +238,6 @@ class PaymentComplaintController extends Controller
         // Keep older bookmarked links working without offering separate queues.
         $filters['status'] = PaymentClaimProgress::stage($filters['status']);
         if ($officer && $filters['status'] === 'waiting') $filters['status'] = 'under_review';
-        if ($officer && $filters['status'] === 'under_review') {
-            $query->whereIn('c.status', self::REVIEW_STAGES);
-        } elseif ($officer && $filters['status'] !== '') {
-            $query->where('c.status', $filters['status']);
-        }
         if ($officer) {
             $query->where('c.sponsor', 'NELFUND');
         } elseif ($filters['sponsor'] !== '') {
@@ -260,19 +255,8 @@ class PaymentComplaintController extends Controller
                 $inner->where('student_name', 'like', $term)->orWhere('student_number', 'like', $term)->orWhere('reference', 'like', $term);
             });
         });
-        if ($officer) {
-            $counts = PaymentClaimProgress::nelfundCounts($filters['session']);
-            return view('main', [
-                'page' => 'nelfund reports', 'title' => 'NELFUND payment reports',
-                'reports' => $query->orderByRaw("CASE WHEN status IN ('submitted','under_review') THEN 0 ELSE 1 END")
-                    ->orderBy('id')->paginate(25)->appends($request->only(['search','status','session'])),
-                'filters' => $filters, 'counts' => $counts,
-                'sessions' => PaymentClaimProgress::nelfundReports()->distinct()->orderByDesc('session')->pluck('session'),
-            ]);
-        }
-        // Count matching reports before applying the selected stage, so each
-        // status card shows exactly how many reports its link will open.
-        if ($filters['service'] !== '') $query->where('c.service_key', $filters['service']);
+        // Keep the search and session in every total, but count before filtering by status.
+        if (!$officer && $filters['service'] !== '') $query->where('c.service_key', $filters['service']);
         $counts = (clone $query)->select('c.status')->selectRaw('COUNT(*) as total')
             ->groupBy('c.status')->pluck('total', 'status');
         $counts['under_review'] = ($counts['under_review'] ?? 0) + $counts->pull('submitted', 0);
@@ -280,6 +264,15 @@ class PaymentComplaintController extends Controller
             $query->whereIn('c.status', self::REVIEW_STAGES);
         } elseif ($filters['status'] !== '') {
             $query->where('c.status', $filters['status']);
+        }
+        if ($officer) {
+            return view('main', [
+                'page' => 'nelfund reports', 'title' => 'NELFUND payment reports',
+                'reports' => $query->orderByRaw("CASE WHEN status IN ('submitted','under_review') THEN 0 ELSE 1 END")
+                    ->orderBy('id')->paginate(25)->appends($request->only(['search','status','session'])),
+                'filters' => $filters, 'counts' => $counts,
+                'sessions' => PaymentClaimProgress::nelfundReports()->distinct()->orderByDesc('session')->pluck('session'),
+            ]);
         }
         return view('main', [
             'page' => 'verify payments', 'title' => 'Verify Payments',
