@@ -45,6 +45,12 @@
         .notice{padding:13px 16px;border-radius:12px;margin-top:14px;background:#e0efff;color:#124d7b;border:1px solid #bad9ed}
         .error{background:#fff1ee;color:#92251d;border-color:#f4c9c3}
         .success{background:#e4f8f0;color:#066047;border-color:#b4e5d5}
+        .payment-help{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:18px;padding:16px 18px;background:#fff;border:1px solid #cfe1ef;border-left:4px solid var(--blue);border-radius:14px;box-shadow:0 5px 16px #153f6310}
+        .payment-help-copy{display:flex;align-items:flex-start;gap:12px;min-width:0}
+        .payment-help-icon{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;border-radius:10px;background:#eaf4ff;color:var(--blue);font-weight:800}
+        .payment-help strong{display:block;font-size:.98rem}
+        .payment-help p{margin-top:3px;color:var(--muted);font-size:.88rem}
+        .payment-help .btn{width:auto;flex:0 0 auto;white-space:nowrap;padding:9px 14px;min-height:42px}
         form,.fields{display:grid;gap:14px}
         form{margin-top:18px}
         label{display:block;font-size:.9rem;font-weight:650;margin-bottom:6px}
@@ -82,6 +88,8 @@
             .brand{font-size:.9rem;gap:8px}.brand span{font-size:.8rem}
             .brand img{width:32px;height:38px}
             .between{gap:6px 12px}
+            .payment-help{align-items:stretch;flex-direction:column;gap:12px}
+            .payment-help .btn{width:100%}
         }
         @media(max-width:380px){.actions>*{flex-basis:100%}.grid{grid-template-columns:1fr}.grid>div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px}}
         /* Remita injects both elements directly into body. Size them against
@@ -133,6 +141,16 @@
                 <div class="notice {{ $type }}" role="{{ $type === 'error' ? 'alert' : 'status' }}">{{ session($type) }}</div>
             @endif
         @endforeach
+        <aside class="payment-help" aria-label="Report a missing payment">
+            <div class="payment-help-copy">
+                <span class="payment-help-icon" aria-hidden="true">?</span>
+                <div>
+                    <strong>Paid but the payment is not showing?</strong>
+                    <p>Tell us the payment details and we will check it for you. You can follow the report until it is resolved.</p>
+                </div>
+            </div>
+            <a class="btn secondary" href="{{ route('payment-issues.index', ['from' => 'clearance']) }}#new-report">Report a missing payment</a>
+        </aside>
         <div class="layout">
             <section class="panel" aria-labelledby="due-title">
                 <div class="total">
