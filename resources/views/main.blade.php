@@ -524,6 +524,8 @@
                         @include('Admin.nelfund-officer-dashboard')
                     @elseif ($page == 'nelfund officer activity' && session('accType') == 'Staff')
                         @include('Admin.nelfund-officer-activity')
+                    @elseif ($page == 'nelfund approvals' && in_array(session('accType'), ['Admin', 'Staff'], true))
+                        @include('Admin.nelfund-payment-approvals')
                     @elseif ($page == 'nelfund reports' && session('accType') == 'Staff')
                         @include('Admin.nelfund-officer-reports')
                     @elseif ($page == 'nelfund report detail' && session('accType') == 'Staff')

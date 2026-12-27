@@ -31,6 +31,12 @@
     </div>
 </section>
 
+@if(($nelfundPendingActionCount ?? 0) > 0)
+<section class="nf-panel" style="margin:16px 0;border-left:4px solid #e3a21a" aria-label="Awaiting administrator approval">
+    <header class="nf-panel-head"><div><h2><i class="fas fa-hourglass-half"></i> Awaiting administrator approval</h2><p>{{ number_format($nelfundPendingActionCount) }} submitted change{{ $nelfundPendingActionCount === 1 ? '' : 's' }} will appear in the ledger after an administrator reviews them.</p></div><a class="nf-btn nf-small" href="{{ route('nelfund-officer.manage', ['session' => $selectedSession]) }}">View queue <i class="fas fa-arrow-right"></i></a></header>
+</section>
+@endif
+
 @include('Admin.nelfund-report-summary', ['counts' => $nelfundReportCounts, 'term' => $selectedSession])
 
 <section aria-label="Quick links">

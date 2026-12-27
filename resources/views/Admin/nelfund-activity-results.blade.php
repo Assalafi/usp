@@ -7,6 +7,9 @@
         'receipt_requested' => 'NELFUND receipt opened',
         'receipts_bulk_downloaded' => 'Bulk receipts downloaded',
         'ledger_exported' => 'Payment records exported',
+        'payment_action_submitted' => 'Change submitted for administrator approval',
+        'payment_action_approved' => 'Change approved and applied',
+        'payment_action_rejected' => 'Change rejected by administrator',
     ];
     $money = fn ($amount) => '₦' . number_format((float) $amount, 2);
     $selectedSession = request('session', 'all');

@@ -7,7 +7,7 @@
     if (!root || !dialog || !asyncTools) return;
     const {money,format} = asyncTools;
     const el = (tag, value, className) => { const node = document.createElement(tag); if (value !== undefined) node.textContent = value; if (className) node.className = className; return node; };
-    const state = {mode:null, step:'form', record:null, preview:null, busy:false, dirty:false, selected:null, errors:[], offset:0};
+    const state = {mode:null, step:'form', record:null, preview:null, busy:false, dirty:false, approvalQueued:false, selected:null, errors:[], offset:0};
     const lookupBindings = new Set();
     let lookupIndex = 0;
     const next = $('nfmNext');
@@ -129,7 +129,7 @@
     }
     function renumber(){Array.from($('nfmBulkRows').children).forEach((row,index)=>row.querySelector('.nfm-row-number').textContent=index+1);}
     function open(mode, record=null) {
-        Object.assign(state,{mode,record,preview:null,busy:false,dirty:false,selected:null,errors:[],offset:0});
+        Object.assign(state,{mode,record,preview:null,busy:false,dirty:false,approvalQueued:false,selected:null,errors:[],offset:0});
         lookupBindings.forEach(binding=>binding.cancel());singleLookup.reset();
         $('nfmDialogTitle').textContent={single:'Add a payment',bulk:'Record multiple payments',upload:'Upload payment records',edit:'Edit payment',delete:'Remove payment'}[mode];
         $('nfmDialogSubtitle').textContent={single:'Find the student and enter the funding details.',bulk:'Prepare several student payments in one batch.',upload:'Review your spreadsheet before recording payments.',edit:'Correct a recorded school-fee credit.',delete:'Remove an incorrectly recorded school-fee credit.'}[mode];
@@ -149,7 +149,7 @@
             else if(mode==='bulk')$('nfmBulkRows').querySelector('[data-field="student"]')?.focus();
         });
     }
-    function close() { if(state.busy)return;const refresh=state.dirty;state.dirty=false;lookupBindings.forEach(binding=>binding.cancel());dialog.close();if(refresh)loadLedger(appliedUrl,'replace'); }
+    function close() { if(state.busy)return;const refresh=state.dirty,queued=state.approvalQueued;state.dirty=false;lookupBindings.forEach(binding=>binding.cancel());dialog.close();if(refresh){if(queued)location.reload();else loadLedger(appliedUrl,'replace');} }
     dialog.addEventListener('close',()=>document.body.classList.remove('nfm-dialog-open'));
     dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
     root.querySelectorAll('[data-nfm-new]').forEach(button=>button.addEventListener('click',()=>open(button.dataset.nfmNew)));
@@ -202,18 +202,18 @@
     }
     async function post(){
         if(!state.preview?.token)return;
-        renderStep('posting');busy(true,'Recording…');$('nfmProgressTitle').textContent='Recording payments';$('nfmCommitErrors').replaceChildren();show('nfmDownloadResults',false);
+        renderStep('posting');busy(true,'Submitting for approval');$('nfmProgressTitle').textContent='Submitting payments for administrator approval';$('nfmCommitErrors').replaceChildren();show('nfmDownloadResults',false);
         function progress(processed,total,posted,failed){const percent=Math.round(processed/Math.max(1,total)*100);$('nfmProgressBar').style.width=percent+'%';$('nfmProgressBar').setAttribute('aria-valuenow',percent);$('nfmProgressText').textContent=format(processed)+' of '+format(total)+' records processed';$('nfmPosted').textContent=format(posted);$('nfmFailed').textContent=format(failed+state.preview.invalid);}
         progress(state.offset,state.preview.valid,0,0);
         try{
-            while(state.offset<state.preview.valid){const result=await request(dialog.dataset.commit.replace('__MODE__',state.mode),'POST',{token:state.preview.token,offset:state.offset});state.offset=result.processed;state.dirty=true;state.errors.push(...result.errors);result.errors.forEach(row=>$('nfmCommitErrors').append(el('div','Row '+row.row+' · '+row.student+': '+row.message,'nfm-issue')));progress(result.processed,result.total,result.posted,result.failed);if(result.done)break;}
-            busy(false);renderStep('done');$('nfmProgressTitle').textContent='Payment batch processed';show('nfmDownloadResults',state.errors.length>0);
+            while(state.offset<state.preview.valid){const result=await request(dialog.dataset.commit.replace('__MODE__',state.mode),'POST',{token:state.preview.token,offset:state.offset});state.offset=result.processed;state.dirty=true;state.approvalQueued=state.approvalQueued||result.submitted>0;state.errors.push(...result.errors);result.errors.forEach(row=>$('nfmCommitErrors').append(el('div','Row '+row.row+' · '+row.student+': '+row.message,'nfm-issue')));progress(result.processed,result.total,result.posted,result.failed);if(result.done)break;}
+            busy(false);renderStep('done');$('nfmProgressTitle').textContent='Payment batch queued for administrator approval';$('nfmProgressText').textContent='Your records are now awaiting review. They will appear in the ledger after approval.';show('nfmDownloadResults',state.errors.length>0);
         }catch(e){busy(false,'Retry remaining payments');state.step='retry';show('nfmProgress',true);message(e.message);show('nfmDownloadResults',state.errors.length>0);}
     }
     async function mutate(){
         const editing=state.step==='edit',form=$(editing?'nfmEditForm':'nfmDeleteForm');if(!form.reportValidity())return;
         const data=editing?{session:$('nfmEditSession').value,level:$('nfmEditLevel').value,reference:$('nfmEditReference').value.trim(),amount:$('nfmEditAmount').value,reason:$('nfmEditReason').value.trim()}:{reason:$('nfmDeleteReason').value.trim()};
-        busy(true,editing?'Saving…':'Removing…');try{const result=await request(dialog.dataset.paymentUrl+'/'+encodeURIComponent(state.record.id),editing?'PATCH':'DELETE',data);state.dirty=true;busy(false);renderStep('done');$('nfmProgressTitle').textContent=result.message;$('nfmProgressText').textContent='The ledger will refresh when you return.';$('nfmProgressBar').style.width='100%';$('nfmPosted').textContent='1';$('nfmFailed').textContent='0';$('nfmCommitErrors').replaceChildren();show('nfmDownloadResults',false);}catch(e){busy(false,editing?'Save correction':'Remove payment');throw e;}
+        busy(true,editing?'Submitting correction':'Submitting removal');try{const result=await request(dialog.dataset.paymentUrl+'/'+encodeURIComponent(state.record.id),editing?'PATCH':'DELETE',data);state.dirty=true;state.approvalQueued=true;busy(false);renderStep('done');$('nfmProgressTitle').textContent=result.message;$('nfmProgressText').textContent='An administrator must approve this request before the ledger changes.';$('nfmProgressBar').style.width='100%';$('nfmPosted').textContent='0';$('nfmFailed').textContent='0';$('nfmCommitErrors').replaceChildren();show('nfmDownloadResults',false);}catch(e){busy(false,editing?'Submit correction':'Submit removal');throw e;}
     }
     next.addEventListener('click',async()=>{if(state.busy)return;message('');try{if(state.step==='form')await prepare();else if(state.step==='preview'||state.step==='retry')await post();else if(state.step==='edit'||state.step==='delete')await mutate();else if(state.step==='done')close();}catch(e){message(e.message);}});
     dialog.querySelectorAll('form').forEach(form=>form.addEventListener('submit',event=>{event.preventDefault();next.click();}));

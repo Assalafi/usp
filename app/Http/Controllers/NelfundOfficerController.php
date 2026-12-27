@@ -9,13 +9,14 @@ use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class NelfundOfficerController extends Controller
 {
     private const PAID = ['Paid', 'Successful', 'Success'];
-    private const ACTIVITY_ACTIONS = ['payment_imported', 'payment_created', 'payment_updated', 'payment_removed', 'receipt_requested', 'receipts_bulk_downloaded', 'ledger_exported'];
+    private const ACTIVITY_ACTIONS = ['payment_imported', 'payment_created', 'payment_updated', 'payment_removed', 'receipt_requested', 'receipts_bulk_downloaded', 'ledger_exported', 'payment_action_submitted', 'payment_action_approved', 'payment_action_rejected'];
     private const RECEIPT_FILTERS = ['session', 'search', 'faculty', 'department', 'program', 'level', 'service', 'date_from', 'date_to'];
 
     private function officer(): object
@@ -137,6 +138,9 @@ class NelfundOfficerController extends Controller
         return [
             'nelfundCurrentSession' => $currentSession, 'nelfundSelectedSession' => $selectedSession,
             'nelfundReportCounts' => \App\Support\PaymentClaimProgress::nelfundCounts($selectedSession),
+            'nelfundPendingActionCount' => Schema::hasTable('nelfund_payment_action_requests')
+                ? DB::table('nelfund_payment_action_requests')->where('actor_username', session('username'))->where('status', 'pending')->count()
+                : 0,
             'nelfundSummary' => $summary,
             'nelfundServicesBreakdown' => $services,
             'nelfundSessionBreakdown' => $sessionBreakdown,
@@ -147,6 +151,7 @@ class NelfundOfficerController extends Controller
     {
         $staff = $this->officer();
         $data = $this->ledgerData($request);
+        $data['nelfundPendingActions'] = $this->pendingActions($staff->username);
         $sessions = DB::table('session')->select('title')->orderByDesc('title')->pluck('title');
         $services = $this->ledger()->whereNotNull('i.description')->where('i.description', '!=', '')->distinct()->orderBy('i.description')->pluck('i.description');
         return view('main', $data + [
@@ -156,6 +161,27 @@ class NelfundOfficerController extends Controller
             'nelfundDepartments' => DB::table('department')->select('code', 'title', 'faculty')->distinct()->orderBy('title')->get(),
             'nelfundProgrammes' => DB::table('program')->select('code', 'title', 'faculty', 'department')->distinct()->orderBy('title')->get(),
         ]);
+    }
+
+    private function pendingActions(string $username)
+    {
+        if (!Schema::hasTable('nelfund_payment_action_requests')) {
+            return collect();
+        }
+        return DB::table('nelfund_payment_action_requests')
+            ->where('actor_username', $username)
+            ->where('status', 'pending')
+            ->orderByDesc('created_at')
+            ->limit(25)
+            ->get()
+            ->map(function ($row) {
+                $payload = json_decode((string) $row->payload, true);
+                $row->item_count = count((array) ($payload['rows'] ?? $payload['invoice_ids'] ?? [$payload]));
+                $row->summary = $row->action === 'create'
+                    ? $row->item_count.' payment'.($row->item_count === 1 ? '' : 's').' waiting for approval'
+                    : ucfirst($row->action).' request waiting for approval';
+                return $row;
+            });
     }
 
     public function records(Request $request)

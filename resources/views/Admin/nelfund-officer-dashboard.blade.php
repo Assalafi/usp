@@ -23,6 +23,19 @@
             @if($canPrint)<button type="button" class="nf-btn nf-primary" id="nfmReceiptsButton" data-url="{{ route('nelfund-officer.receipts.plan', array_merge(request()->only(['search','faculty','department','program','level','service','date_from','date_to']), $sessionParams)) }}"><i class="fas fa-file-pdf"></i> Download receipts</button>@endif
         </div>
     </header>
+    @if(isset($nelfundPendingActions) && $nelfundPendingActions->isNotEmpty())
+    <section class="nf-panel" style="margin:16px 0;border-left:4px solid #e3a21a" aria-labelledby="nfmApprovalNotice">
+        <header class="nfm-list-head"><div><h2 id="nfmApprovalNotice"><i class="fas fa-hourglass-half"></i> Awaiting administrator approval</h2><p>Your submitted changes are safe and queued. They will update the ledger after an administrator reviews them.</p></div><span class="nf-pill">{{ $nelfundPendingActions->count() }} request{{ $nelfundPendingActions->count() === 1 ? '' : 's' }}</span></header>
+        <div style="display:grid;gap:8px;padding:0 18px 18px">
+            @foreach($nelfundPendingActions as $pending)
+                <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 14px;background:#fff9e9;border:1px solid #f1dfae;border-radius:10px">
+                    <div><strong>{{ $pending->summary }}</strong><div class="nf-approval-muted" style="color:#7b6a43">{{ ucfirst($pending->source ?: 'request') }} · {{ \Illuminate\Support\Carbon::parse($pending->created_at)->format('d M Y, H:i') }}</div></div>
+                    <span class="nf-pill" style="background:#fff1c9;color:#946300">Pending</span>
+                </div>
+            @endforeach
+        </div>
+    </section>
+    @endif
     <section class="nfm-summary" aria-label="Filtered payment totals">
         <article class="nfm-stat nfm-stat-money"><div><span>Funding amount</span><span class="nf-icon"><i class="fas fa-wallet"></i></span></div><strong id="nfmSummaryAmount">{{ $money($nelfundSummary->amount) }}</strong><small id="nfmSummarySession">{{ $selectedSession === 'all' ? 'All academic sessions' : $selectedSession }}</small></article>
         <article class="nfm-stat"><div><span>Students funded</span><span class="nf-icon green"><i class="fas fa-user-graduate"></i></span></div><strong id="nfmSummaryStudents">{{ number_format($nelfundSummary->students) }}</strong><small>Unique student accounts</small></article>

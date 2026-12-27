@@ -242,6 +242,12 @@
         @endif
 
         @if (session('accType') == 'Admin')
+            <li class="nav-item @if ($page == 'nelfund approvals') active @endif">
+                <a href="{{ route('nelfund-approvals.index') }}" class="nav-link">
+                    <span class="pcoded-micon"><i class="fas fa-user-check"></i></span>
+                    <span class="pcoded-mtext">NELFUND Approvals</span>
+                </a>
+            </li>
             <li class="nav-item pcoded-hasmenu @if (
                 $page == 'committee meetings' ||
                     $page == 'committee role' ||

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\NelfundPaymentService;
+use App\Services\NelfundPaymentApprovalService;
 use App\Support\PortalPermission;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -65,13 +66,13 @@ class NelfundPaymentController extends Controller
             'amount'=>round(array_sum(array_column($valid,'amount')),2),'rows'=>$valid,'issues'=>$batch['issues'],'chunk_size'=>NelfundPaymentService::CHUNK]);
     }
 
-    public function commit(Request $request, string $mode, NelfundPaymentService $payments)
+    public function commit(Request $request, string $mode, NelfundPaymentApprovalService $approval)
     {
         abort_unless(isset(self::MODES[$mode]),404);
         $owner = $this->authorizeAction(self::MODES[$mode]);
         $data = $request->validate(['token'=>'required|uuid','offset'=>'required|integer|min:0']);
         $key = 'nelfund-payment-preview:'.$data['token'];
-        return Cache::lock($key.':lock',120)->block(5,function () use ($key,$owner,$mode,$data,$payments) {
+        return Cache::lock($key.':lock',120)->block(5,function () use ($key,$owner,$mode,$data,$approval) {
             $batch = Cache::get($key);
             abort_unless($batch && $batch['owner'] === $owner && $batch['mode'] === $mode,422,'This preview has expired. Review the records again.');
             $offset = (int) $data['offset'];
@@ -79,28 +80,34 @@ class NelfundPaymentController extends Controller
             abort_unless($offset === $batch['offset'],409,'The batch has changed. Please retry the current step.');
             $errors = []; $posted = 0;
             $rows = array_slice($batch['rows'],$offset,NelfundPaymentService::CHUNK);
-            foreach ($rows as $row) {
-                try { $payments->post($row,$mode); $posted++; }
-                catch (ValidationException $e) { $errors[] = ['row'=>$row['row'],'student'=>$row['student'],'message'=>collect($e->errors())->flatten()->first()]; }
-                catch (\Throwable $e) { report($e); $errors[] = ['row'=>$row['row'],'student'=>$row['student'],'message'=>'The payment could not be saved. It can be reviewed and retried.']; }
+            try {
+                if ($rows) {
+                    $approval->queueCreate($rows, $mode, $owner, session('id'));
+                    $posted = count($rows);
+                }
+            } catch (ValidationException $e) {
+                $errors[] = ['row'=>$rows[0]['row'] ?? null,'student'=>$rows[0]['student'] ?? null,'message'=>collect($e->errors())->flatten()->first()];
+            } catch (\Throwable $e) {
+                report($e);
+                $errors[] = ['row'=>$rows[0]['row'] ?? null,'student'=>$rows[0]['student'] ?? null,'message'=>'The request could not be submitted for approval. Please try again.'];
             }
             $batch['offset'] += count($rows); $batch['posted'] += $posted; $batch['failed'] += count($errors);
-            $result = ['processed'=>$batch['offset'],'total'=>count($batch['rows']),'posted'=>$batch['posted'],'failed'=>$batch['failed'],'errors'=>$errors,'done'=>$batch['offset'] >= count($batch['rows'])];
+            $result = ['processed'=>$batch['offset'],'total'=>count($batch['rows']),'posted'=>$batch['posted'],'submitted'=>$batch['posted'],'awaiting_approval'=>$batch['posted'],'failed'=>$batch['failed'],'errors'=>$errors,'done'=>$batch['offset'] >= count($batch['rows'])];
             $batch['results'][$offset] = $result;
             Cache::put($key,$batch,now()->addMinutes(30));
             return response()->json($result);
         });
     }
 
-    public function update(Request $request, int $id, NelfundPaymentService $payments)
+    public function update(Request $request, int $id, NelfundPaymentApprovalService $approval)
     {
         $this->authorizeAction('update');
         $data = $request->validate(['session'=>'required|string|max:15','level'=>'nullable|in:100,200,300,400,500,600,700','reference'=>'required|string|max:20','amount'=>'required|numeric|min:0.01|max:100000000','reason'=>'required|string|min:5|max:500']);
-        $payments->update($id,$data);
-        return response()->json(['message'=>'Payment updated.']);
+        $approval->queueUpdate($id, $data, (string) session('username'), session('id'));
+        return response()->json(['message'=>'Update submitted for administrator approval.']);
     }
 
-    public function bulkDestroy(Request $request, NelfundPaymentService $payments)
+    public function bulkDestroy(Request $request, NelfundPaymentApprovalService $approval)
     {
         $this->authorizeAction('bulk_delete');
         $data = $request->validate([
@@ -108,18 +115,20 @@ class NelfundPaymentController extends Controller
             'ids.*' => 'integer|min:1',
             'reason' => 'required|string|min:5|max:500',
         ]);
-        $count = $payments->removeMany(array_values(array_unique(array_map('intval', $data['ids']))), $data['reason']);
+        $ids = array_values(array_unique(array_map('intval', $data['ids'])));
+        $approval->queueBulkDelete($ids, $data['reason'], (string) session('username'), session('id'));
+        $count = count($ids);
         return response()->json([
-            'message' => $count.' NELFUND payment'.($count === 1 ? '' : 's').' removed. The audit records have been retained.',
+            'message' => $count.' NELFUND payment'.($count === 1 ? '' : 's').' submitted for administrator approval.',
             'count' => $count,
         ]);
     }
 
-    public function destroy(Request $request, int $id, NelfundPaymentService $payments)
+    public function destroy(Request $request, int $id, NelfundPaymentApprovalService $approval)
     {
         $this->authorizeAction('delete');
         $data = $request->validate(['reason'=>'required|string|min:5|max:500']);
-        $payments->remove($id,$data['reason']);
-        return response()->json(['message'=>'Payment removed from the student’s funded balance. The audit record has been retained.']);
+        $approval->queueDelete($id, $data['reason'], (string) session('username'), session('id'));
+        return response()->json(['message'=>'Removal submitted for administrator approval.']);
     }
 }

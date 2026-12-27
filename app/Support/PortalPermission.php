@@ -624,6 +624,12 @@ final class PortalPermission
             return 'view';
         }
 
+        if (str_starts_with($path, 'nelfund-approvals')) {
+            if (str_contains($path, '/approve')) return 'approve';
+            if (str_contains($path, '/reject')) return 'reject';
+            return 'view';
+        }
+
         if (str_starts_with($path, 'nelfund-officer/')) {
             if (str_starts_with($path, 'nelfund-officer/receipt/')) return 'getpdf';
             if (str_starts_with($path, 'nelfund-officer/export')) return 'export';
