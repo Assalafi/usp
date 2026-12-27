@@ -3,6 +3,11 @@
 namespace Tests\Feature;
 
 use App\Services\NelfundPaymentService;
+use App\Services\NelfundPaymentApprovalService;
+use App\Http\Controllers\NelfundPaymentApprovalController;
+use App\Http\Controllers\NelfundOfficerController;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -50,6 +55,122 @@ class NelfundPaymentMatchTest extends TestCase
             'type' => 'NEW', 'amount' => '100000', 'status' => '1',
         ]);
         session(['username' => 'NELFUND', 'id' => 7, 'accType' => 'Staff']);
+        view()->share('errors', new \Illuminate\Support\ViewErrorBag());
+        (require database_path('migrations/2026_12_27_000001_create_nelfund_payment_action_requests.php'))->up();
+    }
+
+    private function paymentId(string $reference): int
+    {
+        return DB::table('invoices')->insertGetId([
+            'username'=>'41', 'name'=>'Test Student', 'fees_type'=>'nelfund', 'description'=>self::DESCRIPTION,
+            'amount'=>'50000', 'base_amount'=>'50000', 'rrr'=>$reference, 'session'=>'2025/2026', 'status'=>'Paid',
+        ]);
+    }
+
+    public function test_officer_only_sees_own_requests_and_cannot_review(): void
+    {
+        Schema::create('staff', function ($table) {
+            $table->increments('id');
+            foreach (['username','appointment','unit','unit_id','name'] as $field) $table->string($field)->nullable();
+        });
+        DB::table('staff')->insert(['username'=>'NELFUND','appointment'=>'NELFUND OFFICER']);
+        session(['log'=>true]);
+        $queue = app(NelfundPaymentApprovalService::class);
+        $id = $this->paymentId('TEST-1');
+        $own = $queue->queueDelete($id,'Duplicate payment','NELFUND',7);
+        $queue->queueDelete($id,'Another officer','OTHER',8);
+        $controller = app(NelfundPaymentApprovalController::class);
+        $request = Request::create('/nelfund-officer/approvals');
+        $data = $controller->officer($request, app(NelfundOfficerController::class))->getData();
+        $this->assertEquals(1, $data['counts']['pending']);
+        $this->assertSame(1, $data['rows']->total());
+        $this->assertStringNotContainsString('Approve selected',view('Admin.nelfund-payment-approvals',$data)->render());
+        try {
+            $controller->bulk($request,'approve',$queue);
+            $this->fail('Officers cannot approve requests.');
+        } catch (HttpExceptionInterface $e) {
+            $this->assertSame(403,$e->getStatusCode());
+        }
+        session(['username'=>'admin','id'=>9,'accType'=>'Admin']);
+        $controller->reject(Request::create('/','POST',['reason'=>'Reference missing']),$own,$queue);
+        session(['username'=>'NELFUND','id'=>7,'accType'=>'Staff']);
+        $history = $controller->officer(Request::create('/nelfund-officer/approvals?status=rejected'),app(NelfundOfficerController::class))->getData();
+        $this->assertEquals(0, $history['counts']['pending'] ?? 0);
+        $this->assertStringContainsString('Reference missing',view('Admin.nelfund-payment-approvals',$history)->render());
+        $this->assertSame('Paid',DB::table('invoices')->value('status'));
+    }
+
+    public function test_admin_bulk_review_and_officer_decision_history(): void
+    {
+        $queue = app(NelfundPaymentApprovalService::class);
+        $one = $this->paymentId('TEST-1');
+        $two = $this->paymentId('TEST-2');
+        $first = $queue->queueDelete($one,'Wrong record','NELFUND',7);
+        $second = $queue->queueDelete($two,'Wrong record','NELFUND',7);
+        $this->assertSame(2,DB::table('invoices')->where('status','Paid')->count());
+        session(['log'=>true,'username'=>'reviewer','accType'=>'Admin','id'=>9]);
+        $controller = app(NelfundPaymentApprovalController::class);
+        $data = $controller->index(Request::create('/nelfund-approvals'))->getData();
+        $html = view('Admin.nelfund-payment-approvals',$data)->render();
+        $this->assertStringContainsString('Approve selected',$html);
+        $this->assertStringContainsString('TEST-1',$html);
+        $controller->bulk(Request::create('/','POST',['ids'=>[$first,$second]]),'approve',$queue);
+        $this->assertSame(2,DB::table('invoices')->where('status','Cancelled')->count());
+        $this->assertSame(2,DB::table('nelfund_payment_action_requests')->where('status','approved')->count());
+        $this->expectException(HttpExceptionInterface::class);
+        $queue->review([$first],'approve','reviewer',9,null);
+    }
+
+    public function test_stale_bulk_decision_rolls_back_and_can_be_rejected_with_reason(): void
+    {
+        $queue = app(NelfundPaymentApprovalService::class);
+        $one = $this->paymentId('TEST-1');
+        $two = $this->paymentId('TEST-2');
+        $first = $queue->queueDelete($one,'Wrong record','NELFUND',7);
+        $second = $queue->queueDelete($two,'Wrong record','NELFUND',7);
+        session(['username'=>'admin','id'=>9,'accType'=>'Admin']);
+        DB::table('invoices')->where('id',$two)->update(['amount'=>'12500']);
+        try {
+            $queue->review([$first,$second],'approve','admin',9,null);
+            $this->fail('Changed invoice should stop bulk review');
+        } catch (HttpExceptionInterface $e) {
+            $this->assertSame(422, $e->getStatusCode());
+        }
+        $this->assertSame(2,DB::table('invoices')->where('status','Paid')->count());
+        $this->assertSame(2,DB::table('nelfund_payment_action_requests')->where('status','pending')->count());
+        $queue->review([$first,$second],'reject','admin',9,'Check the supporting documents');
+        $this->assertSame(2,DB::table('nelfund_payment_action_requests')->where('status','rejected')
+            ->where('reviewed_reason','Check the supporting documents')->count());
+        $this->assertSame(2,DB::table('invoices')->where('status','Paid')->count());
+    }
+
+    public function test_upload_and_correction_are_only_applied_after_individual_decisions(): void
+    {
+        $queue = app(NelfundPaymentApprovalService::class);
+        $row = ['student'=>'24/01/01/0001','level'=>'100','reference'=>'TEST-004','amount'=>'45000'];
+        $batch = app(NelfundPaymentService::class)->prepare([$row],'2025/2026','part');
+        $id = $queue->queueCreate($batch['rows'],'upload','NELFUND',7);
+        $this->assertSame(0,DB::table('invoices')->count());
+        session(['log'=>true,'username'=>'admin','id'=>9,'accType'=>'Admin']);
+        $controller = app(NelfundPaymentApprovalController::class);
+        $controller->approve(Request::create('/','POST'),$id,$queue);
+        $invoice = DB::table('invoices')->first();
+        $this->assertEquals(45000,$invoice->base_amount);
+        $change = $queue->queueUpdate($invoice->id,[
+            'session'=>'2025/2026','level'=>'100','amount'=>'55000','reference'=>'TEST-004','reason'=>'Corrected credit',
+        ],'NELFUND',7);
+        $this->assertEquals(45000,DB::table('invoices')->value('base_amount'));
+        $controller->approve(Request::create('/','POST'),$change,$queue);
+        $this->assertEquals(55000,DB::table('invoices')->value('base_amount'));
+        $this->assertSame(1,DB::table('invoices')->count());
+    }
+
+    public function test_self_review_is_denied(): void
+    {
+        $queue = app(NelfundPaymentApprovalService::class);
+        $id = $queue->queueDelete($this->paymentId('TEST-3'),'Wrong payment','NELFUND',7);
+        $this->expectException(HttpExceptionInterface::class);
+        $queue->review([$id],'approve','NELFUND',7,null);
     }
 
     public function test_exact_rrr_student_and_session_updates_the_existing_record(): void

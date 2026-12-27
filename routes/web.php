@@ -945,6 +945,8 @@ Route::post('/mis-head/staff/access', [MisHeadDashboardController::class, 'saveS
 Route::post('/mis-head/staff/remove', [MisHeadDashboardController::class, 'removeSupport'])->name('mis-head.staff.remove')->middleware('role');
 Route::post('/mis-head/staff/bulk-assign', [MisHeadDashboardController::class, 'bulkAssignSupport'])->name('mis-head.staff.bulk-assign')->middleware('role');
 Route::post('/mis-head/staff/bulk-remove', [MisHeadDashboardController::class, 'bulkRemoveSupport'])->name('mis-head.staff.bulk-remove')->middleware('role');
+  Route::get('/nelfund-officer/approvals', [\App\Http\Controllers\NelfundPaymentApprovalController::class, 'officer'])->name('nelfund-officer.approvals')->middleware('role');
+  Route::post('/nelfund-approvals/bulk/{decision}', [\App\Http\Controllers\NelfundPaymentApprovalController::class, 'bulk'])->where('decision','approve|reject')->name('nelfund-approvals.bulk')->middleware('role');
   Route::get('/nelfund-approvals', [\App\Http\Controllers\NelfundPaymentApprovalController::class, 'index'])->name('nelfund-approvals.index')->middleware('role');
   Route::post('/nelfund-approvals/{id}/approve', [\App\Http\Controllers\NelfundPaymentApprovalController::class, 'approve'])->whereNumber('id')->name('nelfund-approvals.approve')->middleware('role');
   Route::post('/nelfund-approvals/{id}/reject', [\App\Http\Controllers\NelfundPaymentApprovalController::class, 'reject'])->whereNumber('id')->name('nelfund-approvals.reject')->middleware('role');

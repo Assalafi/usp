@@ -1,99 +1,130 @@
+@include('Admin.nelfund-workspace-style')
 @php
-    $counts = $nelfundApprovalCounts ?? ['pending'=>0,'approved'=>0,'rejected'=>0,'all'=>0];
+    $labels = ['pending'=>'Awaiting approval','approved'=>'Approved','rejected'=>'Rejected','all'=>'All requests'];
+    $sources = ['single'=>'Single entry','bulk'=>'Bulk entry','upload'=>'Spreadsheet','edit'=>'Correction','delete'=>'Removal','bulk_delete'=>'Bulk removal'];
+    $icons = ['pending'=>'hourglass-half','approved'=>'check-circle','rejected'=>'times-circle','all'=>'folder-open'];
+    $url = route($isReviewer ? 'nelfund-approvals.index' : 'nelfund-officer.approvals');
+    $money = fn($value) => '₦'.number_format((float)$value,2);
 @endphp
-<div class="nf-approval-page">
-    <style>
-        .nf-approval-page{max-width:1500px;margin:0 auto;padding:24px 18px 60px;color:#13345b}
-        .nf-approval-hero{display:flex;justify-content:space-between;gap:24px;align-items:center;padding:30px;border-radius:22px;background:linear-gradient(120deg,#12396c,#168fbd);color:#fff;box-shadow:0 18px 40px rgba(11,53,99,.16)}
-        .nf-approval-hero h1{margin:6px 0 8px;font-size:clamp(1.6rem,3vw,2.35rem);color:#fff}
-        .nf-approval-hero p{margin:0;color:rgba(255,255,255,.85)}
-        .nf-approval-kicker{font-size:.75rem;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:rgba(255,255,255,.72)}
-        .nf-approval-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:18px 0}
-        .nf-approval-stat{background:#fff;border:1px solid #dce8f3;border-radius:16px;padding:18px;box-shadow:0 8px 22px rgba(17,52,91,.06)}
-        .nf-approval-stat strong{display:block;font-size:1.7rem;color:#0b5d99}.nf-approval-stat span{font-size:.82rem;color:#6a829e}
-        .nf-approval-stat.active{border-color:#f1bb4c;box-shadow:0 0 0 2px rgba(241,187,76,.16)}
-        .nf-approval-toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:end;background:#fff;border:1px solid #dce8f3;border-radius:16px;padding:16px;margin-bottom:16px}
-        .nf-approval-toolbar label{font-size:.75rem;font-weight:700;color:#59718d;display:block;margin-bottom:5px}
-        .nf-approval-toolbar input,.nf-approval-toolbar select{height:42px;border:1px solid #cdddea;border-radius:10px;padding:0 12px;color:#173d65;background:#fff;min-width:180px}
-        .nf-approval-toolbar button{height:42px;border:0;border-radius:10px;padding:0 16px;background:#0b82bc;color:#fff;font-weight:700;cursor:pointer}
-        .nf-approval-table{background:#fff;border:1px solid #dce8f3;border-radius:16px;overflow:auto;box-shadow:0 8px 22px rgba(17,52,91,.06)}
-        .nf-approval-table table{width:100%;border-collapse:collapse;min-width:850px}.nf-approval-table th{background:#f3f8fc;text-align:left;color:#55718e;font-size:.75rem;text-transform:uppercase;letter-spacing:.05em}
-        .nf-approval-table th,.nf-approval-table td{padding:15px 16px;border-bottom:1px solid #e7eff5;vertical-align:top}.nf-approval-table tr:last-child td{border-bottom:0}
-        .nf-approval-badge{display:inline-flex;align-items:center;border-radius:99px;padding:5px 10px;font-size:.74rem;font-weight:700;background:#fff2d5;color:#9a6200}.nf-approval-badge.approved{background:#dcf7e8;color:#167442}.nf-approval-badge.rejected{background:#ffe2e3;color:#a72e38}
-        .nf-approval-action{display:flex;gap:8px;flex-wrap:wrap}.nf-approval-action button{border:0;border-radius:8px;padding:8px 11px;font-weight:700;cursor:pointer}.nf-approve{background:#087f5b;color:#fff}.nf-reject{background:#fff0f0;color:#ba313d;border:1px solid #f1c4c7!important}
-        .nf-approval-muted{color:#6a829e;font-size:.83rem}.nf-approval-empty{text-align:center;padding:45px;color:#6a829e}
-        @media(max-width:760px){.nf-approval-page{padding:14px 10px 40px}.nf-approval-hero{padding:22px;display:block}.nf-approval-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.nf-approval-stat{padding:14px}.nf-approval-toolbar input,.nf-approval-toolbar select{width:100%;min-width:0}.nf-approval-toolbar>div{width:100%}}
-    </style>
-    <section class="nf-approval-hero">
-        <div>
-            <div class="nf-approval-kicker">Finance controls · NELFUND</div>
-            <h1>Payment action approvals</h1>
-            <p>Review every NELFUND Officer change before it reaches the payment ledger.</p>
+<link rel="stylesheet" href="{{ asset('css/nelfund-approvals.css') }}?v={{ filemtime(public_path('css/nelfund-approvals.css')) }}">
+<main class="nf-workspace nqa">
+    <header class="nf-top">
+        <div><span class="nf-kicker">NELFUND / School fees</span>
+            <h1>{{ $isReviewer ? 'NELFUND approvals' : 'My payment requests' }}</h1>
+            <p>{{ $isReviewer ? 'Review each request before changing student balances.' : 'Your payments stay unchanged until an administrator approves your request.' }}</p>
         </div>
-        <div style="font-size:2rem;opacity:.9" aria-hidden="true">✓</div>
-    </section>
-
-    <div class="nf-approval-stats">
-        @foreach ([['pending','Awaiting review'],['approved','Applied'],['rejected','Rejected'],['all','All requests']] as $stat)
-            <a class="nf-approval-stat {{ $nelfundApprovalStatus === $stat[0] ? 'active' : '' }}" href="{{ route('nelfund-approvals.index',['status'=>$stat[0]]) }}" style="text-decoration:none">
-                <strong>{{ number_format($counts[$stat[0]] ?? 0) }}</strong><span>{{ $stat[1] }}</span>
+        @unless($isReviewer)<a class="nf-btn" href="{{ route('nelfund-officer.manage') }}"><i class="fas fa-arrow-left"></i> Payment records</a>@endunless
+    </header>
+    @if(session('success'))<div class="alert alert-success mb-0" role="status">{{ session('success') }}</div>@endif
+    @if($errors->any())<div class="alert alert-danger mb-0" role="alert">{{ $errors->first() }}</div>@endif
+    <nav class="nqa-stats" aria-label="Request status">
+        @foreach($labels as $key=>$label)
+            <a href="{{ $url.'?'.http_build_query(compact('source','search')+['status'=>$key]) }}" aria-current="{{ $status === $key ? 'page' : 'false' }}">
+                <span><i class="fas fa-{{ $icons[$key] }} nq-{{ $key }}"></i> {{ $label }}</span>
+                <strong>{{ number_format($counts[$key] ?? 0) }}</strong>
             </a>
         @endforeach
-    </div>
-
-    <form class="nf-approval-toolbar" method="get" action="{{ route('nelfund-approvals.index') }}">
-        <div><label for="nf-approval-status">View</label><select id="nf-approval-status" name="status">
-            @foreach (['pending'=>'Awaiting review','approved'=>'Applied','rejected'=>'Rejected','all'=>'All requests'] as $key=>$label)<option value="{{ $key }}" @selected($nelfundApprovalStatus === $key)>{{ $label }}</option>@endforeach
-        </select></div>
-        <div style="flex:1"><label for="nf-approval-search">Search officer or action</label><input id="nf-approval-search" name="search" value="{{ $nelfundApprovalSearch }}" placeholder="e.g. SP12345, upload, delete"></div>
-        <button type="submit">Apply filters</button>
-    </form>
-
-    <section class="nf-approval-table">
-        @if (($nelfundApprovalRows ?? collect())->count())
-            <table>
-                <thead><tr><th>Submitted</th><th>Action</th><th>Officer</th><th>What will change</th><th>Status</th><th>Decision</th></tr></thead>
-                <tbody>
-                @foreach ($nelfundApprovalRows as $row)
-                    <tr>
-                        <td><strong>{{ IlluminateSupportCarbon::parse($row->created_at)->format('d M Y') }}</strong><br><span class="nf-approval-muted">{{ IlluminateSupportCarbon::parse($row->created_at)->format('H:i') }}</span></td>
-                        <td><strong>{{ ucfirst($row->action) }}</strong><br><span class="nf-approval-muted">{{ str_replace('_',' ',ucfirst((string)$row->source)) }}</span></td>
-                        <td><strong>{{ $row->actor_username ?: 'NELFUND Officer' }}</strong><br><span class="nf-approval-muted">{{ $row->item_count }} item{{ $row->item_count === 1 ? '' : 's' }}</span></td>
-                        <td>{{ $row->preview }} @if($row->reason)<br><span class="nf-approval-muted">{{ $row->reason }}</span>@endif</td>
-                        <td><span class="nf-approval-badge {{ $row->status }}">{{ ucfirst($row->status) }}</span></td>
-                        <td>
-                            @if($row->status === 'pending')
-                                <div class="nf-approval-action">
-                                    <form method="post" action="{{ route('nelfund-approvals.approve',$row->id) }}" data-approval-form data-kind="approve">@csrf<button class="nf-approve" type="submit">Approve & apply</button></form>
-                                    <form method="post" action="{{ route('nelfund-approvals.reject',$row->id) }}" data-approval-form data-kind="reject">@csrf<button class="nf-reject" type="submit">Reject</button></form>
-                                </div>
-                            @else
-                                <span class="nf-approval-muted">{{ $row->reviewed_username ?: 'Administrator' }}<br>{{ $row->reviewed_at ? IlluminateSupportCarbon::parse($row->reviewed_at)->format('d M Y H:i') : '' }}</span>
-                            @endif
-                        </td>
-                    </tr>
-                @endforeach
-                </tbody>
-            </table>
-            <div style="padding:16px">{{ $nelfundApprovalRows->links() }}</div>
-        @else
-            <div class="nf-approval-empty">No NELFUND action requests match this view.</div>
+    </nav>
+    <section class="nf-panel">
+        <form class="nqa-filter" action="{{ $url }}" method="get">
+            <input type="hidden" name="status" value="{{ $status }}">
+            <label>Find a request<input name="search" type="search" value="{{ $search }}" maxlength="80" placeholder="Request no., student ID or reference"></label>
+            <label>Request type<select name="source"><option value="">All types</option>
+                @foreach($sources as $value=>$label)<option value="{{ $value }}" {{ $source === $value ? 'selected' : '' }}>{{ $label }}</option>@endforeach
+            </select></label>
+            <button class="nf-btn nf-primary" type="submit"><i class="fas fa-search"></i> Search</button>
+            <a class="nf-btn" href="{{ $url }}">Reset</a>
+        </form>
+        @if($isReviewer && $rows->contains('status','pending'))
+            <div class="nqa-tools">
+                <label><input type="checkbox" id="nqaAll"> Select pending on this page</label>
+                <strong id="nqaCount" aria-live="polite">0 selected</strong>
+                <button class="nf-btn nf-primary" data-decision="approve" disabled>Approve selected</button>
+                <button class="nf-btn nq-rejected" data-decision="reject" disabled>Reject selected</button>
+                <small>Up to 250 payments per approval. Each request is reviewed as a whole.</small>
+            </div>
         @endif
+        @forelse ($rows as $row)
+            @php
+                $pending = $row->status === 'pending';
+                $size = count($row->items);
+                $first = $row->items[0] ?? [];
+                $invoice = (object) ($row->before[$first['existing_id'] ?? 0] ?? $invoices->get($first['existing_id'] ?? 0) ?? []);
+                $label = $sources[$row->source] ?? ucfirst($row->action);
+                $total = collect($row->items)->sum(function($item) use ($invoices, $row) {
+                    $current = (object) ($row->before[$item['existing_id'] ?? 0] ?? $invoices->get($item['existing_id'] ?? 0) ?? []);
+                    return $item['amount'] ?? (($current->base_amount ?? 0) ?: ($current->amount ?? 0));
+                });
+            @endphp
+            <article class="nqa-row">
+                <div class="nqa-line">
+                    <div class="nqa-name">
+                        @if($isReviewer && $pending)
+                            <input type="checkbox" value="{{ $row->id }}" data-size="{{ $size }}" data-kind="{{ $label }}" aria-label="Select request #{{ $row->id }}">
+                        @endif
+                        <div><strong>#{{ $row->id }} · {{ $label }}</strong>
+                            <small>{{ $row->actor_username }} · {{ \Carbon\Carbon::parse($row->created_at)->format('d M Y, g:i a') }}</small>
+                        </div>
+                    </div>
+                    <div><strong>{{ $size === 1 ? ($first['student'] ?? $invoice->name ?? 'Invoice #'.$row->invoice_id) : number_format($size).' payments' }}</strong>
+                        <small>{{ $first['session'] ?? $invoice->session ?? 'Multiple sessions' }} · {{ $size === 1 ? ($first['reference'] ?? $invoice->rrr ?? 'No reference') : number_format($size).' records' }}</small>
+                    </div>
+                    <div><strong>{{ $money($total) }}</strong><small>{{ $row->action === 'delete' ? 'To remove' : 'Proposed amount' }}</small></div>
+                    <span class="nqa-tag nq-{{ $row->status }}">{{ $labels[$row->status] }}</span>
+                </div>
+                @if($row->reason)<p class="nqa-note"><b>Officer’s reason:</b> {{ $row->reason }}</p>@endif
+                @unless($pending)
+                    <p class="nqa-note">{{ $labels[$row->status] }} by {{ $row->reviewed_username }} · {{ \Carbon\Carbon::parse($row->reviewed_at)->format('d M Y, g:i a') }}
+                        @if($row->reviewed_reason)<br><b>{{ $row->status === 'rejected' ? 'Reason' : 'Note' }}:</b> {{ $row->reviewed_reason }}@endif
+                    </p>
+                @endunless
+                <details>
+                    <summary>View {{ number_format($size) }} payment {{ $size === 1 ? 'record' : 'records' }}</summary>
+                    <div class="nqa-items">
+                        @foreach($row->items as $item)
+                            @php
+                                $target = $item['existing_id'] ?? null;
+                                $current = $invoices->get($target);
+                                $old = (object) ($row->before[$target] ?? $current ?? []);
+                            @endphp
+                            <div>
+                                <b>{{ $item['name'] ?? $old->name ?? 'Payment' }} {{ $item['student'] ?? '' }}</b>
+                                @if($target)
+                                    <span>Invoice #{{ $target }} · {{ $old->rrr ?? 'Unavailable' }} · {{ $old->session ?? '' }} · Level {{ $old->level ?? '—' }} · {{ $money(($old->base_amount ?? 0) ?: ($old->amount ?? 0)) }}</span>
+                                @endif
+                                @if($row->action !== 'delete')
+                                    <span>{{ $target ? 'Update' : 'Add' }} · {{ $item['reference'] }} · {{ $item['session'] }} · Level {{ $item['level'] ?: 'From session' }} · {{ $money($item['amount']) }}</span>
+                                @endif
+                                @if(!empty($item['warning']))<span class="nq-pending">{{ $item['warning'] }}</span>@endif
+                            </div>
+                        @endforeach
+                    </div>
+                </details>
+                @if($isReviewer && $pending)
+                    <div class="nqa-actions">
+                        <button class="nf-btn nq-rejected" data-id="{{ $row->id }}" data-size="{{ $size }}" data-kind="{{ $label }}" data-decision="reject">Reject</button>
+                        <button class="nf-btn nf-primary" data-id="{{ $row->id }}" data-size="{{ $size }}" data-kind="{{ $label }}" data-decision="approve">Approve #{{ $row->id }}</button>
+                    </div>
+                @endif
+            </article>
+        @empty
+            <div class="nf-empty"><i class="fas fa-inbox"></i><strong>No {{ $status === 'pending' ? 'requests awaiting approval' : 'matching requests' }}</strong>
+                @if($search || $source)<a href="{{ $url }}">Clear filters</a>@endif
+            </div>
+        @endforelse
+        <footer class="nf-pagination"><span>{{ number_format($rows->total()) }} requests · All sessions</span>{{ $rows->onEachSide(1)->links('pagination::bootstrap-4') }}</footer>
     </section>
-</div>
-<script>
-document.querySelectorAll('[data-approval-form]').forEach(function(form){
-  form.addEventListener('submit', function(event){
-    var kind=form.dataset.kind;
-    var message=kind==='approve'
-      ? 'Apply this NELFUND change to the payment ledger?'
-      : 'Reject this request? The payment ledger will remain unchanged.';
-    if (window.Swal) {
-      event.preventDefault();
-      Swal.fire({title:kind==='approve'?'Approve request':'Reject request',text:message,icon:kind==='approve'?'question':'warning',showCancelButton:true,confirmButtonText:kind==='approve'?'Approve & apply':'Reject request'}).then(function(result){
-        if(result.isConfirmed) form.submit();
-      });
-    } else if(!window.confirm(message)){ event.preventDefault(); }
-  });
-});
-</script>
+    @if($isReviewer)
+        <dialog id="nqaReview" aria-labelledby="nqaTitle">
+            <form method="post" data-approve="{{ route('nelfund-approvals.bulk','approve') }}" data-reject="{{ route('nelfund-approvals.bulk','reject') }}">
+                @csrf
+                <h2 id="nqaTitle"></h2>
+                <p id="nqaImpact"></p>
+                <div id="nqaSelection"></div>
+                <label><span id="nqaLabel"></span><textarea rows="3" maxlength="500"></textarea></label>
+                <div class="nqa-actions"><button type="button" class="nf-btn">Cancel</button><button type="submit" class="nf-btn"></button></div>
+            </form>
+        </dialog>
+        <script src="{{ asset('js/nelfund-approvals.js') }}?v={{ filemtime(public_path('js/nelfund-approvals.js')) }}" defer></script>
+    @endif
+</main>

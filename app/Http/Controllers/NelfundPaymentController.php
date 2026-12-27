@@ -91,6 +91,9 @@ class NelfundPaymentController extends Controller
                 report($e);
                 $errors[] = ['row'=>$rows[0]['row'] ?? null,'student'=>$rows[0]['student'] ?? null,'message'=>'The request could not be submitted for approval. Please try again.'];
             }
+            if ($errors) {
+                throw ValidationException::withMessages(['batch'=>$errors[0]['message']]);
+            }
             $batch['offset'] += count($rows); $batch['posted'] += $posted; $batch['failed'] += count($errors);
             $result = ['processed'=>$batch['offset'],'total'=>count($batch['rows']),'posted'=>$batch['posted'],'submitted'=>$batch['posted'],'awaiting_approval'=>$batch['posted'],'failed'=>$batch['failed'],'errors'=>$errors,'done'=>$batch['offset'] >= count($batch['rows'])];
             $batch['results'][$offset] = $result;

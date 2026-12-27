@@ -221,6 +221,12 @@
             @endif
 
             @if (session('accType') === 'Staff' && \App\Support\PortalPermission::hasRole('NELFUND OFFICER'))
+                <li class="nav-item @if ($page == 'nelfund officer approvals') active @endif">
+                    <a href="{{ route('nelfund-officer.approvals') }}" class="nav-link">
+                        <span class="pcoded-micon"><i class="fas fa-hourglass-half"></i></span>
+                        <span class="pcoded-mtext">Awaiting Approval</span>
+                    </a>
+                </li>
                 <li class="nav-item @if (in_array($page, ['nelfund reports', 'nelfund report detail'], true)) active @endif">
                     <a href="{{ route('nelfund-officer.reports.index') }}" class="nav-link">
                         <span class="pcoded-micon"><i class="fas fa-clipboard-check"></i></span>

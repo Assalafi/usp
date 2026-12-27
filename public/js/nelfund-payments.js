@@ -88,11 +88,11 @@
         show('nfmBack', step === 'preview'); show('nfmCancel',step !== 'done');
         next.disabled=false; next.classList.toggle('nfm-danger',step==='delete');
         if (step==='form') { show('nfmCreateForm',true); next.textContent='Review records'; $('nfmFooterHint').textContent='Step 1 of 2 · Prepare payments'; }
-        if (step==='preview') { show('nfmPreview',true); next.textContent='Record '+format(state.preview.valid)+' payment'+(state.preview.valid===1?'':'s'); next.disabled=!state.preview.valid; $('nfmFooterHint').textContent='Step 2 of 2 · Review and save'; }
-        if (step==='posting') { show('nfmProgress',true); next.textContent='Recording…'; $('nfmFooterHint').textContent='Keep this window open'; }
+        if (step==='preview') { show('nfmPreview',true); next.textContent='Submit '+format(state.preview.valid)+' payment'+(state.preview.valid===1?'':'s'); next.disabled=!state.preview.valid; $('nfmFooterHint').textContent='Step 2 of 2 · Review and submit'; }
+        if (step==='posting') { show('nfmProgress',true); next.textContent='Submitting…'; $('nfmFooterHint').textContent='Keep this window open'; }
         if (step==='done') { show('nfmProgress',true); next.textContent='Return to records'; $('nfmFooterHint').textContent=state.approvalQueued?'Submitted for administrator approval':'Processing finished'; }
-        if (step==='edit') { show('nfmEditForm',true); next.textContent='Save correction'; $('nfmFooterHint').textContent='Payment corrections are recorded in activity history'; }
-        if (step==='delete') { show('nfmDeleteForm',true); next.textContent='Remove payment'; $('nfmFooterHint').textContent='The original record will be retained'; }
+        if (step==='edit') { show('nfmEditForm',true); next.textContent='Submit correction'; $('nfmFooterHint').textContent='Payment corrections are recorded in activity history'; }
+        if (step==='delete') { show('nfmDeleteForm',true); next.textContent='Request removal'; $('nfmFooterHint').textContent='The original record will be retained'; }
         dialog.querySelector('.nfm-dialog-content').scrollTop=0;
     }
     function updateAmountFields() {
@@ -207,7 +207,7 @@
         progress(state.offset,state.preview.valid,0,0);
         try{
             while(state.offset<state.preview.valid){const result=await request(dialog.dataset.commit.replace('__MODE__',state.mode),'POST',{token:state.preview.token,offset:state.offset});state.offset=result.processed;state.dirty=true;state.approvalQueued=state.approvalQueued||result.submitted>0;state.errors.push(...result.errors);result.errors.forEach(row=>$('nfmCommitErrors').append(el('div','Row '+row.row+' · '+row.student+': '+row.message,'nfm-issue')));progress(result.processed,result.total,result.posted,result.failed);if(result.done)break;}
-            busy(false);renderStep('done');$('nfmProgressTitle').textContent='Payment batch queued for administrator approval';$('nfmProgressText').textContent='Your records are now awaiting review. They will appear in the ledger after approval.';show('nfmDownloadResults',state.errors.length>0);
+            busy(false);renderStep('done');$('nfmProgressTitle').textContent='Payment batch submitted for review';$('nfmProgressText').textContent='Only submitted records are awaiting approval. The ledger has not changed.';show('nfmDownloadResults',state.errors.length>0);
         }catch(e){busy(false,'Retry remaining payments');state.step='retry';show('nfmProgress',true);message(e.message);show('nfmDownloadResults',state.errors.length>0);}
     }
     async function mutate(){
@@ -247,7 +247,7 @@
         try{
             const result=await request(root.dataset.bulkDeleteUrl,'DELETE',{ids:Array.from(selectedIds).map(Number),reason});
             clearSelection();closeBulkDelete();ledgerError('');await loadLedger(appliedUrl,'replace');
-            if(window.Swal)Swal.fire({icon:'success',title:'Payments removed',text:result.message,confirmButtonColor:'#0874a4'});
+            if(window.Swal)await Swal.fire({icon:'success',title:'Awaiting admin approval',text:result.message,confirmButtonColor:'#0874a4'});else window.alert(result.message);location.reload();
         }catch(e){errorBox.textContent=e.message||'The selected payments could not be removed.';errorBox.hidden=false;}
         finally{button.disabled=false;button.classList.remove('nfm-downloading');}
     }

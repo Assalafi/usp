@@ -6,6 +6,7 @@ use App\Support\NelfundActivity;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use RuntimeException;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Holds every NELFUND Officer mutation until an administrator approves it.
@@ -36,14 +37,44 @@ final class NelfundPaymentApprovalService
         return $this->queue('delete', 'bulk_delete', null, ['invoice_ids' => array_values($invoiceIds), 'reason' => $reason], $actorUsername, $actorId);
     }
 
+    /** Lock in ID order; a conflict rolls back every decision in this selection. */
+    public function review(array $ids, string $decision, string $username, $userId, ?string $note): int
+    {
+        abort_unless(in_array($decision, ['approve','reject'], true) && count($ids) >= 1 && count($ids) <= 15, 422);
+        abort_if($decision === 'reject' && mb_strlen(trim((string) $note)) < 5, 422, 'Enter a reason for rejection.');
+        sort($ids, SORT_NUMERIC);
+        return DB::transaction(function () use ($ids, $decision, $username, $userId, $note) {
+            $count = 0;
+            foreach ($ids as $id) {
+                $request = $this->pending((int) $id);
+                $payload = $this->payload($request);
+                $count += count($payload['rows'] ?? $payload['invoice_ids'] ?? [$payload]);
+            }
+            abort_if($decision === 'approve' && $count > 250, 422, 'Select at most 250 payment records at once.');
+            foreach ($ids as $id) {
+                try {
+                    if ($decision === 'approve') $this->approve((int) $id, $username, $userId, $note);
+                    else $this->reject((int) $id, $username, $userId, (string) $note);
+                } catch (ValidationException $e) {
+                    throw ValidationException::withMessages(['request'=>"No changes applied. Request #$id: ".collect($e->errors())->flatten()->first()]);
+                }
+            }
+            return $count;
+        }, 3);
+    }
+
     public function approve(int $id, string $reviewerUsername, $reviewerId = null, ?string $note = null): array
     {
         return DB::transaction(function () use ($id, $reviewerUsername, $reviewerId, $note) {
             $request = $this->pending($id);
             $payload = $this->payload($request);
+            if (isset($payload['before']) && $payload['before'] != $this->snapshot($payload, true)) {
+                abort(422, "Payment details changed after request #$id was submitted. Reject it and request a fresh submission.");
+            }
             $result = ['action' => $request->action, 'count' => 0];
 
             if ($request->action === 'create') {
+                abort_if(empty($payload['rows']), 422, 'No payments found in this request.');
                 foreach ((array) ($payload['rows'] ?? []) as $row) {
                     $this->payments->post($row, 'admin_approval:' . (string) $request->source);
                     $result['count']++;
@@ -100,23 +131,42 @@ final class NelfundPaymentApprovalService
         if (!Schema::hasTable('nelfund_payment_action_requests')) {
             throw new RuntimeException('NELFUND approval storage is not available. Run the latest migrations.');
         }
-        $id = DB::table('nelfund_payment_action_requests')->insertGetId([
-            'action' => $action, 'source' => $source, 'invoice_id' => $invoiceId,
-            'actor_id' => $actorId, 'actor_username' => $actorUsername, 'status' => 'pending',
-            'payload' => json_encode($payload, JSON_UNESCAPED_SLASHES),
-            'created_at' => now(), 'updated_at' => now(),
-        ]);
-        $this->activity('payment_action_submitted', null, [
-            'request_id' => $id, 'action' => $action, 'source' => $source,
-            'actor' => $actorUsername, 'count' => count((array) ($payload['rows'] ?? $payload['invoice_ids'] ?? [$payload])),
-        ]);
-        return (int) $id;
+        $payload['before'] = $this->snapshot($payload, false);
+        return DB::transaction(function () use ($payload, $action, $source, $invoiceId, $actorId, $actorUsername) {
+            $id = DB::table('nelfund_payment_action_requests')->insertGetId([
+                'action' => $action, 'source' => $source, 'invoice_id' => $invoiceId,
+                'actor_id' => $actorId, 'actor_username' => $actorUsername, 'status' => 'pending',
+                'payload' => json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+            $this->activity('payment_action_submitted', null, [
+                'request_id' => $id, 'action' => $action, 'source' => $source,
+                'actor' => $actorUsername, 'count' => count($payload['rows'] ?? $payload['invoice_ids'] ?? [$payload]),
+            ]);
+            return (int) $id;
+        });
+    }
+
+    private function snapshot(array $payload, bool $lock): array
+    {
+        $ids = $payload['invoice_ids'] ?? (isset($payload['invoice_id']) ? [$payload['invoice_id']]
+            : array_filter(array_column($payload['rows'] ?? [], 'existing_id')));
+        if (!$ids) return [];
+        $query = DB::table('invoices')->where('fees_type','nelfund')->where('description',NelfundPaymentService::DESCRIPTION)
+            ->whereIn('id', $ids)->orderBy('id');
+        if ($lock) $query->lockForUpdate();
+        if (!isset($payload['rows'])) $query->whereIn('status', NelfundPaymentService::PAID);
+        $records = $query->get(['id','username','name','rrr','session','level','amount','base_amount','status','updated_at']);
+        abort_unless($records->count() === count(array_unique($ids)), 422, 'A selected payment is no longer available.');
+        return $records->keyBy('id')->map(fn ($record) => (array) $record)->all();
     }
 
     private function pending(int $id): object
     {
         $request = DB::table('nelfund_payment_action_requests')->where('id', $id)->lockForUpdate()->first();
         abort_unless($request && $request->status === 'pending', 422, 'This request has already been reviewed.');
+        abort_if(strcasecmp(trim((string) $request->actor_username), trim((string) session('username'))) === 0
+            || ($request->actor_id && (string) $request->actor_id === (string) session('id')), 403, 'You cannot review your own request.');
         return $request;
     }
 
@@ -130,6 +180,7 @@ final class NelfundPaymentApprovalService
     private function activity(string $action, ?object $request, array $details): void
     {
         if (!Schema::hasTable('nelfund_activity_events')) return;
+        if ($request) $details += ['request_id'=>$request->id, 'officer'=>$request->actor_username, 'action'=>$request->action];
         NelfundActivity::record($action, $request ? (int) ($request->invoice_id ?: 0) : null, $details);
     }
 }

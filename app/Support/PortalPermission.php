@@ -127,6 +127,7 @@ final class PortalPermission
         'id card' => '/student id card',
         'mis-head/staff' => '/mis-head/staff',
         'nelfund-officer' => '/nelfund-officer',
+        'nelfund-officer/approvals' => '/nelfund-officer',
         // Alumni management is one permission page.  Every nested action
         // must resolve back to it so an authorised staff member does not
         // lose access simply because a form posts to a legacy endpoint.
@@ -631,6 +632,7 @@ final class PortalPermission
         }
 
         if (str_starts_with($path, 'nelfund-officer/')) {
+            if ($path === 'nelfund-officer/approvals') return 'view';
             if (str_starts_with($path, 'nelfund-officer/receipt/')) return 'getpdf';
             if (str_starts_with($path, 'nelfund-officer/export')) return 'export';
             if ($path === 'nelfund-officer/students') return 'create';
