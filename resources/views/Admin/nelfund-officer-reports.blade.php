@@ -1,6 +1,6 @@
 @php
-    $labels = ['waiting' => 'Under review'] + \App\Support\PaymentClaimProgress::LABELS;
-    unset($labels['submitted'], $labels['under_review']);
+    $labels = \App\Support\PaymentClaimProgress::LABELS;
+    unset($labels['submitted']);
     $labels['verified'] = 'Awaiting approval';
     $term = $filters['session'] ?: 'all';
     $indexUrl = route('nelfund-officer.reports.index');
@@ -23,7 +23,7 @@
             <a class="ps-stat" href="{{ route('nelfund-officer.reports.index', array_filter(['session'=>$filters['session'],'status'=>$key])) }}"
                @if ($selected === $key) aria-current="page" @endif>
                 <span>{{ $label }}</span>
-                <strong>{{ number_format($key === '' ? $counts->sum() : ($key === 'waiting' ? $pending : ($counts[$key] ?? 0))) }}</strong>
+                <strong>{{ number_format($key === '' ? $counts->sum() : ($key === 'under_review' ? $pending : ($counts[$key] ?? 0))) }}</strong>
             </a>
         @endforeach
     </nav>
@@ -63,7 +63,7 @@
         </form>
         @if ($reports->isEmpty())
             <div class="ps-banner" role="status">
-                @if ($selected === 'waiting' && !$pending)
+                @if ($selected === 'under_review' && !$pending)
                     No reports are waiting for verification in {{ $filters['session'] ?: 'any session' }}.
                 @else
                     No NELFUND reports match these details. Check the Tracking ID or clear the filters.
@@ -74,7 +74,10 @@
                 <thead><tr><th>Student</th><th>Payment</th><th>Tracking ID</th><th>Amount</th><th>Status</th><th class="ps-reviewcol">Action</th></tr></thead>
                 <tbody>
                 @foreach ($reports as $item)
-                    @php $needsCheck = in_array($item->status, ['submitted','under_review'], true); @endphp
+                    @php
+                        $stage = \App\Support\PaymentClaimProgress::stage($item->status);
+                        $needsCheck = $stage === 'under_review';
+                    @endphp
                     <tr>
                         <td data-key="Student">
                             <strong>{{ $item->student_name ?: 'Name unavailable' }}</strong>
@@ -87,7 +90,7 @@
                             <strong>{{ is_numeric($item->amount_claimed) ? '₦'.number_format((float) $item->amount_claimed, 2) : 'Not provided' }}</strong>
                             @if ($item->amount_claimed)<small>{{ $item->verified_at ? 'Checked' : 'Student reported' }}</small>@endif
                         </td>
-                        <td data-key="Status"><span class="ps-pill ps-{{ $needsCheck ? 'under_review' : $item->status }}">{{ $labels[$needsCheck ? 'waiting' : $item->status] }}</span>
+                        <td data-key="Status"><span class="ps-pill ps-{{ $stage }}">{{ $labels[$stage] }}</span>
                             @if ($needsCheck)<small>Queue #{{ number_format($item->position) }}</small>@endif
                         </td>
                         <td class="ps-full">

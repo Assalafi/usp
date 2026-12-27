@@ -266,6 +266,41 @@ class PaymentSupportTest extends TestCase
         session(['accType'=>'Staff','id'=>84,'username'=>'OFFICER41']);
     }
 
+    public function test_officer_summary_follows_funding_and_opens_the_combined_session_queue()
+    {
+        // The funding overview checks the officer's separate export permission.
+        Schema::create('rolls', function ($table) {
+            $table->increments('id');
+            foreach (['username', 'link', 'action', 'status'] as $column) $table->string($column);
+        });
+        $this->submit('#654321');
+        $started = $this->submit('#654322');
+        $previous = $this->submit('#654323');
+        $this->submit('123456789010', 'SELF');
+        DB::table('payment_complaints')->where('id', $started)->update(['status'=>'under_review']);
+        DB::table('payment_complaints')->where('id', $previous)->update(['session'=>'2025/2026']);
+        $this->loginFundOfficer();
+        foreach (['2026/2027'=>2,'2025/2026'=>1,'all'=>3] as $term=>$expected) {
+            $counts = PaymentClaimProgress::nelfundCounts($term);
+            $html = view('Admin.nelfund-officer-overview-content', [
+                'nelfundSelectedSession'=>$term, 'nelfundReportCounts'=>$counts,
+                'nelfundSummary'=>(object)['records'=>0,'amount'=>0,'students'=>0],
+                'nelfundServicesBreakdown'=>collect(), 'nelfundSessionBreakdown'=>collect(),
+            ])->render();
+            $this->assertStringContainsString('Funding summary', $html);
+            $this->assertStringContainsString('Student payment reports', $html);
+            $this->assertLessThan(strpos($html, 'Student payment reports'), strpos($html,'Funding summary'));
+            $this->assertLessThan(strpos($html, 'Quick links'), strpos($html,'Student payment reports'));
+            $this->assertMatchesRegularExpression('/Under review<\/span>\s*<strong>'.$expected.'<\/strong>/', $html);
+            $request = Request::create('/', 'GET', ['session'=>$term,'status'=>'under_review']);
+            $data = $this->controller->officerIndex($request)->getData();
+            $this->assertEquals($expected, $data['reports']->total());
+            $list = view('Admin.nelfund-officer-reports', $data)->render();
+            $this->assertSame($expected, substr_count($list, 'ps-pill ps-under_review'));
+            $this->assertStringNotContainsString('value="submitted"', $list);
+        }
+    }
+
     public function test_officer_queue_dashboard_and_detail_are_nelfund_only()
     {
         $rrr = $this->submit('123456789012', 'SELF');
@@ -281,7 +316,9 @@ class PaymentSupportTest extends TestCase
         $this->assertEquals(2, $data['counts']->sum());
         $this->assertEquals(1, PaymentClaimProgress::nelfundCounts('2026/2027')->sum());
         $summary = view('Admin.nelfund-report-summary', ['counts'=>$data['counts'],'term'=>'2026/2027'])->render();
-        $this->assertStringContainsString('status=waiting', $summary);
+        $this->assertStringContainsString('status=under_review', $summary);
+        $this->assertSame('under_review', $data['filters']['status']);
+        $this->assertStringContainsString('Under review', $summary);
         $this->assertStringContainsString('session=2026%2F2027', $summary);
         $html = view('Admin.nelfund-officer-reports', $data)->render();
         $this->assertStringContainsString('#123456', $html);

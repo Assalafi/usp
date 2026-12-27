@@ -237,8 +237,8 @@ class PaymentComplaintController extends Controller
                 ->whereColumn('earlier.id', '<=', 'c.id')->selectRaw('COUNT(*)'), 'position');
         // Keep older bookmarked links working without offering separate queues.
         $filters['status'] = PaymentClaimProgress::stage($filters['status']);
-        if ($officer && $filters['status'] === 'under_review') $filters['status'] = 'waiting';
-        if ($officer && $filters['status'] === 'waiting') {
+        if ($officer && $filters['status'] === 'waiting') $filters['status'] = 'under_review';
+        if ($officer && $filters['status'] === 'under_review') {
             $query->whereIn('c.status', self::REVIEW_STAGES);
         } elseif ($officer && $filters['status'] !== '') {
             $query->where('c.status', $filters['status']);
