@@ -125,7 +125,7 @@ final class NelfundPaymentService
             $matches = DB::table('invoices')
                 ->whereIn('rrr', $chunk)
                 ->when($exceptId, fn ($q) => $q->where('id', '!=', $exceptId))
-                ->get(['id', 'rrr', 'username', 'session', 'status', 'fees_type', 'description']);
+                ->get(['id', 'rrr', 'username', 'name', 'session', 'level', 'amount', 'base_amount', 'status', 'fees_type', 'description']);
             foreach ($matches as $match) {
                 $refs[$normal($match->rrr)] = true;
                 if ($match->fees_type === 'nelfund' && $match->description === self::DESCRIPTION) {
@@ -161,7 +161,7 @@ final class NelfundPaymentService
             if (!$student) $error = 'Student number was not found or matches more than one record.';
             elseif (!preg_match('/^[A-Za-z0-9][A-Za-z0-9._\/-]{0,19}$/D', $reference)) $error = 'Enter a unique payment reference of up to 20 characters.';
             elseif (isset($seen[$normal($reference)])) $error = 'This payment reference is repeated in this batch.';
-            elseif (isset($refs[$normal($reference)]) && !$sameRecord) $error = 'This payment reference belongs to another payment. Check the student and session.';
+            elseif (isset($refs[$normal($reference)]) && !$sameRecord) $error = $this->referenceConflictMessage($reference, $match);
             if (!$error) {
                 $history = $histories[$normal($student->username)] ?? null;
                 $new = $session === trim((string) $student->session_of_entry);
@@ -234,7 +234,9 @@ final class NelfundPaymentService
                 ));
                 return (int) $existing->id;
             }
-            if (DB::table('invoices')->where('rrr', $row['reference'])->exists()) throw ValidationException::withMessages(['reference'=>'Reference is already recorded for another payment.']);
+            if (DB::table('invoices')->where('rrr', $row['reference'])->exists()) {
+                throw ValidationException::withMessages(['reference' => $this->referenceConflictMessage($row['reference'])]);
+            }
             if ($row['type'] === 'full' && DB::table('invoices')->where('username', $row['student_user_id'])->where('session', $row['session'])->where('fees_type','nelfund')->where('description',self::DESCRIPTION)->whereIn('status',self::PAID)->exists()) throw ValidationException::withMessages(['student'=>'The student already has funding for this session.']);
             $id = DB::table('invoices')->insertGetId(array_merge($this->fields($row), [
                 'username'=>$row['student_user_id'], 'name'=>$student->fullname.' ('.$student->username.')', 'phone'=>'nelfund', 'email'=>'nelfund',
@@ -335,6 +337,32 @@ final class NelfundPaymentService
     private function auditFields(array $row): array
     {
         return ['student_user_id'=>$row['student_user_id'],'student_number'=>$row['student'],'rrr'=>$row['reference'],'session'=>$row['session'],'amount'=>$row['amount']];
+    }
+
+    /** Explain a duplicate reference with the existing payment owner and context. */
+    private function referenceConflictMessage(string $reference, ?object $match = null): string
+    {
+        if (!$match) {
+            $match = DB::table('invoices')
+                ->whereRaw("UPPER(TRIM(COALESCE(rrr, ''))) = ?", [$this->normalReference($reference)])
+                ->orderByDesc('id')->first([
+                    'id', 'rrr', 'username', 'name', 'session', 'level', 'amount', 'base_amount', 'status',
+                ]);
+        }
+        if (!$match) return 'This payment reference is already recorded for another payment. Check the student and session.';
+        $owner = DB::table('students')->where(function ($query) use ($match) {
+            $query->where('user_id', $match->username)->orWhere('username', $match->username);
+        })->first(['username', 'fullname', 'level', 'session_of_entry']);
+        $name = trim((string) ($match->name ?: ($owner->fullname ?? 'another student')));
+        $studentNumber = trim((string) ($owner->username ?? $match->username ?? 'unknown ID'));
+        $session = trim((string) ($match->session ?: ($owner->session_of_entry ?? 'unknown session')));
+        $level = trim((string) ($match->level ?: ($owner->level ?? 'unknown level')));
+        $amount = (float) (($match->base_amount ?? 0) ?: ($match->amount ?? 0));
+        $status = trim((string) ($match->status ?? 'Unknown'));
+        $record = $match->id ? 'Payment record #' . $match->id : 'Existing payment';
+        return 'This payment reference is already used by ' . $name . ' (' . $studentNumber . '). '
+            . 'Session: ' . $session . '; level: ' . $level . '; amount: NGN ' . number_format($amount, 2) . '; status: ' . $status . '. '
+            . $record . ' — check the student and session before continuing.';
     }
 
     private function normalReference($value): string
