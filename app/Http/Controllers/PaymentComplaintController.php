@@ -602,7 +602,7 @@ class PaymentComplaintController extends Controller
             $rrr = strlen($ref) <= 20 ? $ref : 'NF-' . substr(hash('sha256', strtolower($ref)), 0, 17);
             $referenceConflict = DB::table('invoices')->where('rrr', $rrr)->first([
                 'id', 'rrr', 'username', 'name', 'session', 'level', 'amount', 'base_amount',
-                'status', 'fees_type', 'description', 'faculty', 'department', 'program', 'created_at',
+                'status', 'fees_type', 'description', 'created_at',
             ]);
             if ($referenceConflict) {
                 throw new \DomainException($this->invoiceConflictMessage($referenceConflict, 'reference'));
@@ -612,7 +612,7 @@ class PaymentComplaintController extends Controller
                 ->where('fees_type', 'nelfund')->where('description', NelfundPaymentService::DESCRIPTION)
                 ->whereIn('status', NelfundPaymentService::PAID)->first([
                     'id', 'rrr', 'username', 'name', 'session', 'level', 'amount', 'base_amount',
-                    'status', 'fees_type', 'description', 'faculty', 'department', 'program', 'created_at',
+                    'status', 'fees_type', 'description', 'created_at',
                 ]) : null;
             if ($existingFunding) {
                 throw new \DomainException($this->invoiceConflictMessage($existingFunding, 'funding'));
@@ -655,7 +655,7 @@ class PaymentComplaintController extends Controller
                     ->orWhere('s.username', (string) $invoice->username)
                     ->orWhere('u.username', (string) $invoice->username);
             })->select([
-                's.username', 's.fullname', 's.level', 's.session_of_entry', 's.faculty', 's.department', 's.program',
+                's.username', 's.fullname', 's.level', 's.session_of_entry',
             ])->first();
         $name = trim((string) ($invoice->name ?: ($student->fullname ?? 'Unknown student')));
         $studentNumber = trim((string) ($student->username ?? $invoice->username ?? 'Unknown ID'));
@@ -663,17 +663,13 @@ class PaymentComplaintController extends Controller
         $level = trim((string) ($invoice->level ?: ($student->level ?? 'Unknown level')));
         $amount = (float) (($invoice->base_amount ?? 0) ?: ($invoice->amount ?? 0));
         $status = trim((string) ($invoice->status ?? 'Unknown'));
-        $faculty = trim((string) ($invoice->faculty ?: ($student->faculty ?? 'Not provided')));
-        $department = trim((string) ($invoice->department ?: ($student->department ?? 'Not provided')));
-        $program = trim((string) ($invoice->program ?: ($student->program ?? 'Not provided')));
         $date = !empty($invoice->created_at) ? (string) $invoice->created_at : 'Not provided';
         $reason = $kind === 'funding'
             ? 'This student already has a confirmed NELFUND payment for the selected session.'
             : 'This payment reference is already used by another payment.';
         return $reason . ' Existing record #' . $invoice->id . ': ' . $name . ' (' . $studentNumber . '). '
             . 'Session: ' . $session . '; level: ' . $level . '; amount: NGN ' . number_format($amount, 2)
-            . '; status: ' . $status . '; faculty/college: ' . $faculty . '; department: ' . $department
-            . '; programme: ' . $program . '; reference: ' . ($invoice->rrr ?: 'Not provided')
+            . '; status: ' . $status . '; reference: ' . ($invoice->rrr ?: 'Not provided')
             . '; recorded: ' . $date . '. Review this existing record before approving.';
     }
 
