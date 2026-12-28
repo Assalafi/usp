@@ -235,24 +235,34 @@ class ResultsController extends Controller
                     'exam',
                     'total',
                     'grade',
-                    'approve'
+                    'approve',
+                    'department'
                 )
                 ->where([
                     'session' => $req->session,
                     'semester' => $req->semester,
                     'code' => $req->code,
                 ]);
+            $lecturerSubmission = session('accType') === 'Staff'
+                && strtolower((string) $req->query('approve')) === 'system';
+            if ($lecturerSubmission) {
+                $rs->whereRaw('UPPER(TRIM(lecturer)) = ?', [strtoupper(trim((string) session('username')))]);
+            }
             $data['results'] = $rs->get();
             $result = $rs->pluck('username');
-            $data['data'] = DB::table('student_course_registration')
-                ->select('username', 'comment', 'code', 'id')
-                ->where(['session' => $req->session, 'semester' => $req->semester, 'code' => $req->code])
-                ->whereNotIn('username', $result)
-                ->get();
-            $data['pendingIds'] = DB::table('student_course_registration')
+            $registrations = DB::table('student_course_registration as scr')
+                ->leftJoin('students as st', 'st.username', '=', 'scr.username')
+                ->select('scr.username', 'scr.comment', 'scr.code', 'scr.id')
+                ->where(['scr.session' => $req->session, 'scr.semester' => $req->semester, 'scr.code' => $req->code])
+                ->whereNotIn('scr.username', $result);
+            if ($lecturerSubmission && $data['results']->pluck('department')->filter()->unique()->isNotEmpty()) {
+                $departments = $data['results']->pluck('department')->filter()
+                    ->map(fn ($value) => strtoupper(trim((string) $value)))->unique()->values();
+                $registrations->whereIn(DB::raw('UPPER(TRIM(st.department))'), $departments->all());
+            }
+            $data['data'] = (clone $registrations)->get();
+            $data['pendingIds'] = (clone $registrations)
                 ->select('id')
-                ->where(['session' => $req->session, 'semester' => $req->semester, 'code' => $req->code])
-                ->whereNotIn('username', $result)
                 ->pluck('id');
             // The course review always uses the selected batch, including when a CSRF token is in the URL.
         $data['faculty'] = DB::table('faculty')

@@ -79,16 +79,28 @@ class ApproveResultsController extends Controller
                 'code' => $validated['code'], 'session' => $validated['session'],
                 'semester' => $validated['semester'], 'approve' => $validated['approve'],
             ]);
+            // Lecturer submission is a lecturer-owned batch. Do not merge
+            // another lecturer's rows merely because they share the same
+            // course code, session and semester (for example MCB/BTECH).
+            if ($validated['approve'] === 'system'
+                && strtoupper(trim((string) session('accType'))) === 'STAFF') {
+                $batch->whereRaw('UPPER(TRIM(lecturer)) = ?', [strtoupper(trim((string) session('username')))]);
+            }
             $rows = (clone $batch)->lockForUpdate()->get();
             abort_if($rows->isEmpty(), 409, 'This result has already moved to another approval stage. Refresh the course review.');
             abort_unless($this->canSubmitApprovalStage($validated), 403,
                 'You do not have permission to submit this course at its current approval stage.');
             if ($validated['approve'] === 'system') {
-                $missingComments = DB::table('student_course_registration')
-                    ->where(['code' => $validated['code'], 'session' => $validated['session'], 'semester' => $validated['semester']])
-                    ->whereNotIn('username', $rows->pluck('username'))
+                $missingComments = DB::table('student_course_registration as scr')
+                    ->leftJoin('students as st', 'st.username', '=', 'scr.username')
+                    ->where(['scr.code' => $validated['code'], 'scr.session' => $validated['session'], 'scr.semester' => $validated['semester']])
+                    ->whereNotIn('scr.username', $rows->pluck('username'))
+                    ->when($rows->pluck('department')->filter()->unique()->isNotEmpty(), function ($query) use ($rows) {
+                        $departments = $rows->pluck('department')->filter()->map(fn ($value) => strtoupper(trim((string) $value)))->unique()->values();
+                        $query->whereIn(DB::raw('UPPER(TRIM(st.department))'), $departments->all());
+                    })
                     ->where(function ($query) {
-                        $query->whereNull('comment')->orWhereRaw("TRIM(comment) = ''")->orWhere('comment', 'No Comment');
+                        $query->whereNull('scr.comment')->orWhereRaw("TRIM(scr.comment) = ''")->orWhere('scr.comment', 'No Comment');
                     })->exists();
                 if ($missingComments) {
                     throw \Illuminate\Validation\ValidationException::withMessages([
@@ -153,13 +165,16 @@ class ApproveResultsController extends Controller
             return false;
         }
 
-        $sample = DB::table('results')
+        $sampleQuery = DB::table('results')
             ->where('code', $code)
             ->where('session', $sessionName)
             ->where('semester', $semester)
             ->where('approve', $stage)
-            ->select('department', 'lecturer')
-            ->first();
+            ->select('department', 'lecturer');
+        if (!$isAdmin && $stage === 'system') {
+            $sampleQuery->whereRaw('UPPER(TRIM(lecturer)) = ?', [$username]);
+        }
+        $sample = $sampleQuery->first();
 
         if (!$sample) {
             return false;

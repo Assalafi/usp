@@ -45,13 +45,19 @@ final class PendingResultAccess
                 $query->whereNull('session')->orWhere('session', '')->orWhere('session', $session);
             })->exists();
         if (!$allocated) return false;
-        $batch = DB::table('results')->where(['code' => $code, 'session' => $session, 'semester' => $semester]);
+        // A course code can be used by more than one department/programme.
+        // Lecturer submission must therefore be scoped to the rows uploaded
+        // by the logged-in lecturer, rather than the whole code/session batch.
+        // Otherwise another lecturer's already-progressed rows can hide the
+        // submit button for the lecturer who still owns his own draft.
+        $batch = DB::table('results')
+            ->where(['code' => $code, 'session' => $session, 'semester' => $semester])
+            ->whereRaw('UPPER(TRIM(lecturer)) = ?', [$username]);
         if (!(clone $batch)->exists()) return false;
         // Both conditions already govern lecturer submission. Check every row,
         // not merely the first result, before changing an omission comment.
-        return !(clone $batch)->where(function ($query) use ($username) {
-            $query->whereNull('approve')->orWhere('approve', '!=', 'system')
-                ->orWhereNull('lecturer')->orWhereRaw('UPPER(TRIM(lecturer)) != ?', [$username]);
+        return !(clone $batch)->where(function ($query) {
+            $query->whereNull('approve')->orWhere('approve', '!=', 'system');
         })->exists();
     }
 }
