@@ -478,6 +478,9 @@ class InvoicesController extends Controller
             $email = $datas['email'] = strtolower($req->email ?: ($row->contact_email ?? ''));
             $description = 'HOSTEL-PIN/FEES';
             $assignedPgSpace = DB::table('hostel')->where('occupant', session('id_number'))->whereIn('bed_type', [4, 5, 6])->exists();
+            if (!$assignedPgSpace) {
+                return redirect()->back()->with('error', 'UG bed spaces use a hostel PIN issued by Student Affairs. Validate your PIN instead of buying one online.');
+            }
             if ($assignedPgSpace) {
                 $remitaProfile = RemitaPaymentService::pgProfile();
             }

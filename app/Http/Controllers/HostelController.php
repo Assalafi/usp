@@ -245,6 +245,32 @@ class HostelController extends Controller
         $check = DB::table('hostel')->select('id', 'occupant', 'amount')->where('occupant', $studentId)->first();
         $assignedPgSpace = DB::table('hostel')->where('occupant', $studentId)->whereIn('bed_type', self::PG_BED_TYPES)->exists();
         $data['hostelPinSchool'] = $assignedPgSpace ? 'pg' : 'ug';
+
+        // Ordinary UG bed spaces use a Student Affairs-issued PIN. Online PIN
+        // payment is only for PG spaces, including a UG student assigned to a
+        // PG space. Load the state before deciding what the page can show.
+        if ($isStudent) {
+            $pinCacheKey = 'hostel:pins:' . sha1((string) $studentId);
+            $data['hostelPins'] = Cache::remember($pinCacheKey, now()->addSeconds(30), function () use ($studentId) {
+                return DB::table('hostel_pin')
+                    ->select('id', 'username', 'pin', 'status', 'batch')
+                    ->where('username', $studentId)
+                    ->orderBy('id')
+                    ->get();
+            });
+
+            $data['hostelPinPaid'] = $assignedPgSpace
+                && $this->hasPaidHostelPin($studentId, 'pg');
+
+            if ($assignedPgSpace && !$data['hostelPinPaid']) {
+                $data['hostelPinInvoice'] = DB::table('invoices')
+                    ->where('username', session('id'))
+                    ->where('description', 'HOSTEL-PIN/FEES')
+                    ->whereIn('status', ['Pending', 'Processing'])
+                    ->orderByDesc('id')->first();
+            }
+        }
+
         $data['data'] = DB::table('hostel')
             ->select('id', 'hall', 'block', 'room', 'bed', 'occupant', 'amount', 'payment_method', 'hostel_payment', 'bed_type')
             ->where('occupant', $studentId)
@@ -257,7 +283,7 @@ class HostelController extends Controller
         if (session('accType') == 'Admin') {
             $data['hall'] = DB::table('hostel')->select('hall')->groupBy('hall')->orderBy('hall', 'asc')->get();
         } elseif ($isStudent && !$check && $data['hostelApplicationOpen'] && $eligibility['eligible']
-            && ($data['hostelPins']->isNotEmpty() || $data['hostelPinPaid'])) {
+            && $data['hostelPins']->isNotEmpty()) {
             $new_student_session = \App\Http\Controllers\SystemSettingsController::getPostUtmeSession();
             $bedType = $new_student_session == session('student_session') ? 2 : 0;
             $gender = session('gender');
@@ -272,25 +298,6 @@ class HostelController extends Controller
             });
         } else {
             $data['hall'] = collect();
-        }
-
-        if ($isStudent) {
-            $pinCacheKey = 'hostel:pins:' . sha1((string) $studentId);
-            $data['hostelPins'] = Cache::remember($pinCacheKey, now()->addSeconds(30), function () use ($studentId) {
-                return DB::table('hostel_pin')
-                    ->select('id', 'username', 'pin', 'status', 'batch')
-                    ->where('username', $studentId)
-                    ->orderBy('id')
-                    ->get();
-            });
-            $data['hostelPinPaid'] = $this->hasPaidHostelPin($studentId, $data['hostelPinSchool']);
-            if (!$data['hostelPinPaid']) {
-                $data['hostelPinInvoice'] = DB::table('invoices')
-                    ->where('username', session('id'))
-                    ->where('description', 'HOSTEL-PIN/FEES')
-                    ->whereIn('status', ['Pending', 'Processing'])
-                    ->orderByDesc('id')->first();
-            }
         }
 
         if ($check) {
@@ -477,14 +484,22 @@ class HostelController extends Controller
                 return redirect()->back()->with('error', $message);
             }
         }
+        $assignedPgSpace = DB::table('hostel')
+            ->where('occupant', session('id_number'))
+            ->whereIn('bed_type', self::PG_BED_TYPES)
+            ->exists();
         $pin = DB::table('hostel_pin')->select('id', 'username')->where('username', session('id_number'))->first();
-        $pinPaid = $this->hasPaidHostelPin(session('id_number'));
+        $pinPaid = $assignedPgSpace
+            && $this->hasPaidHostelPin(session('id_number'), 'pg');
         $pinFee = (float) SystemSettingsController::get('hostel_pin_fee', 0);
-        if (!$pin && !$pinPaid && $pinFee > 0) {
-            return redirect()->back()->with('error', 'Pay the hostel PIN fee before applying for a bed space.');
-        }
-        if (!$pin && !$pinPaid && $pinFee <= 0) {
-            return redirect()->back()->with('error', 'You need to have a hostel PIN before applying.');
+        if ($assignedPgSpace) {
+            if (!$pinPaid) {
+                return redirect()->back()->with('error', $pinFee > 0
+                    ? 'Pay the PG hostel PIN fee before using this assigned space.'
+                    : 'The PG hostel PIN fee has not been configured yet. Please contact Hostel Management.');
+            }
+        } elseif (!$pin) {
+            return redirect()->back()->with('error', 'UG bed spaces require a hostel PIN issued by Student Affairs. Validate your PIN before applying.');
         }
         $updated = 0;
 
