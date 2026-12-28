@@ -77,7 +77,12 @@ final class PendingResultAccess
         }
         if (session('accType') !== 'Staff' || !$code || !$session || !$semester) return false;
         $actions = PortalPermission::actionsForLink('/approve results');
-        if ($actions && !array_intersect($actions, ['*', 'update', 'approve', 'create'])) return false;
+        // A MAIN lecturer who uploaded the draft must be able to complete
+        // the first submission step even when the legacy page grant was
+        // saved as `view` only.  Ownership and draft-stage checks below are
+        // still mandatory; this does not grant approval rights to later
+        // reviewers.
+        if ($actions && !array_intersect($actions, ['*', 'view', 'update', 'approve', 'create'])) return false;
         $username = strtoupper(trim((string) session('username')));
         $allocated = DB::table('course_allocation')
             ->whereRaw('UPPER(TRIM(username)) = ?', [$username])

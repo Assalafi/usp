@@ -116,6 +116,9 @@
                                 @endif
                             @else
                                 <span class="cc-pill" style="--shade:{{ $shade }};--tone:{{ $tone }}">{{ $app->status }}</span>
+                                @if($app->status === 'Approved' && !empty($app->vc_date))
+                                    <small>VC approved {{ date('d M Y', strtotime($app->vc_date)) }}</small>
+                                @endif
                             @endif
                         </div></td>
                         <td data-label=""><div class="cc-actions">

@@ -133,6 +133,9 @@
                         </div></td>
                         <td data-label="Stage"><div>
                             <span class="cc-pill" style="--shade:{{ $tile[2] }};--tone:{{ $tile[3] }}">{{ $app->status }}</span>
+                            @if(in_array($app->status, ['Approved', 'Completed'], true) && !empty($app->vc_date))
+                                <small>VC approved {{ date('d M Y', strtotime($app->vc_date)) }}</small>
+                            @endif
                             <small>Payment: {{ $app->payment_status ?: 'Not recorded' }}</small>
                             @if($app->session != $currentSession && !in_array($app->status,['Approved','Completed']))
                                 <small>Previous session · read only</small>

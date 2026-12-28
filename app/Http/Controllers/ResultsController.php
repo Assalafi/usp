@@ -128,7 +128,8 @@ class ResultsController extends Controller
             ? DB::table('course')->where('code', $filters['code'])->select('code', 'title', 'unit')->first()
             : null;
         $data['lecturerCourses'] = DB::table('course_allocation')
-            ->where(['username' => session('username'), 'type' => 'MAIN'])
+            ->whereRaw('UPPER(TRIM(username)) = ?', [strtoupper(trim((string) session('username')))])
+            ->whereRaw('UPPER(TRIM(type)) = ?', ['MAIN'])
             ->select('course')
             ->groupBy('course')
             ->orderBy('course', 'ASC')
@@ -136,7 +137,8 @@ class ResultsController extends Controller
         // The delete dialog only needs courses assigned to the lecturer. Do
         // not scan the million-row results table just to build this list.
         $data['myUploads'] = DB::table('course_allocation')
-            ->where(['username' => session('username'), 'type' => 'MAIN'])
+            ->whereRaw('UPPER(TRIM(username)) = ?', [strtoupper(trim((string) session('username')))])
+            ->whereRaw('UPPER(TRIM(type)) = ?', ['MAIN'])
             ->select('course as code')
             ->groupBy('course')
             ->orderBy('course', 'ASC')
@@ -274,7 +276,7 @@ class ResultsController extends Controller
             ->orderBy('title', 'ASC')
             ->get();
         $data['lecturerCourses'] = DB::table('course_allocation')
-            ->where(['username' => session('username')])
+            ->whereRaw('UPPER(TRIM(username)) = ?', [strtoupper(trim((string) session('username')))])
             ->select('course')
             ->orderBy('course', 'ASC')
             ->get();
@@ -604,11 +606,9 @@ class ResultsController extends Controller
         $course = (string) $request->input('course');
         if (session('accType') === 'Staff') {
             $assigned = DB::table('course_allocation')
-                ->where([
-                    'username' => session('username'),
-                    'course' => $course,
-                    'type' => 'MAIN',
-                ])
+                ->whereRaw('UPPER(TRIM(username)) = ?', [strtoupper(trim((string) session('username')))])
+                ->whereRaw('UPPER(TRIM(course)) = ?', [strtoupper(trim($course))])
+                ->whereRaw('UPPER(TRIM(type)) = ?', ['MAIN'])
                 ->exists();
             if (!$assigned) {
                 return redirect()->route('results.upload.page')
@@ -666,8 +666,8 @@ class ResultsController extends Controller
         if ($isStaff) {
             $courses = DB::table('course_allocation as allocation')
                 ->leftJoin('course', 'course.code', '=', 'allocation.course')
-                ->where('allocation.username', session('username'))
-                ->where('allocation.type', 'MAIN')
+                ->whereRaw('UPPER(TRIM(allocation.username)) = ?', [strtoupper(trim((string) session('username')))])
+                ->whereRaw('UPPER(TRIM(allocation.type)) = ?', ['MAIN'])
                 ->select(
                     'allocation.course as code',
                     'course.title',

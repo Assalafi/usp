@@ -150,7 +150,13 @@ class ApproveResultsController extends Controller
         // it also never bypasses the stage and ownership checks below.
         $actions = \App\Support\PortalPermission::actionsForLink('/approve results');
         $workflowStage = in_array($stage, ['lecturer', 'hod', 'dean', 'cs'], true);
-        if ($actions && !array_intersect($actions, ['*', 'approve', $action])
+        // A lecturer who uploaded a draft batch owns the first submission
+        // step.  Do not hide/deny that submit action merely because their
+        // legacy page grant contains only `view`; ownership is confirmed
+        // below against the MAIN allocation and lecturer column.  Reviewer
+        // stages remain permission-controlled as before.
+        if ($stage !== 'system'
+            && $actions && !array_intersect($actions, ['*', 'approve', $action])
             && !($workflowStage && in_array('view', $actions, true))) {
             return false;
         }
