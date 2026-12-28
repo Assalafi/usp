@@ -227,6 +227,23 @@ class CourseAllocationController extends Controller
             return redirect()->back()->withInput()->with('error', 'One or more selected programmes are not linked to this course. Refresh the course selection and try again.');
         }
 
+        if ($type === 'MAIN') {
+            $existingCoordinator = DB::table($this->table)
+                ->whereRaw('UPPER(TRIM(course)) = ?', [$courseCode])
+                ->where('session', $session)
+                ->whereRaw('UPPER(TRIM(type)) = ?', ['MAIN'])
+                ->first(['username', 'name']);
+            if ($existingCoordinator && strtoupper(trim((string) $existingCoordinator->username)) !== $username) {
+                $coordinatorName = trim((string) ($existingCoordinator->name ?? '')) ?: 'the assigned staff member';
+                return redirect()->back()->withInput()->with('error', sprintf(
+                    'This course already has %s (%s) assigned as Course Coordinator for %s. Remove that assignment before choosing another Course Coordinator. You can still add a Course Lecturer as Support.',
+                    $coordinatorName,
+                    $existingCoordinator->username,
+                    $session
+                ));
+            }
+        }
+
         $duplicate = DB::table($this->table)
             ->where('username', $username)
             ->where('course', $courseCode)
@@ -288,6 +305,23 @@ class CourseAllocationController extends Controller
         $course = DB::table('course')->where('code', $courseCode)->select('faculty', 'department', 'program')->first();
         if (!$course) {
             return redirect()->back()->withInput()->with('error', 'The course code was not found.');
+        }
+        if ($type === 'MAIN') {
+            $existingCoordinator = DB::table($this->table)
+                ->whereRaw('UPPER(TRIM(course)) = ?', [$courseCode])
+                ->where('session', $existing->session)
+                ->whereRaw('UPPER(TRIM(type)) = ?', ['MAIN'])
+                ->where('id', '!=', $id)
+                ->first(['username', 'name']);
+            if ($existingCoordinator && strtoupper(trim((string) $existingCoordinator->username)) !== $username) {
+                $coordinatorName = trim((string) ($existingCoordinator->name ?? '')) ?: 'the assigned staff member';
+                return redirect()->back()->withInput()->with('error', sprintf(
+                    'This course already has %s (%s) assigned as Course Coordinator for %s. Remove that assignment before choosing another Course Coordinator. You can still keep this person as a Course Lecturer as Support.',
+                    $coordinatorName,
+                    $existingCoordinator->username,
+                    $existing->session
+                ));
+            }
         }
         $duplicate = DB::table($this->table)
             ->where('username', $username)->where('course', $courseCode)->where('session', $existing->session)

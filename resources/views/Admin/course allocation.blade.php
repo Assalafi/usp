@@ -127,6 +127,7 @@
                                                                         <option value="MAIN" {{ strtoupper((string) $row->type) === 'MAIN' ? 'selected' : '' }}>Course Coordinator</option>
                                                                         <option value="SUPPORT" {{ strtoupper((string) $row->type) === 'SUPPORT' ? 'selected' : '' }}>Course Lecturer</option>
                                                                     </select>
+                                                                    <small class="form-hint">Each course and session can have one Course Coordinator. Remove the current coordinator before assigning a different one.</small>
                                                                 </div>
                                                                 <!-- Details View End -->
                                                                 <div class="allocation-form-actions"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-success"><i class="fas fa-save"></i> Save changes</button></div>
@@ -450,6 +451,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                 <option value="MAIN">Course Coordinator</option>
                                 <option value="SUPPORT">Course Lecturer</option>
                             </select>
+                            <small class="form-hint">Only one Course Coordinator can be assigned to a course in the selected session. Support lecturers can still be added.</small>
                         </div>
                         {{-- session --}}
                         <div class="form-group">
