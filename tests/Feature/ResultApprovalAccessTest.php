@@ -227,6 +227,35 @@ class ResultApprovalAccessTest extends TestCase
         $this->assertSame($payload['comment'], DB::table('results')->value('comment'));
     }
 
+    public function test_dean_rejection_uses_department_faculty_when_course_faculty_is_stale()
+    {
+        DB::table('faculty')->insert([
+            'code' => 'MSC', 'title' => 'COMMUNICATION AND MEDIA STUDIES',
+        ]);
+        DB::table('department')->insert([
+            'code' => 'MSC', 'title' => 'MASS COMMUNICATION', 'faculty' => 'MSC',
+        ]);
+        DB::table('course')->where('code', 'CSC408')->update([
+            'code' => 'MCM404', 'department' => 'MSC', 'faculty' => 'SOS',
+        ]);
+        DB::table('results')->update([
+            'code' => 'MCM404', 'department' => 'MSC', 'approve' => 'hod',
+        ]);
+        $this->staff('SP2968', 'DEAN');
+        DB::table('rolls')->insert([
+            'username' => 'DEAN', 'link' => '/approve results', 'action' => null,
+        ]);
+        $this->withSession(['faculty' => 'MSC', 'department' => 'ALL']);
+        $payload = array_merge($this->context('hod'), [
+            'code' => 'MCM404',
+            'comment' => 'Please review the submitted marks and supporting records.',
+        ]);
+
+        $this->post('/update approve results', $payload)->assertRedirect();
+        $this->assertSame('lecturer', DB::table('results')->value('approve'));
+        $this->assertSame($payload['comment'], DB::table('results')->value('comment'));
+    }
+
     public function test_pending_review_template_renders_for_readers_without_comment_buttons()
     {
         $html = view('Admin.pending results', [

@@ -399,14 +399,29 @@ class ApproveResultsController extends Controller
                 ->first();
             $courseDepartment = (string) ($course->department ?? $resultSample->department ?? '');
             $courseFaculty = (string) ($course->faculty ?? '');
+            // Course rows from older imports can carry a stale faculty code.
+            // The department's authoritative faculty must win, just as it does
+            // in canSubmitApprovalStage(), otherwise a valid Dean rejection is
+            // incorrectly rejected with "does not belong to your faculty".
+            $departmentRecord = $this->academicEntity('department', $courseDepartment);
+            if ($departmentRecord) {
+                $courseDepartment = trim((string) ($departmentRecord->code ?? $courseDepartment));
+                if (trim((string) ($departmentRecord->faculty ?? '')) !== '') {
+                    $courseFaculty = trim((string) $departmentRecord->faculty);
+                }
+            }
             if ($courseFaculty === '' && $courseDepartment !== '') {
-                $courseFaculty = (string) DB::table('department')->where('code', $courseDepartment)->value('faculty');
+                $courseFaculty = (string) DB::table('department')
+                    ->whereRaw('UPPER(TRIM(code)) = ?', [strtoupper($courseDepartment)])
+                    ->value('faculty');
             }
 
-            if (!$isAdmin && $currentStage === 'lecturer' && $courseDepartment !== (string) session('department')) {
+            if (!$isAdmin && $currentStage === 'lecturer'
+                && !$this->academicEntityMatches('department', $courseDepartment, session('department'))) {
                 return redirect()->back()->withInput()->with('error', 'This result does not belong to your department.');
             }
-            if (!$isAdmin && $currentStage === 'hod' && session('faculty') && $courseFaculty !== (string) session('faculty')) {
+            if (!$isAdmin && $currentStage === 'hod' && session('faculty')
+                && !$this->academicEntityMatches('faculty', $courseFaculty, session('faculty'))) {
                 return redirect()->back()->withInput()->with('error', 'This result does not belong to your faculty.');
             }
             if (!$isAdmin && $currentStage === 'system' && strtoupper((string) ($resultSample->lecturer ?? '')) !== strtoupper($username)) {
