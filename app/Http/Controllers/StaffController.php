@@ -125,6 +125,50 @@ class StaffController extends Controller
         ];
     }
 
+    /**
+     * Keep academic leadership appointments unambiguous.  A department can
+     * have only one HOD and a faculty can have only one DEAN at a time.
+     *
+     * The staff table stores the academic scope as the same code/title used
+     * by the appointment session, so compare normalised values and return a
+     * friendly message that identifies the current holder.
+     */
+    private function leadershipAppointmentConflict($appointment, $faculty = null, $department = null, $excludeId = null)
+    {
+        $role = strtoupper(trim((string) $appointment));
+        if (!in_array($role, ['HOD', 'DEAN'], true)) {
+            return null;
+        }
+
+        $scopeField = $role === 'HOD' ? 'department' : 'faculty';
+        $scopeLabel = $role === 'HOD' ? 'department' : 'faculty/college';
+        $scope = strtoupper(trim((string) ($role === 'HOD' ? $department : $faculty)));
+
+        if ($scope === '') {
+            return "Select the {$scopeLabel} before assigning a {$role}.";
+        }
+
+        $query = DB::table('staff')
+            ->whereRaw("UPPER(TRIM(COALESCE(appointment, ''))) = ?", [$role])
+            ->whereRaw("UPPER(TRIM(COALESCE({$scopeField}, ''))) = ?", [$scope]);
+
+        if ($excludeId !== null && $excludeId !== '') {
+            $query->where('id', '<>', $excludeId);
+        }
+
+        $holder = $query->orderBy('id')->first(['id', 'username', 'name', $scopeField]);
+        if (!$holder) {
+            return null;
+        }
+
+        $displayName = trim((string) ($holder->name ?? '')) ?: 'Unnamed staff';
+        $username = trim((string) ($holder->username ?? ''));
+        $identity = $username !== '' ? "{$displayName} ({$username})" : $displayName;
+        $scopeValue = trim((string) ($holder->{$scopeField} ?? $scope));
+
+        return "{$scopeValue} already has {$identity} as {$role}. Remove the existing {$role} assignment before assigning another staff member.";
+    }
+
     public function create(Request $req)
     {
         if (!session()->has('log')) {
@@ -155,6 +199,19 @@ class StaffController extends Controller
             $datas['unit_id'] = 35;
             $datas['unit'] = DB::table('units')->where('id', 35)->value('name') ?: ($datas['unit'] ?? '');
         }
+
+        $existingStaffId = !empty($datas['username'])
+            ? DB::table('staff')->where('username', $datas['username'])->value('id')
+            : null;
+        if ($conflict = $this->leadershipAppointmentConflict(
+            $datas['appointment'] ?? null,
+            $datas['faculty'] ?? null,
+            $datas['department'] ?? null,
+            $existingStaffId
+        )) {
+            return redirect()->back()->withInput($req->except('_token'))->with('error', $conflict);
+        }
+
         $id = $datas['username'];
         $name = $datas['name'];
         $existingUser = User::where('username', $id)->first();
@@ -235,6 +292,15 @@ class StaffController extends Controller
             $datas['appointment'] = 'MIS HEAD';
             $datas['unit_id'] = 35;
             $datas['unit'] = DB::table('units')->where('id', 35)->value('name') ?: ($datas['unit'] ?? '');
+        }
+
+        if ($conflict = $this->leadershipAppointmentConflict(
+            $datas['appointment'] ?? null,
+            $datas['faculty'] ?? null,
+            $datas['department'] ?? null,
+            $id
+        )) {
+            return redirect()->back()->withInput($req->except('_token'))->with('error', $conflict);
         }
 
         // Remove uploaded file from data array to avoid strtoupper errors
