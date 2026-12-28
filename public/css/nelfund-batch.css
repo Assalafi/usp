@@ -1,0 +1,29 @@
+.nb [hidden]{display:none!important}
+.nb .nf-panel{min-width:0}
+.nb .nf-btn:disabled{opacity:.55;cursor:default}
+.nb .nb-progress,.nb dialog form{display:grid;gap:16px;padding:clamp(15px,2vw,24px)}
+.nb progress{appearance:none;display:block;width:100%;height:10px;border:none;background:#e2edf3;border-radius:12px;overflow:hidden;accent-color:#08785d}
+.nb progress::-webkit-progress-bar{background:#e2edf3}
+.nb progress::-webkit-progress-value{background:#08785d}
+.nb-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.nb-totals div{border:1px solid #dce6ed;border-radius:12px;padding:14px;color:#506781;background:#f8fbfd;font-size:13px}
+.nb-totals strong{display:block;font-size:clamp(22px,2vw,30px);font-variant-numeric:tabular-nums}
+.nb #nbApproved{color:#08785d}.nb #nbFailed{color:#a43b30}
+.nb #nbAmounts{font-weight:700;font-size:16px;overflow-wrap:anywhere}
+.nb #nbRisk:not(:empty){padding:12px;background:#fff5de;color:#794304;border-radius:10px}
+.nb .nf-select{width:auto;max-width:100%}
+.nb article{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) auto;gap:8px 16px;align-items:center;padding:15px 20px;border-top:1px solid #e2ebf2;overflow-wrap:anywhere}
+.nb article span{display:block;color:#506781;font-size:13px}
+.nb article a{color:#036894!important;font-weight:700}
+.nb article b{justify-self:start;border-radius:14px;padding:4px 10px;font-size:12px;background:#edf4fa;color:#29567a}
+.nb article b.approved{background:#dbf6ec;color:#06604e}
+.nb article b.failed{background:#fff0eb;color:#982a20}
+.nb article p{grid-column:1/-1;color:#912d22;white-space:pre-line}
+.nb dialog:not([open]){display:none}
+.nb dialog[open]{position:fixed;inset:0;margin:auto;width:min(480px,94vw);max-height:88vh;overflow:auto;border:0;border-radius:16px;padding:0;background:white;color:#16324a}
+.nb dialog::backdrop{background:#102a43aa}
+.nb dialog input{accent-color:#086b98;width:18px;height:18px;vertical-align:middle}
+.nb .nf-btn[aria-busy=true]::before{content:"";width:15px;height:15px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:nb-spin .8s linear infinite}
+@keyframes nb-spin{to{transform:rotate(360deg)}}
+@media(max-width:840px){.nb-totals,.nb article{grid-template-columns:repeat(2,minmax(0,1fr))}.nb article{padding:14px}.nb .nf-toolbar{width:100%}.nb .nf-toolbar button{flex:1;white-space:normal}.nb .nf-pagination{gap:6px;flex-wrap:wrap}.nb .nf-pagination button{padding:8px}.nb-totals div{padding:10px}}
+@media(prefers-reduced-motion:reduce){.nb .nf-btn[aria-busy=true]::before{animation:none}}

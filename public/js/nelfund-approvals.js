@@ -16,13 +16,33 @@
         all.indeterminate = items.length > 0 && !all.checked;
         root.querySelector('#nqaCount').textContent = items.length+' selected · '+payments+' payments';
         root.querySelectorAll('.nqa-tools button').forEach(btn => {
-            btn.disabled = !items.length || (btn.dataset.decision === 'approve' && payments > 250);
+            btn.disabled = !items.length;
         });
     }
     if (all) {
         all.addEventListener('change', () => { boxes.forEach(box => box.checked = all.checked); refresh(); });
         boxes.forEach(box => box.addEventListener('change',refresh));
         refresh();
+    }
+    const batch = root.querySelector('#nqaBatch');
+    if (batch) {
+        batch.addEventListener('submit', event => {
+            if (batch.dataset.busy) { event.preventDefault(); return; }
+            batch.dataset.busy = '1';
+            const button = event.submitter;
+            if (!button) return;
+            button.dataset.label = button.textContent;
+            button.textContent = 'Preparing review…';
+            button.setAttribute('aria-busy','true');
+        });
+        window.addEventListener('pageshow', () => {
+            delete batch.dataset.busy;
+            if (all) refresh();
+            root.querySelectorAll('button[data-label]').forEach(button => {
+                button.textContent = button.dataset.label;
+                button.removeAttribute('aria-busy');
+            });
+        });
     }
     root.querySelectorAll('[data-decision]').forEach(btn => btn.addEventListener('click', () => {
         const decision = btn.dataset.decision, approving = decision === 'approve';

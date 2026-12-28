@@ -59,6 +59,114 @@ class NelfundPaymentMatchTest extends TestCase
         (require database_path('migrations/2026_12_27_000001_create_nelfund_payment_action_requests.php'))->up();
     }
 
+    private function reviewBatch(string $scope = 'all', array $filters = []): array
+    {
+        (require database_path('migrations/2026_12_28_000002_create_nelfund_review_batches.php'))->up();
+        session(['log'=>true,'username'=>'reviewer','accType'=>'Admin','id'=>9]);
+        $controller = app(\App\Http\Controllers\NelfundReviewBatchController::class);
+        $response = $controller->prepare(Request::create('/','POST',compact('scope') + $filters));
+        $batch = DB::table('nelfund_review_batches')->value('id');
+        $this->assertSame(route('nelfund-batches.show',$batch), $response->getTargetUrl());
+        return [$controller,$batch];
+    }
+
+    public function test_large_approval_snapshot_survives_reload_and_excludes_late_requests(): void
+    {
+        $service = app(NelfundPaymentApprovalService::class);
+        for ($i=0; $i<16; $i++) {
+            $ids = [];
+            for ($j=0;$j<40;$j++) $ids[] = $this->paymentId("TEST-$i-$j");
+            $service->queueBulkDelete($ids, 'Duplicate payments','NELFUND',7);
+        }
+        [$controller,$batch] = $this->reviewBatch();
+        $service->queueDelete($this->paymentId('LATE'),'Late payment','NELFUND',7);
+        $preview = $controller->records(Request::create('/'),$batch)->getData();
+        $this->assertEquals(640,$preview->summary->payments);
+        $this->assertEquals(640,$preview->summary->removals);
+        $this->assertFalse($preview->started);
+        $this->assertEquals(16,$preview->summary->requests);
+        $controller->start(Request::create('/','POST',['confirm'=>true,'note'=>'Reviewed']),$batch);
+        for ($i=0;$i<16;$i++) {
+            $expected = $i ? $step->summary->next_id : $preview->summary->next_id;
+            $step = $controller->step(Request::create('/','POST',compact('expected')),$batch,$service)->getData();
+            if (!$i) {
+                $duplicate = $controller->step(Request::create('/','POST',compact('expected')),$batch,$service)->getData();
+                $this->assertNull($duplicate->id);
+                $this->assertEquals(1,$duplicate->summary->approved);
+            }
+            $this->assertEquals(15-$i,$step->summary->waiting);
+        }
+        $this->assertEquals(640,$step->summary->applied);
+        $this->assertNull($controller->step(Request::create('/','POST',compact('expected')),$batch,$service)->getData()->id);
+        $this->assertEquals(1,DB::table('nelfund_payment_action_requests')->where('status','pending')->count());
+        $this->assertEquals(640,DB::table('invoices')->where('status','Cancelled')->count());
+    }
+
+    public function test_batch_skips_stale_requests_and_never_reapplies_a_success(): void
+    {
+        $service = app(NelfundPaymentApprovalService::class);
+        $first = $service->queueDelete($this->paymentId('OLD'),'Wrong credit','NELFUND',7);
+        $second = $service->queueDelete($this->paymentId('NEW'),'Duplicate credit','NELFUND',7);
+        [$controller,$batch] = $this->reviewBatch('selected',['ids'=>[$first,$second]]);
+        $service->reject($first,'other',10,'Wrong payment');
+        $controller->start(Request::create('/','POST',['confirm'=>true]),$batch);
+        $this->assertEquals(1,$controller->step(Request::create('/','POST',['expected'=>$first]),$batch,$service)->getData()->summary->failed);
+        $this->assertEquals(1,$controller->step(Request::create('/','POST',['expected'=>$second]),$batch,$service)->getData()->summary->approved);
+        $retry = $controller->step(Request::create('/','POST',['retry'=>$second]),$batch,$service)->getData();
+        $this->assertNull($retry->id);
+        $this->assertEquals(1,$retry->summary->applied);
+        session(['username'=>'OTHER','id'=>42]);
+        $this->expectException(HttpExceptionInterface::class);
+        $controller->records(Request::create('/'),$batch);
+    }
+
+    public function test_clean_review_honours_filters_ownership_and_preview_confirmation(): void
+    {
+        $service = app(NelfundPaymentApprovalService::class);
+        $row = ['student'=>'24/01/01/0001','level'=>'100','reference'=>'CLEAN','amount'=>'45000'];
+        $rows = app(NelfundPaymentService::class)->prepare([$row],'2025/2026','part')['rows'];
+        $good = $service->queueCreate($rows,'upload','NELFUND',7);
+        $service->queueCreate($rows,'single','NELFUND',7);
+        $service->queueCreate($rows,'upload','reviewer',9);
+        $rows[0]['warning'] = 'Review amount';
+        $service->queueCreate($rows,'upload','NELFUND',7);
+        [$controller,$batch] = $this->reviewBatch('clean',['source'=>'upload']);
+        $preview = $controller->records(Request::create('/'),$batch)->getData();
+        $this->assertCount(1,$preview->rows);
+        $this->assertEquals($good,$preview->rows[0]->request_id);
+        $this->assertEquals(45000,$preview->summary->proposed);
+        $this->assertStringContainsString('nbAction',view('Admin.nelfund-batch',$controller->show($batch)->getData())->render());
+        $this->assertStringContainsString('nqaBatch',view('Admin.nelfund-payment-approvals',
+            $controller->index(Request::create('/'))->getData())->render());
+        try {
+            $controller->step(Request::create('/','POST',['expected'=>$good]),$batch,$service);
+            $this->fail('Must confirm before posting');
+        } catch (HttpExceptionInterface $e) {
+            $this->assertEquals(409,$e->getStatusCode());
+        }
+        $this->assertEquals(0,DB::table('invoices')->count());
+        $controller->start(Request::create('/','POST',['confirm'=>true]),$batch);
+        $this->assertEquals(1,$controller->step(Request::create('/','POST',['expected'=>$good]),$batch,$service)->getData()->summary->approved);
+        $this->assertEquals(1,DB::table('invoices')->count());
+    }
+
+    public function test_bad_row_rolls_back_the_whole_request_and_retry_is_safe(): void
+    {
+        $service = app(NelfundPaymentApprovalService::class);
+        $row = ['student'=>'24/01/01/0001','level'=>'100','reference'=>'FIRST','amount'=>'45000'];
+        $rows = app(NelfundPaymentService::class)->prepare([$row],'2025/2026','part')['rows'];
+        $rows[] = ['student_id'=>9999,'reference'=>'SECOND'] + $rows[0];
+        $id = $service->queueCreate($rows,'upload','NELFUND',7);
+        [$controller,$batch] = $this->reviewBatch();
+        $controller->start(Request::create('/','POST',['confirm'=>true]),$batch);
+        foreach ([['expected'=>$id],['retry'=>$id]] as $data) {
+            $response = $controller->step(Request::create('/','POST',$data),$batch,$service)->getData();
+            $this->assertEquals(1,$response->summary->failed);
+            $this->assertEquals(0,DB::table('invoices')->count());
+            $this->assertEquals('pending',DB::table('nelfund_payment_action_requests')->value('status'));
+        }
+    }
+
     private function paymentId(string $reference): int
     {
         return DB::table('invoices')->insertGetId([
@@ -253,6 +361,7 @@ class NelfundPaymentMatchTest extends TestCase
         ]], '2025/2026', 'part');
 
         $this->assertCount(0, $batch['rows']);
-        $this->assertStringContainsString('another payment', $batch['issues'][0]['message']);
+        $this->assertStringContainsString('Other student', $batch['issues'][0]['message']);
+        $this->assertStringContainsString('2025/2026', $batch['issues'][0]['message']);
     }
 }

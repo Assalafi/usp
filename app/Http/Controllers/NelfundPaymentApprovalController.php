@@ -10,7 +10,7 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class NelfundPaymentApprovalController extends Controller
 {
-    private function admin(): void
+    protected function admin(): void
     {
         abort_unless(session()->has('log') && session('accType') === 'Admin' && trim((string) session('username')) !== '', 403);
     }
@@ -26,7 +26,7 @@ class NelfundPaymentApprovalController extends Controller
         return $this->listing($request, $workspace->officer());
     }
 
-    private function listing(Request $request, ?object $staff = null)
+    protected function matching(Request $request, ?object $staff = null)
     {
         $filters = $request->validate([
             'status'=>'nullable|in:pending,approved,rejected,all',
@@ -39,7 +39,9 @@ class NelfundPaymentApprovalController extends Controller
         $query = DB::table('nelfund_payment_action_requests');
         if ($staff) $query->where('actor_username', $staff->username);
         if ($source !== '') $query->where('source', $source);
-        if ($search !== '') {
+        if (preg_match('/^#([1-9][0-9]*)$/D', $search, $match)) {
+            $query->where('id',$match[1]);
+        } elseif ($search !== '') {
             $like = '%'.addcslashes($search, '%_\\').'%';
             $query->where(function ($q) use ($search, $like) {
                 if (ctype_digit(ltrim($search, '#'))) $q->where('id', ltrim($search, '#'));
@@ -48,6 +50,12 @@ class NelfundPaymentApprovalController extends Controller
             });
         }
 
+        return [$query, $status, $search, $source];
+    }
+
+    private function listing(Request $request, ?object $staff = null)
+    {
+        [$query, $status, $search, $source] = $this->matching($request, $staff);
         $counts = (clone $query)->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status');
         $counts['all'] = $counts->sum();
         if ($status !== 'all') $query->where('status', $status);
@@ -74,6 +82,8 @@ class NelfundPaymentApprovalController extends Controller
             'title'=>'NELFUND APPROVALS', 'nelfundOfficer'=>$staff,
             'isReviewer'=>!$staff, 'rows'=>$rows, 'counts'=>$counts, 'status'=>$status,
             'search'=>$search, 'source'=>$source, 'invoices'=>$invoices,
+            'recentBatches'=>!$staff && \Illuminate\Support\Facades\Schema::hasTable('nelfund_review_batches')
+                ? NelfundReviewBatchController::recent() : collect(),
         ]);
     }
 

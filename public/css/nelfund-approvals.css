@@ -31,3 +31,11 @@
 .nqa footer{padding:14px;flex-wrap:wrap;overflow:auto}.nqa footer ul{flex-wrap:wrap}
 @media(min-width:850px){.nqa .nqa-stats{grid-template-columns:repeat(4,1fr)}.nqa-line{grid-template-columns:1.2fr 1.35fr 1fr auto}.nqa-actions button{flex:none}.nqa-row{position:relative}.nqa-row:has(.nqa-actions) summary{margin-right:320px}.nqa-row .nqa-actions{position:absolute;right:20px;bottom:14px}.nqa-row:has(details[open]) .nqa-actions{position:static;margin-top:10px}}
 @media(max-width:650px){.nqa-tools{position:static}.nqa-tools button,.nqa-filter .nf-btn{flex:1}.nqa-row,.nqa .nqa-filter,.nqa .nqa-stats a{padding:12px}.nqa-line{font-size:14px}.nqa-filter label{flex-basis:100%}}
+.nqa .nqa-batch{padding:0 16px 16px;gap:10px}
+.nqa .nqa-batch small{flex-basis:100%;color:#465e73;font-size:13px}
+.nqa .nqa-batch button,.nqa .nqa-tools button,.nqa details .nf-btn{white-space:normal;overflow-wrap:anywhere}
+.nqa .nqa-batch [aria-busy=true],.nqa .nqa-tools [aria-busy=true]{cursor:progress}
+.nqa .nqa-batch [aria-busy=true]::before,.nqa .nqa-tools [aria-busy=true]::before{content:"";width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:nqa-rotate .9s linear infinite}
+@keyframes nqa-rotate{to{transform:rotate(360deg)}}
+@media(max-width:650px){.nqa .nqa-batch button,.nqa .nqa-tools small{width:100%}.nqa .nqa-tools strong{flex-basis:100%}}
+@media(prefers-reduced-motion:reduce){.nqa [aria-busy=true]::before{animation:none!important}}

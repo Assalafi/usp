@@ -25,6 +25,16 @@
             </a>
         @endforeach
     </nav>
+    @if($isReviewer && $recentBatches->isNotEmpty())
+        <details class="nf-panel" style="padding:0 16px">
+            <summary>Recent approval batches · Resume or view results</summary>
+            <div class="nf-toolbar pb-3">
+                @foreach($recentBatches as $batch)
+                    <a class="nf-btn nf-small" href="{{ route('nelfund-batches.show',$batch->id) }}">{{ $batch->started_at ? 'Progress' : 'Preview' }} · {{ $batch->created_at }} · {{ substr($batch->id,0,6) }}</a>
+                @endforeach
+            </div>
+        </details>
+    @endif
     <section class="nf-panel">
         <form class="nqa-filter" action="{{ $url }}" method="get">
             <input type="hidden" name="status" value="{{ $status }}">
@@ -35,13 +45,23 @@
             <button class="nf-btn nf-primary" type="submit"><i class="fas fa-search"></i> Search</button>
             <a class="nf-btn" href="{{ $url }}">Reset</a>
         </form>
+        @if($isReviewer && ($counts['pending'] ?? 0) && in_array($status,['pending','all']))
+            <form method="post" id="nqaBatch" action="{{ route('nelfund-batches.prepare') }}" class="nf-toolbar nqa-batch">
+                @csrf
+                <input type="hidden" name="search" value="{{ $search }}">
+                <input type="hidden" name="source" value="{{ $source }}">
+                <button class="nf-btn" name="scope" value="all"><i class="fas fa-layer-group" aria-hidden="true"></i> Review all {{ number_format($counts['pending']) }} pending across pages</button>
+                <button class="nf-btn" name="scope" value="clean"><i class="fas fa-filter" aria-hidden="true"></i> Review new entries without warnings</button>
+                <small>Uses the applied filters. You’ll confirm the totals on the next page before anything changes.</small>
+            </form>
+        @endif
         @if($isReviewer && $rows->contains('status','pending'))
             <div class="nqa-tools">
                 <label><input type="checkbox" id="nqaAll"> Select pending on this page</label>
                 <strong id="nqaCount" aria-live="polite">0 selected</strong>
-                <button class="nf-btn nf-primary" data-decision="approve" disabled>Approve selected</button>
+                <button class="nf-btn nf-primary" type="submit" form="nqaBatch" name="scope" value="selected" disabled>Approve selected</button>
                 <button class="nf-btn nq-rejected" data-decision="reject" disabled>Reject selected</button>
-                <small>Up to 250 payments per approval. Each request is reviewed as a whole.</small>
+                <small>Large selections run in batches. Each request stays together.</small>
             </div>
         @endif
         @forelse ($rows as $row)
@@ -60,7 +80,7 @@
                 <div class="nqa-line">
                     <div class="nqa-name">
                         @if($isReviewer && $pending)
-                            <input type="checkbox" value="{{ $row->id }}" data-size="{{ $size }}" data-kind="{{ $label }}" aria-label="Select request #{{ $row->id }}">
+                            <input type="checkbox" form="nqaBatch" name="ids[]" value="{{ $row->id }}" data-size="{{ $size }}" data-kind="{{ $label }}" aria-label="Select request #{{ $row->id }}">
                         @endif
                         <div><strong>#{{ $row->id }} · {{ $label }}</strong>
                             <small>{{ $row->actor_username }} · {{ \Carbon\Carbon::parse($row->created_at)->format('d M Y, g:i a') }}</small>

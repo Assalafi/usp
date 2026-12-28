@@ -212,12 +212,17 @@ final class NelfundPaymentApprovalService
         return $records->keyBy('id')->map(fn ($record) => (array) $record)->all();
     }
 
+    public static function ownRequest(object $request): bool
+    {
+        return strcasecmp(trim((string) $request->actor_username), trim((string) session('username'))) === 0
+            || ($request->actor_id && (string) $request->actor_id === (string) session('id'));
+    }
+
     private function pending(int $id): object
     {
         $request = DB::table('nelfund_payment_action_requests')->where('id', $id)->lockForUpdate()->first();
         abort_unless($request && $request->status === 'pending', 422, 'This request has already been reviewed.');
-        abort_if(strcasecmp(trim((string) $request->actor_username), trim((string) session('username'))) === 0
-            || ($request->actor_id && (string) $request->actor_id === (string) session('id')), 403, 'You cannot review your own request.');
+        abort_if(self::ownRequest($request), 403, 'You cannot review your own request.');
         return $request;
     }
 
