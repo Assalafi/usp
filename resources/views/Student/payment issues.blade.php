@@ -76,6 +76,7 @@
                     </label>
                     <label class="ps-full">Message <small style="display:inline">Required · at least 20 characters</small>
                         <textarea class="ps-input" name="student_note" rows="3" minlength="20" maxlength="2000" required placeholder="Tell us what happened with this payment (at least 20 characters).">{{ old('student_note', optional($correction)->student_note) }}</textarea>
+                        <small id="piMessageCount" class="ps-character-count" aria-live="polite">0/2000 characters · 20 minimum</small>
                         <small>Explain what you paid and what is missing. Don’t include your password, PIN or bank card details.</small>
                     </label>
                 </div>
@@ -97,6 +98,7 @@
 (function () {
     const form = document.getElementById('paymentIssueForm');
     const sponsor = form.elements.sponsor, ref = form.elements.reference;
+    const note = form.elements.student_note, noteCount = document.getElementById('piMessageCount');
     const values = { SELF: '', NELFUND: '' };
     let last = sponsor.value;
     function update() {
@@ -122,10 +124,17 @@
     function levelHint() {
         document.getElementById('levelHelp').textContent = 'Choose your level in ' + (form.elements.session.value || 'that session') + ', even if it’s different now.';
     }
+    function updateMessageCount() {
+        const count = Array.from(note.value).length;
+        noteCount.textContent = count + '/2000 characters · ' + (count >= 20 ? 'minimum met' : (20 - count) + ' more needed');
+        noteCount.classList.toggle('ps-count-ok', count >= 20);
+        note.setCustomValidity(count < 20 ? 'Please enter at least 20 characters in your message.' : '');
+    }
     ref.addEventListener('input',check);
+    note.addEventListener('input',updateMessageCount);
     sponsor.addEventListener('change',update);
     form.elements.session.addEventListener('change',levelHint);
-    window.addEventListener('pageshow',function(){ update(); levelHint(); });
-    update(); levelHint();
+    window.addEventListener('pageshow',function(){ update(); levelHint(); updateMessageCount(); });
+    update(); levelHint(); updateMessageCount();
 })();
 </script>

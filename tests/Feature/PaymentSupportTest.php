@@ -120,6 +120,14 @@ class PaymentSupportTest extends TestCase
         }
     }
 
+    public function test_payment_issue_form_includes_live_message_counter()
+    {
+        $html = view('Student.payment issues', $this->controller->studentIndex()->getData())->render();
+        $this->assertStringContainsString('id="piMessageCount"', $html);
+        $this->assertStringContainsString('minlength="20"', $html);
+        $this->assertStringContainsString('updateMessageCount', $html);
+    }
+
     public function test_long_tracking_id_survives_review_and_duplicate_actions()
     {
         $ref = '#123456/'.str_repeat('ABCD', 22);

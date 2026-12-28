@@ -27,6 +27,8 @@
 .ps-work .ps-input{display:block;border:1px solid #bacdde;background:white;color:var(--ink);width:100%;min-height:46px;line-height:1.4;border-radius:9px;padding:10px 11px;margin:6px 0 0;font:inherit;font-size:16px;box-shadow:none}
 .ps-work .ps-input:focus{border-color:#1874bd;box-shadow:0 0 0 3px #bee2ff}
 .ps-work .ps-input[aria-invalid=true]{border-color:#bc3047}.ps-work .ps-error{color:#ac243b;font-size:14px;margin-top:5px}
+.ps-work .ps-character-count{display:block;margin-top:4px;color:#89500b;font-size:13px;font-weight:600}
+.ps-work .ps-character-count.ps-count-ok{color:#087450}
 .ps-work textarea.ps-input{resize:vertical}.ps-work input[type=checkbox]{width:21px;height:21px;flex:none;accent-color:var(--blue);margin:0;cursor:pointer}
 .ps-work .ps-check{display:flex;align-items:flex-start;gap:10px;cursor:pointer;padding:5px 0}
 .ps-work .ps-banner{background:#edf6ff;border-radius:10px;color:#154d78;padding:13px 15px;border-left:4px solid #2176c0}
