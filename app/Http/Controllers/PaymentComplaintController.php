@@ -138,7 +138,7 @@ class PaymentComplaintController extends Controller
             'level' => ['required', 'regex:/^[1-7]00$/'],
             'reference' => $referenceRules,
             'amount_claimed' => ['nullable', 'numeric', 'min:0.01', 'max:100000000'],
-            'student_note' => ['nullable', 'string', 'max:2000'],
+            'student_note' => ['required', 'string', 'min:20', 'max:2000'],
             'agreement' => ['accepted'],
             'correct' => ['nullable', 'integer', 'min:1'],
         ], [
@@ -148,6 +148,8 @@ class PaymentComplaintController extends Controller
             'sponsor.required' => 'Tell us who paid.',
             'reference.required' => $sponsor === 'NELFUND' ? 'Enter your NELFUND Tracking ID.' : 'Enter the RRR on your Remita receipt.',
             'agreement.accepted' => 'Please confirm that the payment details are correct.',
+            'student_note.required' => 'Please explain the payment issue so we can investigate it.',
+            'student_note.min' => 'Please enter at least 20 characters in your message.',
             'amount_claimed.numeric' => 'Enter the amount in numbers, without commas or the naira sign.',
             'reference.regex' => $sponsor === 'NELFUND' ? 'Enter the Tracking ID exactly as shown in the NELFUND portal.' : 'Enter the 12-digit Remita RRR.',
         ], [

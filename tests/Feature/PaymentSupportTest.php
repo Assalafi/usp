@@ -49,6 +49,7 @@ class PaymentSupportTest extends TestCase
         $request = Request::create('/payment-issues', 'POST', [
             'service_key'=>'school_fees','level'=>'200','session'=>'2026/2027','sponsor'=>$sponsor,
             'reference'=>$reference,'agreement'=>1,'amount_claimed'=>123.45,
+            'student_note'=>'The payment is not showing in my payment history.',
         ]);
         $this->controller->store($request);
         return DB::table('payment_complaints')->where('reference', $reference)->first()->id;
@@ -97,6 +98,26 @@ class PaymentSupportTest extends TestCase
         $this->controller->bulkApprove(Request::create('/', 'POST', ['ids'=>[$id]]));
         $this->assertSame(0, DB::table('invoices')->count());
         $this->assertSame('submitted', DB::table('payment_complaints')->where('id',$id)->value('status'));
+    }
+
+    public function test_payment_issue_message_is_required_and_at_least_twenty_characters()
+    {
+        $base = [
+            'service_key'=>'school_fees', 'level'=>'200', 'session'=>'2026/2027',
+            'sponsor'=>'NELFUND', 'reference'=>'#MESSAGE01', 'agreement'=>1,
+        ];
+
+        foreach ([null, str_repeat('x', 19)] as $message) {
+            $payload = $base;
+            if ($message !== null) $payload['student_note'] = $message;
+
+            try {
+                $this->controller->store(Request::create('/payment-issues', 'POST', $payload));
+                $this->fail('A missing or short payment issue message should be rejected.');
+            } catch (\Illuminate\Validation\ValidationException $exception) {
+                $this->assertArrayHasKey('student_note', $exception->errors());
+            }
+        }
     }
 
     public function test_long_tracking_id_survives_review_and_duplicate_actions()
@@ -216,6 +237,7 @@ class PaymentSupportTest extends TestCase
         $data = [
             'service_key'=>'school_fees', 'level'=>'200','session'=>'2026/2027','sponsor'=>'NELFUND',
             'reference'=>'#123457','agreement'=>1,'correct'=>$id,
+            'student_note'=>'I corrected the payment details for review.',
         ];
         session(['id'=>42,'accType'=>'Student']);
         $this->submit('#another');

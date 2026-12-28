@@ -74,9 +74,9 @@
                         <input name="amount_claimed" value="{{ old('amount_claimed', optional($correction)->amount_claimed) }}" class="ps-input" inputmode="decimal" placeholder="105000.00">
                         <small>Enter the amount without commas.</small>
                     </label>
-                    <label class="ps-full">Message <small style="display:inline">Optional</small>
-                        <textarea class="ps-input" name="student_note" rows="3" maxlength="2000" placeholder="Is there anything else we should know?">{{ old('student_note', optional($correction)->student_note) }}</textarea>
-                        <small>Don’t include your password, PIN or bank card details.</small>
+                    <label class="ps-full">Message <small style="display:inline">Required · at least 20 characters</small>
+                        <textarea class="ps-input" name="student_note" rows="3" minlength="20" maxlength="2000" required placeholder="Tell us what happened with this payment (at least 20 characters).">{{ old('student_note', optional($correction)->student_note) }}</textarea>
+                        <small>Explain what you paid and what is missing. Don’t include your password, PIN or bank card details.</small>
                     </label>
                 </div>
                 <div class="ps-banner ps-warn"><strong>Before you send</strong><br>Only report a payment you made or received through NELFUND. False reports may lead to a penalty.</div>
