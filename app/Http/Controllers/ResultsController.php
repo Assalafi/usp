@@ -262,8 +262,7 @@ class ResultsController extends Controller
             }
             $data['data'] = (clone $registrations)->get();
             $data['pendingIds'] = (clone $registrations)
-                ->select('id')
-                ->pluck('id');
+                ->pluck('scr.id');
             // The course review always uses the selected batch, including when a CSRF token is in the URL.
         $data['faculty'] = DB::table('faculty')
             ->where(['status' => '1'])
