@@ -6,9 +6,12 @@
     $hostelPinFee = (float) ($hostelPinFee ?? 0);
     $hostelPinInvoice = $hostelPinInvoice ?? null;
     $hostelPinOnlineRequired = (bool) ($hostelPinSchool === 'pg');
+    // An administrator-assigned UG space is already authorised. The Student
+    // Affairs PIN is only needed when the student is choosing a new UG space.
+    $hasAssignedSpace = isset($data) && is_countable($data) && count($data) > 0;
     $hostelPinAccess = $hostelPinOnlineRequired
         ? (bool) $hostelPinPaid
-        : (bool) $hostelPin;
+        : ((bool) $hostelPin || $hasAssignedSpace);
     $studentId = session('id_number');
 @endphp
 
