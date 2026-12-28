@@ -62,11 +62,14 @@ foreach ($users as $row) {
         }
     }
 
+    $isPgBed = in_array((int) ($row->bed_type ?? 0), [4, 5, 6], true);
     $isSbrs = $external !== null;
     $name = $name !== '' ? $name : trim((string) $row->occupant);
     $programme = $programme !== '' ? $programme : ($isSbrs ? 'School of Basic and Remedial Studies' : 'Programme unavailable');
-    $externalSchool = strtoupper(trim((string) ($permitSchool ?? ($isSbrs ? 'SBRS' : 'UG'))));
-    $category = $external ? ($externalSchool === 'PG' ? 'Postgraduate' : 'SBRS / Remedial') : 'Undergraduate';
+    $externalSchool = strtoupper(trim((string) ($permitSchool ?? ($isSbrs ? 'SBRS' : ($isPgBed ? 'PG' : 'UG')))));
+    $isPgPermit = $externalSchool === 'PG' || $isPgBed;
+    $permitDivision = $isPgPermit ? 'College of Postgraduate Studies' : 'STUDENT AFFAIRS DIVISION';
+    $category = $external ? ($isPgPermit ? 'Postgraduate' : 'SBRS / Remedial') : ($isPgPermit ? 'Postgraduate' : 'Undergraduate');
     $genderKey = strtoupper(trim($gender));
     $genderLabel = in_array($genderKey, ['M', 'MALE', '1'], true)
         ? 'Male'
@@ -128,7 +131,7 @@ foreach ($users as $row) {
     $pdf->SetX(44);
     $pdf->SetFont('helvetica', '', 7.8);
     $pdf->SetTextColor(103, 111, 118);
-    $pdf->Cell(100, 5, 'STUDENT AFFAIRS DIVISION', 0, 0, 'L');
+    $pdf->Cell(100, 5, $permitDivision, 0, 0, 'L');
 
     $pdf->SetFillColor(248, 245, 237);
     $pdf->SetDrawColor(221, 204, 166);
