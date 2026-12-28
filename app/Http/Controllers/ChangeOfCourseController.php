@@ -1090,6 +1090,7 @@ class ChangeOfCourseController extends Controller
             'search' => 'nullable|string|max:120',
             'session' => 'nullable|string|max:60',
             'status' => 'nullable|string|max:80',
+            'queue' => 'nullable|in:hod,dean',
             'department' => 'nullable|string|max:80',
             'tab' => 'nullable|string|max:40',
             'page' => 'nullable|integer|min:1',
@@ -1099,6 +1100,7 @@ class ChangeOfCourseController extends Controller
         $selectedSession = trim((string) $request->input('session', $letters ? '' : $currentSession));
         $search = trim((string) $request->input('search'));
         $department = trim((string) $request->input('department'));
+        $queue = trim((string) $request->input('queue'));
         $sessions = DB::table('session')->orderByDesc('title')->pluck('title');
         $departments = DB::table('department')->orderBy('title')->pluck('title', 'code');
 
@@ -1114,6 +1116,15 @@ class ChangeOfCourseController extends Controller
                     ->orWhere('application_no', 'like', "%{$search}%")
                     ->orWhere('username', 'like', "%{$search}%");
             });
+        }
+
+        // Dashboard work cards may contain both the new and current faculty
+        // (or department) review stages. Keep that queue together when an
+        // officer opens the card instead of falling back to every stage.
+        if ($queue === 'dean') {
+            $query->whereIn('status', ['Awaiting New Dean', 'Awaiting Current Dean']);
+        } elseif ($queue === 'hod') {
+            $query->whereIn('status', ['Awaiting New HOD', 'Awaiting Current HOD']);
         }
 
         // Summary links are alternatives, so count all stages in the same
@@ -1146,6 +1157,9 @@ class ChangeOfCourseController extends Controller
                 COUNT(CASE WHEN status = 'Approved' THEN 1 END) as approved,
                 COUNT(CASE WHEN status = 'Rejected' THEN 1 END) as rejected")->first();
             $stage = trim((string) $request->input('status'));
+            if ($stage === '' && $queue !== '') {
+                $stage = 'processing';
+            }
             if ($stage === 'processing') {
                 $query->whereNotIn('status', ['Payment Pending', 'Approved', 'Rejected']);
             } elseif ($stage !== '') {
@@ -1155,7 +1169,7 @@ class ChangeOfCourseController extends Controller
 
         $applications = $query->orderByDesc('change_of_course.id')->paginate($letters ? 15 : 50);
         $data = compact('letters', 'applications', 'sessions', 'departments', 'currentSession',
-            'selectedSession', 'search', 'department', 'counts') + [
+            'selectedSession', 'search', 'department', 'queue', 'counts') + [
             'page' => $letters ? 'change of course downloads' : 'change of course admin',
             'activeStage' => $letters ? $tab : $stage,
             'canEdit' => $this->canUseAdminPage('update'),

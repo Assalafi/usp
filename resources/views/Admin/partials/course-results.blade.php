@@ -1,7 +1,7 @@
 @php
     $listRoute = $letters ? 'change-of-course.downloads' : 'change-of-course.admin';
     $key = $letters ? 'tab' : 'status';
-    $scope = ['session'=>$selectedSession,'search'=>$search,'department'=>$department];
+    $scope = ['session'=>$selectedSession,'search'=>$search,'department'=>$department] + (!empty($queue) ? ['queue'=>$queue] : []);
     $stages = ['Payment Pending','Awaiting New HOD','Awaiting New Dean','Awaiting Provost','Awaiting Current HOD','Awaiting Current Dean','Awaiting Registrar','Awaiting VC','Approved','Rejected'];
     $tiles = $letters ? [
         'all'=>['All letters',$counts->total,'#075eab','#e9f4ff','M5 3h14v18H5z M8 8h8M8 12h8M8 16h5'],
