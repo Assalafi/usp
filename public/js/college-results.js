@@ -29,6 +29,19 @@
             tr.innerHTML = `<td>${((page.current_page - 1) * page.per_page) + index + 1}</td><td><span class="cr-code">${esc(row.code)}</span></td><td class="cr-title"><strong>${esc(row.title || row.code)}</strong><small>${esc(row.session || 'Not uploaded')} ${row.semester ? '· ' + esc(String(row.semester).toLowerCase()) : ''}<span class="cr-stage">${esc(row.status || stageLabels[row.approve] || 'Under review')}</span></small></td><td class="cr-person">${lecturerName}${lecturerId}</td><td>${esc(row.department || '—')}</td><td>${esc(row.faculty || '—')}</td>`;
             return tr;
         }));
+        tbody.querySelectorAll('.cr-code').forEach((codeNode, index) => {
+            const row = rows[index] || {};
+            const sessionParts = String(row.session || '').split('/');
+            if (sessionParts.length !== 2 || !sessionParts[0] || !sessionParts[1] || !row.semester || !row.approve || row.approve === 'yet_to_upload') return;
+            const link = document.createElement('a');
+            link.className = 'cr-result-link';
+            link.target = '_blank';
+            link.rel = 'noopener';
+            link.title = `Open ${row.code || 'course'} result sheet`;
+            link.href = `/print-result-pdf2/${encodeURIComponent(row.code)}/${encodeURIComponent(sessionParts[0])}/${encodeURIComponent(sessionParts[1])}/${encodeURIComponent(row.approve)}/${encodeURIComponent(row.semester)}`;
+            link.innerHTML = '<i class="fas fa-file-pdf" aria-hidden="true"></i> View result';
+            codeNode.insertAdjacentElement('afterend', link);
+        });
     }
     function renderPagination(page) {
         root.querySelector('#cr-total').textContent = number(page.total);

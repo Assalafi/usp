@@ -1,4 +1,9 @@
 <link rel="stylesheet" href="{{ asset('css/college-results.css') }}?v={{ filemtime(public_path('css/college-results.css')) }}">
+<style>
+    .cr-result-link{display:inline-flex;align-items:center;gap:5px;margin-top:7px;padding:4px 8px;border:1px solid #b7d9e9;border-radius:6px;background:#f4fbfe;color:#0a6f9e;font-size:10px;font-weight:800;text-decoration:none;white-space:nowrap}
+    .cr-result-link:hover{background:#e4f4fa;border-color:#8cc6df;color:#07577e}
+    .cr-result-link i{font-size:10px}
+</style>
 <section id="college-results-app" class="cr-page"
     data-endpoint="{{ url('/college-results/data') }}"
     data-csrf="{{ csrf_token() }}"
