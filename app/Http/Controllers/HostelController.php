@@ -245,6 +245,11 @@ class HostelController extends Controller
         $check = DB::table('hostel')->select('id', 'occupant', 'amount')->where('occupant', $studentId)->first();
         $assignedPgSpace = DB::table('hostel')->where('occupant', $studentId)->whereIn('bed_type', self::PG_BED_TYPES)->exists();
         $data['hostelPinSchool'] = $assignedPgSpace ? 'pg' : 'ug';
+        if ($assignedPgSpace) {
+            // PG spaces belong to the postgraduate hostel fee schedule even
+            // when the occupant is an undergraduate student.
+            $data['hostelPinFee'] = app(\App\Services\PgHostelPinFee::class)->get() ?? 0;
+        }
 
         // Ordinary UG bed spaces use a Student Affairs-issued PIN. Online PIN
         // payment is only for PG spaces, including a UG student assigned to a

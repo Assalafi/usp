@@ -485,9 +485,13 @@ class InvoicesController extends Controller
                 $remitaProfile = RemitaPaymentService::pgProfile();
             }
             $serviceTypeId = \App\Http\Controllers\SystemSettingsController::getRemitaServiceType('hostel', config('services.remita.hostel_key'));
-            $amount = (float) \App\Http\Controllers\SystemSettingsController::get('hostel_pin_fee', 0);
+            $amount = $assignedPgSpace
+                ? (app(\App\Services\PgHostelPinFee::class)->get() ?? 0)
+                : (float) \App\Http\Controllers\SystemSettingsController::get('hostel_pin_fee', 0);
             if ($amount <= 0) {
-                return redirect()->back()->with('error', 'The hostel PIN fee has not been configured yet. Please contact Student Affairs.');
+                return redirect()->back()->with('error', $assignedPgSpace
+                    ? 'The PG Hostel PIN Fee is not available right now. Please try again later or contact Hostel Management.'
+                    : 'The hostel PIN fee has not been configured yet. Please contact Student Affairs.');
             }
             $pinSchool = $assignedPgSpace ? 'pg' : 'ug';
             $pinPaid = DB::table('hostel_pin_payments')
