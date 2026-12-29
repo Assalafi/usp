@@ -37,6 +37,20 @@ class StatusController extends Controller
         }else{
             $data['faculty'] = DB::table('faculty')->where(['status' => '1'])->select('code', 'title')->orderBy('title', 'ASC')->get();
         }
+        $data['statusDepartments'] = DB::table('department')
+            ->select('code', 'title', 'faculty')
+            ->when(session('appointment') == 'HOD' || session('appointment') == 'DEAN', function ($query) {
+                $query->where('faculty', session('faculty'));
+            })
+            ->orderBy('title', 'ASC')
+            ->get();
+        $data['statusPrograms'] = DB::table('program')
+            ->select('code', 'title', 'department', 'faculty')
+            ->when(session('appointment') == 'HOD' || session('appointment') == 'DEAN', function ($query) {
+                $query->where('faculty', session('faculty'));
+            })
+            ->orderBy('title', 'ASC')
+            ->get();
 
         //return 'stuss';
             $data['session'] = DB::table('session')->select('title')->orderBy('title', 'ASC')->get();

@@ -568,9 +568,13 @@
 
 <script>
     $(document).ready(function() {
-        $('.searchable-select').select2({
-            placeholder: "Select a lecturer",
-            allowClear: true
+        $('.searchable-select').each(function() {
+            var $select = $(this);
+            $select.select2({
+                placeholder: $select.data('placeholder') || 'Select an option',
+                allowClear: true,
+                width: '100%'
+            });
         });
         //alert('hello');
     });

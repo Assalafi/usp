@@ -1,4 +1,33 @@
 <div class="page-wrapper">
+    <style>
+        .status-workspace { --sw-ink:#17324d; --sw-muted:#637b93; --sw-line:#dce6ef; color:var(--sw-ink); display:flex; flex-direction:column; }
+        .status-workspace .sw-report { order:1; }
+        .status-workspace .sw-guidance { order:2; }
+        .status-workspace .sw-actions { order:3; }
+        .status-workspace .sw-hero { display:flex; align-items:center; justify-content:space-between; gap:1.25rem; padding:clamp(1.25rem,3vw,2rem); border-radius:1.1rem; color:#fff; background:linear-gradient(125deg,#123b65,#147eb5); box-shadow:0 14px 34px rgba(20,68,106,.16); }
+        .status-workspace .sw-hero h1 { color:#fff; font-size:clamp(1.5rem,2.4vw,2rem); font-weight:750; margin:.25rem 0 .45rem; }
+        .status-workspace .sw-hero p { color:rgba(255,255,255,.88); margin:0; max-width:760px; }
+        .status-workspace .sw-eyebrow { text-transform:uppercase; letter-spacing:.12em; font-weight:700; font-size:.72rem; opacity:.8; }
+        .status-workspace .sw-section { margin-top:1.25rem; }
+        .status-workspace .sw-panel { height:100%; border:1px solid var(--sw-line); border-radius:1rem; background:#fff; box-shadow:0 8px 24px rgba(29,57,82,.055); overflow:hidden; }
+        .status-workspace .sw-report .sw-panel { border-color:#bcdcf0; box-shadow:0 12px 30px rgba(19,104,151,.11); }
+        .status-workspace .sw-report .sw-icon { color:#fff; background:#0879b4; }
+        .status-workspace .sw-panel-head { display:flex; align-items:flex-start; gap:.85rem; padding:1.15rem 1.25rem; border-bottom:1px solid #e8eef4; }
+        .status-workspace .sw-panel-head h2 { font-size:1.05rem; font-weight:750; margin:0 0 .2rem; color:var(--sw-ink); }
+        .status-workspace .sw-panel-head p { margin:0; color:var(--sw-muted); font-size:.88rem; }
+        .status-workspace .sw-icon { width:2.5rem; height:2.5rem; flex:0 0 2.5rem; display:grid; place-items:center; border-radius:.8rem; color:#0875ac; background:#eaf5fc; }
+        .status-workspace .sw-panel-body { padding:1.15rem 1.25rem; }
+        .status-workspace .sw-action-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; }
+        .status-workspace .sw-action-grid .btn { min-height:2.75rem; display:flex; align-items:center; justify-content:flex-start; gap:.55rem; text-align:left; white-space:normal; border-radius:.7rem; font-weight:650; }
+        .status-workspace .sw-note { padding:.85rem 1rem; border:1px solid #dbeaf5; border-radius:.75rem; color:#385d79; background:#f5faff; font-size:.9rem; }
+        .status-workspace .sw-note ul { margin:.4rem 0 0; padding-left:1.15rem; }
+        .status-workspace .sw-filter-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.85rem; align-items:end; }
+        .status-workspace .sw-filter-grid label { display:block; margin-bottom:.35rem; color:#38536e; font-weight:650; font-size:.83rem; }
+        .status-workspace .sw-filter-grid .form-control { min-height:2.8rem; border-color:#d5e0eb; border-radius:.7rem; }
+        .status-workspace .sw-filter-submit { min-height:2.8rem; width:100%; border-radius:.7rem; font-weight:700; }
+        @media (max-width: 992px) { .status-workspace .sw-filter-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+        @media (max-width: 640px) { .status-workspace .sw-hero { align-items:flex-start; } .status-workspace .sw-action-grid,.status-workspace .sw-filter-grid { grid-template-columns:1fr; } .status-workspace .sw-panel-body { padding:1rem; } }
+    </style>
     <script>
         // Basic check if script is running
         console.log('Status page script initialized');
@@ -573,122 +602,122 @@
     </script>
 
     <!-- [ Main Content ] start -->
-    <div class="row">
-        <div class="col-sm-12">
-            <div class="card">
-                <div class="card-header">
-                    <h5>{{ strtoupper($page) }}</h5>
+    <main class="status-workspace">
+        <section class="sw-hero">
+            <div>
+                <div class="sw-eyebrow"><i class="fas fa-graduation-cap me-1"></i> Academic records</div>
+                <h1>Student status &amp; registration</h1>
+                <p>Manage academic status, course registrations and result records from one workspace.</p>
+            </div>
+            <span class="badge rounded-pill bg-light text-primary px-3 py-2"><i class="fas fa-shield-alt me-1"></i> Staff workspace</span>
+        </section>
+
+        <section class="sw-section sw-guidance">
+            <div class="sw-note"><strong><i class="fas fa-info-circle me-1"></i> Importing status records</strong>
+                <ul>
+                    <li>Upload each student’s status under the academic session and level the record belongs to.</li>
+                    <li>Separate carryover course codes with commas, for example: <code>CMC101, GMC101, TMT304</code>.</li>
+                </ul>
+            </div>
+        </section>
+
+        <section class="sw-section sw-actions row g-3">
+            <div class="col-lg-6">
+                <div class="sw-panel">
+                    <div class="sw-panel-head"><span class="sw-icon"><i class="fas fa-users-cog"></i></span><div><h2>Student records</h2><p>Import, prepare and update student registration data.</p></div></div>
+                    <div class="sw-panel-body sw-action-grid">
+                        <button type="button" class="btn btn-outline-primary uploadAction" data-bs-toggle="modal" data-bs-target="#import"><i class="fas fa-upload"></i> Import status</button>
+                        <a href="{{ url('uploads/STATUS TEMPLATE UNIMAID.xlsx') }}" class="btn btn-outline-secondary" download="STATUS TEMPLATE.xlsx"><i class="fas fa-file-download"></i> Download template</a>
+                        @if (strtoupper(session('username')) == 'SP11913' || strtoupper(session('username')) == 'SU')
+                            <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#promoteStudent"><i class="fas fa-user-plus"></i> Promote students</button>
+                            <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#courseReg"><i class="fas fa-book"></i> Course registration</button>
+                            <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#deCourse"><i class="fas fa-user-graduate"></i> DE course registration</button>
+                            <button type="button" class="btn btn-outline-warning" data-bs-toggle="modal" data-bs-target="#reRegistration"><i class="fas fa-redo"></i> Re-registration</button>
+                            <a href="/session history" class="btn btn-outline-secondary"><i class="fas fa-history"></i> Session history</a>
+                            <a href="/student course registration" class="btn btn-outline-secondary"><i class="fas fa-list-alt"></i> Student course registrations</a>
+                        @endif
+                    </div>
                 </div>
-                <div style="padding: 10px; background-color: #f9f9f9; border-left: 4px solid #5D87FF; margin: 20px 0;">
-                    <ul>
-                        <li>
-                            Users are required to upload the academic status for the 2022/2023 session. For example,
-                            the academic status of current Part 2 students should be uploaded under their Part 1
-                            status.
-                        </li>
-                        <li>
-                            Carryovers are separate with comma even the last carryover e.g CMC101,GMC101,TMT304
-                        </li>
-                    </ul>
-                </div>
-                <div class="card-block">
-                    <button href="#" class="btn btn-dark uploadAction" data-bs-toggle="modal"
-                        data-bs-target="#import"><i class="fas fa-upload"></i> {{ 'Import' }}</button>
-                    <a href="{{ url('uploads/STATUS TEMPLATE UNIMAID.xlsx') }}" class="btn btn-primary"
-                        download="STATUS TEMPLATE.xlsx"><i class="fas fa-download"></i> Download Template</a>
-
-                    @if (strtoupper(session('username')) == 'SP11913' || strtoupper(session('username')) == 'SU')
-                        <button href="#" class="btn btn-warning" data-bs-toggle="modal"
-                            data-bs-target="#applyResult"><i class="fas fa-file"></i>
-                            {{ 'Apply Approved Result' }}</button>
-
-                        <button href="#" class="btn btn-info" data-bs-toggle="modal"
-                            data-bs-target="#promoteStudent"><i class="fas fa-user-plus"></i>
-                            {{ 'Promote Student' }}</button>
-
-                        <button href="#" class="btn btn-primary" data-bs-toggle="modal"
-                            data-bs-target="#courseReg"><i class="fas fa-gear"></i>
-                            {{ 'Course Registration' }}</button>
-
-                        <button href="#" class="btn btn-primary" data-bs-toggle="modal"
-                            data-bs-target="#deCourse"><i class="fas fa-gear"></i>
-                            {{ 'DE Course Registration' }}</button>
-
-                        <button href="#" class="btn btn-danger" data-bs-toggle="modal"
-                            data-bs-target="#reRegistration"><i class="fas fa-redo"></i>
-                            {{ 'Re-Registration' }}</button>
-
-                        <a href="/session history" class="btn btn-primary"><i class="fas fa-gear"></i>
-                            {{ 'Session History' }}</a>
-
-                        <a href="/student course registration" class="btn btn-primary"><i class="fas fa-book"></i>
-                            {{ 'Student Course Registration' }}</a>
-
-                        <button href="#" class="btn btn-danger" data-bs-toggle="modal"
-                            data-bs-target="#deleteResults"><i class="fas fa-trash"></i>
-                            {{ 'Delete Results' }}</button>
-
-                        <button href="#" class="btn btn-success" data-bs-toggle="modal"
-                            data-bs-target="#resultStatus"><i class="fas fa-edit"></i>
-                            {{ 'Result Status' }}</button>
-                    @endif
-                </div>
-                <div class="card-block">
-                    <form class="needs-validation" novalidate method="GET" action="/print-status-pdf">
-                        @csrf
-                        <div class="row gx-2">
-                            <div class="form-group col-md-2">
-                                <label for="facultyf">Faculty <span>*</span></label>
-                                <select class="form-control faculty" lang="f" name="faculty" id="facultyf">
-                                    <option value="">Select Option</option>
-                                    @foreach ($faculty as $roww)
-                                        <option value="{{ $roww->code }}">{{ $roww->title }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
-                            <div class="form-group col-md-2">
-                                <label for="departmentf">Department</label>
-                                <select class="form-control department" lang="f" id="departmentf"
-                                    name="department">
-                                    <option value="">Select Faculty First</option>
-                                </select>
-                            </div>
-                            <div class="form-group col-md-2">
-                                <label for="programf">Program</label>
-                                <select class="form-control" id="programf" lang="f" name="program">
-                                    <option value="">Select Department First</option>
-                                </select>
-                            </div>
-                            <div class="form-group col-md-2">
-                                <label for="session">Session</label>
-                                <select class="form-control" id="session" name="session">
-                                    <option value="">Select Option</option>
-                                    @foreach ($session as $ses)
-                                        <option value="{{ $ses->title }}">{{ $ses->title }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
-                            <div class="form-group col-md-1">
-                                <label for="level">Level</label>
-                                <select class="form-control" id="level" name="level" required>
-                                    <option value="">Select Option</option>
-                                    @for ($i = 1; $i <= 7; $i++)
-                                        <option value="{{ $i * 100 }}">{{ $i * 100 }}</option>
-                                    @endfor
-                                </select>
-                            </div>
-                            <input type="hidden" name="type" value="FINAL">
-                            <div class="form-group col-md-1">
-                                <button type="submit" class="btn btn-info btn-filter"><i class="fas fa-search"></i>
-                                    {{ 'Filter' }}</button>
-                            </div>
+            </div>
+            @if (strtoupper(session('username')) == 'SP11913' || strtoupper(session('username')) == 'SU')
+                <div class="col-lg-6">
+                    <div class="sw-panel">
+                        <div class="sw-panel-head"><span class="sw-icon"><i class="fas fa-file-signature"></i></span><div><h2>Result actions</h2><p>Apply approved results or maintain their records.</p></div></div>
+                        <div class="sw-panel-body sw-action-grid">
+                            <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#applyResult"><i class="fas fa-check-double"></i> Apply approved results</button>
+                            <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#resultStatus"><i class="fas fa-sliders-h"></i> Update result status</button>
+                            <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#deleteResults"><i class="fas fa-trash-alt"></i> Delete results</button>
                         </div>
+                    </div>
+                </div>
+            @endif
+        </section>
+
+        <section class="sw-section sw-report">
+            <div class="sw-panel">
+                <div class="sw-panel-head"><span class="sw-icon"><i class="fas fa-file-pdf"></i></span><div><h2>Generate Status</h2><p>Choose a faculty, department or programme if needed, then select the session and level.</p></div><span class="badge rounded-pill bg-primary ms-auto">Main activity</span></div>
+                <div class="sw-panel-body">
+                    <form class="needs-validation" novalidate method="GET" action="/print-status-pdf">
+                        <div class="sw-filter-grid">
+                            <div><label for="facultyf">Faculty / college</label><select class="form-control searchable-select status-faculty-filter" data-placeholder="All faculties" name="faculty" id="facultyf"><option value="">All faculties</option>@foreach ($faculty as $roww)<option value="{{ $roww->code }}">{{ $roww->title }}</option>@endforeach</select></div>
+                            <div><label for="departmentf">Department</label><select class="form-control searchable-select status-department-filter" data-placeholder="All departments" id="departmentf" name="department"><option value="">All departments</option>@foreach (($statusDepartments ?? collect()) as $departmentOption)<option value="{{ $departmentOption->code }}" data-faculty="{{ $departmentOption->faculty }}">{{ $departmentOption->title }}</option>@endforeach</select></div>
+                            <div><label for="programf">Programme <span class="text-danger">*</span></label><select class="form-control searchable-select status-program-filter" data-placeholder="Choose a programme" id="programf" name="program" required><option value="">Choose a programme</option>@foreach (($statusPrograms ?? collect()) as $programOption)<option value="{{ $programOption->code }}" data-faculty="{{ $programOption->faculty }}" data-department="{{ $programOption->department }}">{{ $programOption->title }}</option>@endforeach</select></div>
+                            <div><label for="statusSessionFilter">Academic session <span class="text-danger">*</span></label><select class="form-control" id="statusSessionFilter" name="session" required><option value="">Select session</option>@foreach ($session as $ses)<option value="{{ $ses->title }}">{{ $ses->title }}</option>@endforeach</select></div>
+                            <div><label for="statusLevelFilter">Level</label><select class="form-control" id="statusLevelFilter" name="level" required><option value="">Select level</option>@for ($i = 1; $i <= 7; $i++)<option value="{{ $i * 100 }}">{{ $i * 100 }} level</option>@endfor</select></div>
+                        </div>
+                        <input type="hidden" name="type" value="FINAL">
+                        <div class="d-flex justify-content-end mt-3"><button type="submit" class="btn btn-primary px-4 sw-filter-submit"><i class="fas fa-file-pdf me-2"></i>Generate Status</button></div>
                     </form>
                 </div>
             </div>
-        </div>
-    </div>
+        </section>
+    </main>
 </div>
+<script>
+    (function () {
+        const faculty = document.getElementById('facultyf');
+        const department = document.getElementById('departmentf');
+        const program = document.getElementById('programf');
+        if (!faculty || !department || !program) return;
+
+        const allDepartments = Array.from(department.options).slice(1).map(option => option.cloneNode(true));
+        const allPrograms = Array.from(program.options).slice(1).map(option => option.cloneNode(true));
+        const departmentPlaceholder = department.options[0].cloneNode(true);
+        const programPlaceholder = program.options[0].cloneNode(true);
+        const refreshSelect = select => {
+            if (window.jQuery && jQuery.fn.select2 && jQuery(select).hasClass('select2-hidden-accessible')) {
+                jQuery(select).trigger('change.select2');
+            }
+        };
+        const filterOptions = () => {
+            const facultyCode = faculty.value;
+            const previousDepartment = department.value;
+            department.replaceChildren(departmentPlaceholder.cloneNode(true));
+            allDepartments.filter(option => !facultyCode || option.dataset.faculty === facultyCode)
+                .forEach(option => department.add(option.cloneNode(true)));
+            if (allDepartments.some(option => option.value === previousDepartment && (!facultyCode || option.dataset.faculty === facultyCode))) {
+                department.value = previousDepartment;
+            }
+
+            const activeDepartment = department.value;
+            const previousProgram = program.value;
+            program.replaceChildren(programPlaceholder.cloneNode(true));
+            allPrograms.filter(option => {
+                const facultyMismatch = facultyCode && option.dataset.faculty !== facultyCode;
+                const departmentMismatch = activeDepartment && option.dataset.department !== activeDepartment;
+                return !facultyMismatch && !departmentMismatch;
+            }).forEach(option => program.add(option.cloneNode(true)));
+            if (allPrograms.some(option => option.value === previousProgram && (!facultyCode || option.dataset.faculty === facultyCode) && (!activeDepartment || option.dataset.department === activeDepartment))) {
+                program.value = previousProgram;
+            }
+            refreshSelect(department);
+            refreshSelect(program);
+        };
+
+        faculty.addEventListener('change', filterOptions);
+        department.addEventListener('change', filterOptions);
+    })();
+</script>
 <!-- [ Main Content ] end -->
 </div>
 <!-- Show modal content -->
@@ -703,7 +732,8 @@
             </div>
             <div class="card">
                 <div class="card-body">
-                    <a href="#"><i class="fas fa-download"></i> Download Template</a>
+                    <a href="{{ url('uploads/STATUS TEMPLATE UNIMAID.xlsx') }}" class="btn btn-sm btn-outline-primary"
+                        download="STATUS TEMPLATE.xlsx"><i class="fas fa-download me-1"></i> Download status upload template</a>
                 </div>
 
                 <form class="form-group" action="upload status" method="POST" enctype="multipart/form-data">
