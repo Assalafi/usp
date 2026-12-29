@@ -224,23 +224,30 @@ class StudentCourseRegistrationController extends Controller
             if (!$structureId) {
                 return redirect()->back()->with('error', 'Your academic curriculum has not been assigned yet. Please contact your department before registering courses.');
             }
-            $studentEntryMode = strtoupper((string) Student::where('username', session('id_number'))->value('mode_of_entry'));
+            $entryStudent = Student::where('username', session('id_number'))
+                ->select('mode_of_entry', 'session_of_entry')
+                ->first();
+            $studentEntryMode = strtoupper((string) ($entryStudent->mode_of_entry ?? ''));
+            $isNewDirectEntryStudent = $studentEntryMode === 'DE'
+                && (int) session('current_level') === 200
+                && trim((string) ($entryStudent->session_of_entry ?? '')) === trim((string) session('system_session'));
 
             if (session('system_session') == session('student_session')) {
                 if (session('current_level') == '200') {
                     $data = DB::table('program_course_registration')
                         ->where('program', session('program'))
                         ->where('structure_id', $structureId)
-                        ->where('type', 'CORE')
-                        ->when($studentEntryMode === 'DE', function ($query) {
+                        ->when($isNewDirectEntryStudent, function ($query) {
                             $query->where(function ($query) {
-                                $query->where('level', '200')
+                                $query->where(function ($coreQuery) {
+                                    $coreQuery->where('level', '200')->where('type', 'CORE');
+                                })
                                     ->orWhere(function ($query) {
                                         $query->where('de', '1')->where('level', '100');
                                     });
                             });
                         }, function ($query) {
-                            $query->where('level', '200');
+                            $query->where('level', '200')->where('type', 'CORE');
                         })
                         ->orderBy('level')->orderBy('semester')->orderBy('code')
                         ->get();
@@ -256,19 +263,23 @@ class StudentCourseRegistrationController extends Controller
                         ->get();
                 }
 
-                DB::table($this->table)
-                    ->where(['username' => session('id_number'), 'session' => session('system_session')])
-                    ->delete();
-                foreach ($data as $row) {
-                    $datass['username'] = session('id_number');
-                    $datass['session'] = session('system_session');
-                    $datass['semester'] = $row->semester;
-                    $datass['type'] = $row->type;
-                    $datass['code'] = $row->code;
-                    $datass['unit'] = $row->unit;
-                    $datass['level'] = $row->level;
-                    DB::table($this->table)->insert($datass);
-                }
+                DB::transaction(function () use ($data) {
+                    DB::table($this->table)
+                        ->where(['username' => session('id_number'), 'session' => session('system_session')])
+                        ->delete();
+                    foreach ($data as $row) {
+                        DB::table($this->table)->insert([
+                            'username' => session('id_number'),
+                            'session' => session('system_session'),
+                            'semester' => $row->semester,
+                            'type' => $row->type,
+                            'elective' => $row->elective ?? null,
+                            'code' => $row->code,
+                            'unit' => $row->unit,
+                            'level' => $row->level,
+                        ]);
+                    }
+                });
 
                 return redirect()->back()->with('success', 'Record Created!!!');
             } elseif (strpos(session('faculty'), '.PG') !== false) {
@@ -306,16 +317,20 @@ class StudentCourseRegistrationController extends Controller
             return redirect('/');
         }
         // get the array of selected courses
-        $selectedCourses = $req->input('courses');
+        $selectedCourses = $req->input('courses', []);
         $session = $req->input('session');
         $username = $req->input('username');
-        if ($selectedCourses == null) {
-            return redirect()->back()->with('error', 'No courses selected!!!');
-        }
         $student = Student::where('username', $username)->first();
         if (!$student || !$student->structure_id) {
             return redirect()->back()->with('error', 'The student has no academic curriculum assigned. Assign a curriculum structure before registering courses.');
         }
+        $isNewDirectEntryStudent = strtoupper(trim((string) $student->mode_of_entry)) === 'DE'
+            && (int) $student->level === 200
+            && trim((string) $student->session_of_entry) === trim((string) $session);
+        if (empty($selectedCourses) && !$isNewDirectEntryStudent) {
+            return redirect()->back()->with('error', 'No courses selected!!!');
+        }
+
         foreach ($selectedCourses as $row) {
             $check = 1;
             $courseJson = json_decode($row);
@@ -341,11 +356,33 @@ class StudentCourseRegistrationController extends Controller
                     'session' => $session,
                     'semester' => $programmeCourse->semester,
                     'type' => $programmeCourse->type,
+                    'elective' => $programmeCourse->elective ?? null,
                     'code' => $code,
                     'unit' => $programmeCourse->unit,
                     'level' => $level,
                 ]
             );
+        }
+
+        if ($isNewDirectEntryStudent) {
+            $foundationCourses = DB::table('program_course_registration')
+                ->where('program', $student->program)
+                ->where('structure_id', $student->structure_id)
+                ->where('level', '100')
+                ->where('de', '1')
+                ->get();
+            foreach ($foundationCourses as $foundationCourse) {
+                StudentCourseRegistration::updateOrCreate(
+                    ['username' => $username, 'session' => $session, 'code' => $foundationCourse->code],
+                    [
+                        'semester' => $foundationCourse->semester,
+                        'type' => $foundationCourse->type,
+                        'elective' => $foundationCourse->elective ?? null,
+                        'unit' => $foundationCourse->unit,
+                        'level' => $foundationCourse->level,
+                    ]
+                );
+            }
         }
         return redirect()->back()->with('success', 'Courses Registered!!!');
     }
@@ -362,9 +399,6 @@ class StudentCourseRegistrationController extends Controller
         )));
         $session = $req->input('session', session('system_session'));
         $username = session('id_number');
-        if (empty($selectedCourses)) {
-            return redirect()->back()->with('error', 'No courses selected!!!');
-        }
 
         $courseQuery = DB::table('program_course_registration')
             ->where('program', session('program'))
@@ -375,6 +409,14 @@ class StudentCourseRegistrationController extends Controller
         $programmeCourses = $courseQuery->get()->keyBy(function ($course) {
             return $course->code . '|' . $course->level;
         });
+
+        $student = Student::where('username', $username)
+            ->select('mode_of_entry', 'session_of_entry', 'level')
+            ->first();
+        $isNewDirectEntryStudent = $student
+            && strtoupper(trim((string) $student->mode_of_entry)) === 'DE'
+            && (int) $student->level === 200
+            && trim((string) $student->session_of_entry) === trim((string) $session);
 
         $rows = [];
         foreach ($selectedCourses as $row) {
@@ -399,13 +441,47 @@ class StudentCourseRegistrationController extends Controller
                 'session' => $session,
                 'semester' => $semester,
                 'type' => $course->type,
+                'elective' => $course->elective ?? null,
                 'code' => $course->code,
                 'unit' => $course->unit,
                 'level' => $course->level,
             ];
         }
 
+        // A curriculum mapping marked for direct-entry foundation is required
+        // for a DE student registering in their entry session at 200 level.
+        // Enforce it server-side so it remains included even if a browser omits
+        // or tampers with the checkbox submission.
+        if ($isNewDirectEntryStudent) {
+            foreach ($programmeCourses as $course) {
+                if ((string) ($course->de ?? '0') !== '1' || (int) $course->level >= 200) {
+                    continue;
+                }
+
+                $alreadyIncluded = collect($rows)->contains(function ($row) use ($course) {
+                    return $row['code'] === $course->code && (int) $row['level'] === (int) $course->level;
+                });
+                if ($alreadyIncluded) {
+                    continue;
+                }
+
+                $rows[] = [
+                    'username' => $username,
+                    'session' => $session,
+                    'semester' => $course->semester,
+                    'type' => $course->type,
+                    'elective' => $course->elective ?? null,
+                    'code' => $course->code,
+                    'unit' => $course->unit,
+                    'level' => $course->level,
+                ];
+            }
+        }
+
         if (empty($rows)) {
+            if (empty($selectedCourses)) {
+                return redirect()->back()->with('error', 'Please select at least one course before saving your registration.');
+            }
             return redirect()->back()->with('error', 'We could not validate the selected courses. Please refresh the page and try again.');
         }
 
@@ -468,55 +544,32 @@ class StudentCourseRegistrationController extends Controller
             return redirect('/');
         }
 
-        // Get the starting offset from the query parameter (default to 0 if not provided)
-        $offset = $req->input('offset', 0);
-        $limit = 100;  // Number of records to process per request
-        $session = $req->session;
-        // dd($session);
+        $offset = max(0, (int) $req->input('offset', 0));
+        $limit = 100;
+        $session = trim((string) $req->input('session', ''));
+        if ($session === '' || !DB::table('session')->where('title', $session)->exists()) {
+            return redirect('/status')->with('error', 'Select a valid entry session before registering DE courses.');
+        }
 
         try {
-            if ($session == '2024/2025') {
-                // Fetch the total number of students to process
-                $totalStudents = DB::table('students')
-                    ->where(['session_of_entry' => $session, 'level_of_entry' => '200'])
-                    ->where('id_no', '!=', '0')
-                    ->count();
-                // dd($totalStudents);
-
-                // If there are no students to process, return a completion message
-                if ($totalStudents === 0) {
-                    return 'No students to process!';
-                }
-
-                // Fetch the next batch of students
-                $students = DB::table('students')
-                    ->where(['session_of_entry' => $session, 'level_of_entry' => '200'])
-                    ->where('id_no', '!=', '0')
-                    ->skip($offset)
-                    ->take($limit)
-                    ->get();
-            } else if ($session == '2023/2024') {
-                // Fetch the total number of students to process
-                $totalStudents = DB::table('students')
-                    ->where(['session_of_entry' => $session, 'level_of_entry' => '200'])
-                    ->count();
-                // dd($totalStudents);
-
-                // If there are no students to process, return a completion message
-                if ($totalStudents === 0) {
-                    return 'No students to process!';
-                }
-
-                // Fetch the next batch of students
-                $students = DB::table('students')
-                    ->where(['session_of_entry' => $session, 'level_of_entry' => '200'])
-                    ->skip($offset)
-                    ->take($limit)
-                    ->get();
+            $studentQuery = DB::table('students')
+                ->where('session_of_entry', $session)
+                ->where('level_of_entry', '200')
+                ->where('id_no', '!=', 0)
+                ->whereRaw("UPPER(TRIM(COALESCE(mode_of_entry, ''))) = 'DE'");
+            $totalStudents = (clone $studentQuery)->count();
+            if ($totalStudents === 0) {
+                return redirect('/status')->with('info', 'No 200-level Direct Entry students were found for ' . $session . '.');
             }
+
+            $students = (clone $studentQuery)
+                ->orderBy('id')
+                ->skip($offset)
+                ->take($limit)
+                ->get();
             // If no more students are left, return a completion message
             if ($students->isEmpty()) {
-                return 'All students processed!';
+                return redirect('/status')->with('success', 'DE course registration is complete for ' . $session . '.');
             }
 
             // Process each student in the current batch
@@ -528,36 +581,31 @@ class StudentCourseRegistrationController extends Controller
                 $courseQuery = DB::table('program_course_registration')
                     ->where('program', $student->program)
                     ->where('structure_id', $student->structure_id)
-                    ->where('type', 'CORE');
-                if ($student->level_of_entry === '200') {
-                    $courseQuery->where(function ($query) {
-                        $query->where('level', '200')
-                            ->orWhere(function ($query) {
-                                $query->where('de', '1')->where('level', '100');
-                            });
+                    ->where(function ($query) {
+                        $query->where(function ($coreQuery) {
+                            $coreQuery->where('level', '200')->where('type', 'CORE');
+                        })->orWhere(function ($foundationQuery) {
+                            $foundationQuery->where('level', '100')->where('de', '1');
+                        });
                     });
-                } else {
-                    $courseQuery->where('level', $student->level_of_entry ?: '100');
-                }
                 $courses = $courseQuery->orderBy('level')->orderBy('semester')->orderBy('code')->get();
 
-                // Delete existing course registrations for the student
-                StudentCourseRegistration::where(['username' => $student->username, 'session' => $session])->delete();
+                DB::transaction(function () use ($student, $session, $courses) {
+                    StudentCourseRegistration::where(['username' => $student->username, 'session' => $session])->delete();
 
-                // Insert new course registrations for the student
-                foreach ($courses as $course) {
-                    $courseData = [
-                        'username' => $student->username,
-                        'session' => $session,
-                        'semester' => $course->semester,
-                        'type' => $course->type,
-                        'code' => $course->code,
-                        'unit' => $course->unit,
-                        'level' => $course->level,
-                    ];
-
-                    StudentCourseRegistration::insert($courseData);
-                }
+                    foreach ($courses as $course) {
+                        StudentCourseRegistration::create([
+                            'username' => $student->username,
+                            'session' => $session,
+                            'semester' => $course->semester,
+                            'type' => $course->type,
+                            'elective' => $course->elective ?? null,
+                            'code' => $course->code,
+                            'unit' => $course->unit,
+                            'level' => $course->level,
+                        ]);
+                    }
+                });
 
                 // Prepare data for the next session
                 $sr['username'] = $student->username;
@@ -592,45 +640,19 @@ class StudentCourseRegistrationController extends Controller
             $processedStudents = $offset + $students->count();
             $remainingStudents = $totalStudents - $processedStudents;
 
-            // Output progress in a single line
-            echo "Processed: $processedStudents / $totalStudents | Remaining: $remainingStudents<br>";
-
             // Calculate the new offset for the next batch
-            $newOffset = $offset + $limit;
-
             // If all students are processed, return a completion message
             if ($processedStudents >= $totalStudents) {
-                // return 'All students processed!';
-                return <<<HTML
-                    <script>
-                        // Display a message indicating the delay
-                        document.write("All students processed! Redirecting to Status Page in 5 seconds...<br>");
-
-                        // Wait for 5 seconds (5000 milliseconds) before redirecting
-                        setTimeout(function() {
-                            window.location.href = "/status";
-                        }, 5000); // 5000ms = 5 seconds
-                    </script>
-                    HTML;
+                return redirect('/status')->with('success', 'DE course registration completed for ' . $session . '.');
             }
 
-            // Return JavaScript to handle the delay and redirect
-            return <<<HTML
-                <script>
-                    // Display a message indicating the delay
-                    document.write("Waiting 1 seconds before processing the next batch...<br>");
-
-                    // Wait for 5 seconds (1000 milliseconds) before redirecting
-                    setTimeout(function() {
-                        window.location.href = "/register-courses-new-student?offset=$newOffset&session=$session";
-                    }, 1000); // 5000ms = 5 seconds
-                </script>
-                HTML;
+            return redirect('/register-courses-new-student?' . http_build_query([
+                'session' => $session,
+                'offset' => $offset + $limit,
+            ]));
         } catch (\Exception $e) {
-            dd($e);
-            // Handle exceptions
             \Log::error('Error registering courses for new students: ' . $e->getMessage());
-            return response()->json(['error' => 'An error occurred while processing the request.'], 500);
+            return redirect('/status')->with('error', 'DE course registration could not be completed. Please try again or contact support.');
         }
     }
 
@@ -642,11 +664,14 @@ class StudentCourseRegistrationController extends Controller
         }
 
         // Get the starting offset from the query parameter (default to 0 if not provided)
-        $offset = $req->input('offset', 0);
+        $offset = max(0, (int) $req->input('offset', 0));
         $limit = 100;  // Number of records to process per request
-        $session = $req->session;
-        $program = $req->program;
-        $level = $req->level;
+        $session = trim((string) $req->input('session', ''));
+        $program = trim((string) $req->input('program', ''));
+        $level = trim((string) $req->input('level', ''));
+        if ($session === '' || $program === '' || $level === '') {
+            return redirect('/status')->with('error', 'Select a session, programme, and level before re-registering courses.');
+        }
         $list_of_students = DB::table('session_history')
             ->where(['session' => $session, 'program' => $program, 'level' => $level])
             ->select('username')
@@ -689,17 +714,19 @@ class StudentCourseRegistrationController extends Controller
 
                 $courseQuery = DB::table('program_course_registration')
                     ->where('program', $student->program)
-                    ->where('structure_id', $structureId)
-                    ->where('type', 'CORE');
-                if ($student->session_of_entry == $req->session && $level == '200' && strtoupper((string) $student->mode_of_entry) === 'DE') {
+                    ->where('structure_id', $structureId);
+                if (trim((string) $student->session_of_entry) === $session
+                    && (int) $level === 200
+                    && strtoupper(trim((string) $student->mode_of_entry)) === 'DE') {
                     $courseQuery->where(function ($query) use ($level) {
-                        $query->where('level', $level)
-                            ->orWhere(function ($query) {
-                                $query->where('de', '1')->where('level', '100');
-                            });
+                        $query->where(function ($coreQuery) use ($level) {
+                            $coreQuery->where('level', $level)->where('type', 'CORE');
+                        })->orWhere(function ($foundationQuery) {
+                            $foundationQuery->where('de', '1')->where('level', '100');
+                        });
                     });
                 } else {
-                    $courseQuery->where('level', $level);
+                    $courseQuery->where('level', $level)->where('type', 'CORE');
                 }
                 $courses = $courseQuery->orderBy('level')->orderBy('semester')->orderBy('code')->get();
 
@@ -710,6 +737,7 @@ class StudentCourseRegistrationController extends Controller
                         'session' => $session,
                         'semester' => $course->semester,
                         'type' => $course->type,
+                        'elective' => $course->elective ?? null,
                         'code' => $course->code,
                         'unit' => $course->unit,
                         'level' => $course->level,
@@ -769,10 +797,8 @@ class StudentCourseRegistrationController extends Controller
                 </html>
             ";
         } catch (\Exception $e) {
-            dd($e);
-            // Handle exceptions
-            \Log::error('Error registering courses for new students: ' . $e->getMessage());
-            return response()->json(['error' => 'An error occurred while processing the request.'], 500);
+            \Log::error('Error re-registering student courses: ' . $e->getMessage());
+            return redirect('/status')->with('error', 'Course re-registration could not be completed. Please review the selected session and try again, or contact support.');
         }
     }
 

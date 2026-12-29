@@ -750,6 +750,42 @@
         </div>
     </div>
 </div>
+<div id="courseReg" class="modal fade" tabindex="-1" aria-labelledby="courseRegLabel" aria-hidden="true">
+    <div class="modal-dialog modal-md modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div><h5 class="modal-title" id="courseRegLabel">Register first-year courses</h5><small class="text-muted">For students admitted at 100 level</small></div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form action="{{ url('/register-courses') }}" method="GET">
+                <div class="modal-body">
+                    <p class="text-muted">This creates the mapped 100-level core courses for eligible students in the selected faculty and entry session.</p>
+                    <div class="mb-3"><label for="courseRegFaculty" class="form-label">Faculty / college</label><select class="form-select" id="courseRegFaculty" name="faculty" required><option value="">Select faculty</option>@foreach ($faculty as $row)<option value="{{ $row->code }}">{{ $row->title }}</option>@endforeach</select></div>
+                    <div><label for="courseRegSession" class="form-label">Entry session</label><select class="form-select" id="courseRegSession" name="session" required><option value="">Select session</option>@foreach ($session as $row)<option value="{{ $row->title }}" {{ $row->title === ($currentSession ?? null) ? 'selected' : '' }}>{{ $row->title }}</option>@endforeach</select></div>
+                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary"><i class="fas fa-play me-1"></i> Start registration</button></div>
+            </form>
+        </div>
+    </div>
+</div>
+<div id="deCourse" class="modal fade" tabindex="-1" aria-labelledby="deCourseLabel" aria-hidden="true">
+    <div class="modal-dialog modal-md modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div><h5 class="modal-title" id="deCourseLabel">Register Direct Entry courses</h5><small class="text-muted">For new DE students admitted at 200 level</small></div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form action="{{ url('/register-courses-new-student') }}" method="GET">
+                <div class="modal-body">
+                    <div class="alert alert-info mb-3">This registers 200-level core courses and every 100-level course marked <strong>Direct-entry foundation: Yes</strong> in the student’s programme mapping.</div>
+                    <label for="deCourseSession" class="form-label">Entry session</label>
+                    <select class="form-select" id="deCourseSession" name="session" required><option value="">Select session</option>@foreach ($session as $row)<option value="{{ $row->title }}" {{ $row->title === ($currentSession ?? null) ? 'selected' : '' }}>{{ $row->title }}</option>@endforeach</select>
+                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary"><i class="fas fa-user-graduate me-1"></i> Start DE registration</button></div>
+            </form>
+        </div>
+    </div>
+</div>
 <div id="applyResult" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="applyResultLabel"
     aria-hidden="true">
     <div class="modal-dialog modal-md" role="document">

@@ -3105,11 +3105,38 @@ class RegistrationController extends Controller
             $datass['session'] = $req->session;
             $datass['semester'] = $row->semester;
             $datass['type'] = $row->type;
+            $datass['elective'] = $row->elective ?? null;
             $datass['code'] = $row->code;
             $datass['unit'] = $row->unit;
             $datass['level'] = $row->level;
             $flag = 1;
             DB::table('student_course_registration')->insert($datass);
+            if (strtoupper(trim((string) $student->mode_of_entry)) === 'DE'
+                && (int) $student->level === 200
+                && trim((string) $student->session_of_entry) === trim((string) $req->session)) {
+                $foundationCourses = DB::table('program_course_registration')
+                    ->where('program', $student->program)
+                    ->where('structure_id', $student->structure_id)
+                    ->where('level', '100')
+                    ->where('de', '1')
+                    ->get();
+                foreach ($foundationCourses as $foundationCourse) {
+                    DB::table('student_course_registration')->updateOrInsert(
+                        [
+                            'username' => $student->username,
+                            'code' => $foundationCourse->code,
+                            'session' => $req->session,
+                        ],
+                        [
+                            'semester' => $foundationCourse->semester,
+                            'type' => $foundationCourse->type,
+                            'elective' => $foundationCourse->elective ?? null,
+                            'unit' => $foundationCourse->unit,
+                            'level' => $foundationCourse->level,
+                        ]
+                    );
+                }
+            }
             return redirect()->back()->with('success', 'Record Created!!!');
         }
         return redirect()->back()->with('error', 'Course record not found!!!');

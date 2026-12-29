@@ -40,6 +40,14 @@ class CheckRoleAccess
         $page = urldecode($page);
         $page = preg_replace('/\/\d+$/', '', $page);
         $page = preg_replace('/\/[a-f0-9-]{36}$/', '', $page);
+        // Course-registration actions inherit the permission of the page that
+        // launches them. They mutate academic records and must not be callable
+        // by a student through a guessed URL.
+        if (in_array($page, ['register-courses', 'register-courses-new-student', 're-register'], true)) {
+            $page = 'status';
+        } elseif (in_array($page, ['registerCoursesManually', 'add-student-course', 'drop-student-course'], true)) {
+            $page = 'student course registration';
+        }
         // OBS uses AJAX sub-routes, but they share the same permission as the
         // secret online-bed-space management page.
         if (in_array($page, ['obs/data', 'obs/flag', 'obs/unflag'], true)) {
@@ -310,6 +318,7 @@ class CheckRoleAccess
             'sms/resend-all-stream',
             'sms/resend',
             'course',
+            'student course registration',
             'course ajax',
             'course structure',
             'course system allocation',

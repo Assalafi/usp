@@ -9,16 +9,20 @@
         ->where('code', session('program'))
         ->value('courses');
 
-    $studentCurrentLevel = (int) (Student::where('user_id', session('id'))->value('level')
-        ?? Student::where('username', session('id_number'))->value('level')
+    $studentCourseRecord = Student::where('user_id', session('id'))->first()
+        ?? Student::where('username', session('id_number'))->first();
+    $studentCurrentLevel = (int) (($studentCourseRecord->level ?? null)
         ?? session('current_level')
         ?? session('level')
         ?? 0);
-    $studentEntryMode = strtoupper((string) (Student::where('user_id', session('id'))->value('mode_of_entry')
-        ?? Student::where('username', session('id_number'))->value('mode_of_entry')
-        ?? ''));
+    $studentEntryMode = strtoupper((string) ($studentCourseRecord->mode_of_entry ?? ''));
+    $studentEntrySession = trim((string) ($studentCourseRecord->session_of_entry ?? ''));
 
     $selectedSession = request('session', session('system_session'));
+    $isNewDirectEntryStudent = $studentEntryMode === 'DE'
+        && $studentCurrentLevel === 200
+        && $studentEntrySession !== ''
+        && trim((string) $selectedSession) === $studentEntrySession;
 
     $registeredSelect = [
         'scr.*',
@@ -214,7 +218,9 @@
                         <form id="courseRegistrationForm" action="{{ url('/register-my-courses') }}" method="POST">
                             @csrf
                             <input type="hidden" name="session" value="{{ $selectedSession }}">
-                            @if ($carryoverCount > 0)
+                            @if ($isNewDirectEntryStudent)
+                                <div class="ug-carryover-note"><i class="fas fa-circle-info"></i><span>Courses marked <strong>Required for DE entry</strong> are included automatically for your first 200-level registration.</span></div>
+                            @elseif ($carryoverCount > 0)
                                 <div class="ug-carryover-note"><i class="fas fa-circle-exclamation"></i><span><strong>Earlier-level courses are available as carryovers.</strong> Your current level is shown first. If you still need a course from a lower level, select it under “Carryover courses” and register it here.</span></div>
                             @else
                                 <div class="ug-help-note"><i class="fas fa-circle-info"></i><span>Your current level is shown first. Select the courses you need, then click <strong>Save registration</strong>. You can review your choices before saving.</span></div>
@@ -236,14 +242,15 @@
                                                 $courseData = ['code' => $course->code, 'semester' => $course->semester, 'type' => $course->type, 'unit' => $course->unit, 'level' => $course->level];
                                                 $changeAllowed = (string) ($course->change_semester ?? '0') === '1';
                                                 $isDirectEntryFoundation = $studentEntryMode === 'DE' && (int) ($course->de ?? 0) === 1 && (int) $course->level < $studentCurrentLevel;
+                                                $isRequiredDeFoundation = $isNewDirectEntryStudent && $isDirectEntryFoundation;
                                             @endphp
                                             <article class="ug-select-card {{ in_array($course->code, $registeredCodes) ? 'is-registered' : '' }}">
                                                 <label class="ug-course-select-label">
-                                                    <input type="checkbox" class="course-choice" name="courses[]" value="{{ json_encode($courseData) }}" data-level="{{ $level }}" data-code="{{ $course->code }}" data-unit="{{ $course->unit }}" {{ in_array($course->code, $registeredCodes) ? 'checked' : '' }}>
+                                                    <input type="checkbox" class="course-choice" name="courses[]" value="{{ json_encode($courseData) }}" data-level="{{ $level }}" data-code="{{ $course->code }}" data-unit="{{ $course->unit }}" data-required-de-foundation="{{ $isRequiredDeFoundation ? '1' : '0' }}" {{ in_array($course->code, $registeredCodes) || $isRequiredDeFoundation ? 'checked' : '' }}>
                                                     <span class="ug-checkmark"><i class="fas fa-check"></i></span>
                                                     <span class="ug-course-main"><strong>{{ $course->code }}</strong><span>{{ $course->title ?: 'Course title unavailable' }}</span></span>
                                                 </label>
-                                                <div class="ug-select-meta"><span class="ug-unit-pill">{{ $course->unit }} unit{{ (int) $course->unit === 1 ? '' : 's' }}</span><span class="ug-type {{ strtoupper($course->type) === 'CORE' ? 'core' : 'elective' }}">{{ ucfirst(strtolower($course->type)) }}</span>@if ($isDirectEntryFoundation)<span class="ug-foundation-pill">Direct-entry foundation</span>@endif</div>
+                                                <div class="ug-select-meta"><span class="ug-unit-pill">{{ $course->unit }} unit{{ (int) $course->unit === 1 ? '' : 's' }}</span><span class="ug-type {{ strtoupper($course->type) === 'CORE' ? 'core' : 'elective' }}">{{ ucfirst(strtolower($course->type)) }}</span>@if ($isRequiredDeFoundation)<span class="ug-foundation-pill">Required for DE entry</span>@elseif ($isDirectEntryFoundation)<span class="ug-foundation-pill">Direct-entry foundation</span>@endif</div>
                                                 @if (!empty($course->prerequisites))
                                                     <div class="ug-prerequisite-note"><i class="fas fa-link"></i><span><strong>Prerequisite:</strong> {{ $course->prerequisites }}</span></div>
                                                 @endif
@@ -346,16 +353,23 @@
         }
         tabs.forEach(tab => tab.addEventListener('click', () => showPanel(tab.dataset.target)));
         document.querySelectorAll('[data-target="selectPanel"]').forEach(button => button.addEventListener('click', () => showPanel('selectPanel')));
-        choices.forEach(input => input.addEventListener('change', updateSummary));
+        choices.forEach(input => input.addEventListener('change', function () {
+            if (this.dataset.requiredDeFoundation === '1' && !this.checked) {
+                this.checked = true;
+            }
+            updateSummary();
+        }));
 
         document.querySelectorAll('.select-level').forEach(master => {
             master.addEventListener('change', function () {
-                choices.filter(input => input.dataset.level === this.dataset.level).forEach(input => input.checked = this.checked);
+                choices.filter(input => input.dataset.level === this.dataset.level).forEach(input => {
+                    input.checked = input.dataset.requiredDeFoundation === '1' || this.checked;
+                });
                 updateSummary();
             });
         });
         document.getElementById('clearCourses')?.addEventListener('click', function () {
-            choices.forEach(input => input.checked = false);
+            choices.forEach(input => input.checked = input.dataset.requiredDeFoundation === '1');
             document.querySelectorAll('.select-level').forEach(input => { input.checked = false; input.indeterminate = false; });
             updateSummary();
         });

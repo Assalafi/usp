@@ -229,11 +229,14 @@ Route::get('/session-history', function () {
 });
 
 Route::get('/register-courses', function (Request $req) {
-    // Get the starting offset from the query parameter (default to 0 if not provided)
-    $offset = request()->input('offset', 0);
+    $session = trim((string) $req->input('session', ''));
+    $faculty = trim((string) $req->input('faculty', ''));
+    $offset = max(0, (int) $req->input('offset', 0));
+    if ($session === '' || $faculty === '' || !DB::table('session')->where('title', $session)->exists()
+        || !DB::table('faculty')->where('code', $faculty)->exists()) {
+        return redirect('/status')->with('error', 'Select a valid faculty and academic session before starting course registration.');
+    }
     $limit = 200;  // Number of records to process per request
-    $faculty = $req->faculty;
-    $session = $req->session;
     // $programs = DB::table('program')->where('faculty', $faculty)->pluck('code')->toArray();
 
     try {
@@ -241,6 +244,16 @@ Route::get('/register-courses', function (Request $req) {
         $totalRecords = DB::table('students')
             ->where(['session_of_entry' => $session, 'faculty' => $faculty])
             ->where('id_no', '!=', 0)
+            ->where(function ($query) {
+                $query->where('level_of_entry', '100')
+                    ->orWhere(function ($legacyQuery) {
+                        $legacyQuery->whereNull('level_of_entry')
+                            ->where(function ($entryQuery) {
+                                $entryQuery->whereNull('mode_of_entry')
+                                    ->orWhereRaw("UPPER(TRIM(mode_of_entry)) <> 'DE'");
+                            });
+                    });
+            })
             ->count();
 
         // If there are no records to process, return a completion message
@@ -252,6 +265,16 @@ Route::get('/register-courses', function (Request $req) {
         $datas = DB::table('students')
             ->where(['session_of_entry' => $session, 'faculty' => $faculty])
             ->where('id_no', '!=', 0)
+            ->where(function ($query) {
+                $query->where('level_of_entry', '100')
+                    ->orWhere(function ($legacyQuery) {
+                        $legacyQuery->whereNull('level_of_entry')
+                            ->where(function ($entryQuery) {
+                                $entryQuery->whereNull('mode_of_entry')
+                                    ->orWhereRaw("UPPER(TRIM(mode_of_entry)) <> 'DE'");
+                            });
+                    });
+            })
             ->select('id', 'username', 'department', 'program', 'id_no', 'structure_id')
             ->orderBy('id')  // Ensure consistent ordering (replace 'id' with your unique column if needed)
             ->skip($offset)
@@ -272,12 +295,23 @@ Route::get('/register-courses', function (Request $req) {
                 ->where(['program' => $rows->program, 'level' => '100', 'type' => 'CORE', 'structure_id' => $rows->structure_id])
                 ->get();
 
+            if ($data->isEmpty()) {
+                \Log::warning('Skipped first-year registration because the programme has no mapped 100-level core courses.', [
+                    'username' => $rows->username,
+                    'program' => $rows->program,
+                    'structure_id' => $rows->structure_id,
+                    'session' => $session,
+                ]);
+                continue;
+            }
+
             DB::table('student_course_registration')->where(['username' => $rows->username, 'session' => $session])->delete();
             foreach ($data as $row) {
                 $datass['username'] = $rows->username;
                 $datass['session'] = $session;
                 $datass['semester'] = $row->semester;
                 $datass['type'] = $row->type;
+                $datass['elective'] = $row->elective ?? null;
                 $datass['code'] = $row->code;
                 $datass['unit'] = $row->unit;
                 $datass['level'] = $row->level;
@@ -347,13 +381,13 @@ Route::get('/register-courses', function (Request $req) {
             </script>
             HTML;
     } catch (QueryException $e) {
-        // Handle database-related errors
-        dd('Database Error: ' . $e->getMessage());
+        \Log::error('Database error during first-year course registration: ' . $e->getMessage());
+        return redirect('/status')->with('error', 'Course registration could not be completed. Please try again or contact support.');
     } catch (\Exception $e) {
-        // Handle other exceptions
-        dd('General Error: ' . $e->getMessage());
+        \Log::error('Error during first-year course registration: ' . $e->getMessage());
+        return redirect('/status')->with('error', 'Course registration could not be completed. Please try again or contact support.');
     }
-});
+})->middleware('role');
 
 Route::get('/subs', function () {
     if (!session()->has('log')) {
@@ -1627,14 +1661,14 @@ Route::get('/school-fees', [RegistrationController::class, 'schoolFees']);
 Route::get('/applicant-fees', [RegistrationController::class, 'applicantFees']);
 Route::post('/cancel-student-payment/{id}', [InvoicesController::class, 'cancelStudentPayment'])->name('student.payment.cancel');
 Route::get('/assign-courses', [RegistrationController::class, 'assignCourses'])->middleware('role');
-Route::post('/add-student-course', [RegistrationController::class, 'add']);
-Route::post('/drop-student-course', [RegistrationController::class, 'drop']);
+Route::post('/add-student-course', [RegistrationController::class, 'add'])->middleware('role');
+Route::post('/drop-student-course', [RegistrationController::class, 'drop'])->middleware('role');
 
 Route::post('/register-elective-course', [StudentCourseRegistrationController::class, 'elective']);
 Route::get('/get-registered-courses', [StudentCourseRegistrationController::class, 'getCourses']);
-Route::get('/register-courses-new-student', [StudentCourseRegistrationController::class, 'registerCoursesNewStudent']);
+Route::get('/register-courses-new-student', [StudentCourseRegistrationController::class, 'registerCoursesNewStudent'])->middleware('role');
 Route::post('/change-semester', [StudentCourseRegistrationController::class, 'changeSemester']);
-Route::post('/registerCoursesManually', [StudentCourseRegistrationController::class, 'registerCoursesManually']);
+Route::post('/registerCoursesManually', [StudentCourseRegistrationController::class, 'registerCoursesManually'])->middleware('role');
 Route::post('/register-my-courses', [StudentCourseRegistrationController::class, 'registerMyCourses']);
 Route::post('/delete-my-course', [StudentCourseRegistrationController::class, 'deleteMyCourse']);
 
@@ -1746,7 +1780,7 @@ Route::get('/process-next-batch/{dept}/{status}', [ApproveResultsController::cla
     ->name('process-next-batch')
     ->middleware('role');
 Route::get('/generate-status', [ApproveResultsController::class, 'generateStatus'])->middleware('role');
-Route::get('/re-register', [StudentCourseRegistrationController::class, 'reRegister']);
+Route::get('/re-register', [StudentCourseRegistrationController::class, 'reRegister'])->middleware('role');
 
 // Change of Course Routes
 use App\Http\Controllers\ChangeOfCourseController;
