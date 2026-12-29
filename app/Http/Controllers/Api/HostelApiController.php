@@ -495,19 +495,27 @@ class HostelApiController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'registration_number' => 'required|string|max:50',
+            // PG sends its configured fee over the signed server-to-server
+            // request. UG continues to use the central hostel setting.
+            'pin_fee' => 'nullable|numeric|min:0',
         ]);
         if ($validator->fails()) {
             return response()->json(['success' => false, 'message' => $validator->errors()->first()], 422);
         }
 
-        $validated = $this->hasHostelPin(trim((string) $request->registration_number), $request->input('school'));
+        $school = strtolower(trim((string) $request->input('school', 'ug')));
+        $validated = $this->hasHostelPin(trim((string) $request->registration_number), $school);
+        $configuredFee = (float) \App\Http\Controllers\SystemSettingsController::get('hostel_pin_fee', 0);
+        $fee = $school === 'pg' && $request->filled('pin_fee')
+            ? (float) $request->input('pin_fee')
+            : $configuredFee;
 
         return response()->json([
             'success' => true,
             'data' => [
                 'validated' => $validated,
                 'payment_required' => !$validated,
-                'fee' => (float) \App\Http\Controllers\SystemSettingsController::get('hostel_pin_fee', 0),
+                'fee' => $fee,
             ],
         ]);
     }
@@ -859,6 +867,7 @@ class HostelApiController extends Controller
             'school' => 'required|in:ug,pg',
             'rrr' => 'required|string|max:64',
             'amount' => 'required|numeric|min:0.01',
+            'pin_fee' => 'nullable|numeric|min:0',
         ]);
         if ($validator->fails()) {
             return response()->json(['success' => false, 'message' => $validator->errors()->first()], 422);
@@ -870,7 +879,10 @@ class HostelApiController extends Controller
         $data = $validator->validated();
         $registration = trim((string) $data['registration_number']);
         $school = strtolower(trim((string) $data['school']));
-        $fee = (float) \App\Http\Controllers\SystemSettingsController::get('hostel_pin_fee', 0);
+        $configuredFee = (float) \App\Http\Controllers\SystemSettingsController::get('hostel_pin_fee', 0);
+        $fee = $school === 'pg' && array_key_exists('pin_fee', $data)
+            ? (float) $data['pin_fee']
+            : $configuredFee;
         if ($fee > 0 && abs($fee - (float) $data['amount']) > 0.009) {
             return response()->json(['success' => false, 'message' => 'The PIN payment amount does not match the configured hostel PIN fee.'], 422);
         }
