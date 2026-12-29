@@ -1718,8 +1718,9 @@ class ApproveResultsController extends Controller
      *
      * Processing is session-scoped, batched, and transactional. Existing
      * registrations are updated only when an exact student/course/session/
-     * semester match exists; ambiguous or missing registrations are reported
-     * instead of being guessed.
+     * semester match exists. Missing registrations are marked F only when
+     * that course has result rows in the same session, level and academic
+     * scope; courses with no result activity are left untouched.
      */
     public function applyApprovedResults(Request $request)
     {
@@ -1813,7 +1814,7 @@ class ApproveResultsController extends Controller
         ];
 
         try {
-            DB::transaction(function () use ($data, $targetSession, $level, &$batchStats) {
+            DB::transaction(function () use ($data, $targetSession, $level, $department, $programCodes, $byDepartment, &$batchStats) {
                 $usernames = $data->pluck('username')->filter()->unique()->values()->all();
                 $registrationKey = function ($username, $code, $semester) {
                     $semester = trim((string) ($semester ?? ''));
@@ -1861,9 +1862,10 @@ class ApproveResultsController extends Controller
                     $batchStats['applied']++;
                 }
 
-                // Reconcile each student and selected level independently. Only
-                // still-awaiting registrations without any uploaded result are
-                // marked F; approved or pending result rows are not deleted.
+                // Reconcile only courses that have an uploaded result in this
+                // same session, level and academic scope. A course with no
+                // result activity in the scope must remain untouched; absence
+                // of an entire course result batch is not evidence of failure.
                 $pendingRegistrations = empty($usernames)
                     ? collect()
                     : DB::table('student_course_registration')
@@ -1881,18 +1883,36 @@ class ApproveResultsController extends Controller
                 }
 
                 $pendingCodes = $pendingRegistrations->pluck('code')->filter()->unique()->values()->all();
-                $existingResultKeys = DB::table('results')
+                $courseResultsQuery = DB::table('results')
                     ->where('session', $targetSession)
-                    ->whereIn('username', $usernames)
-                    ->whereIn('code', $pendingCodes)
-                    ->select('username', 'code')
-                    ->get()
-                    ->mapWithKeys(function ($result) {
-                        return [(string) $result->username . "\0" . (string) $result->code => true];
-                    });
+                    ->where('level', $level)
+                    ->whereIn('code', $pendingCodes);
+                if ($byDepartment) {
+                    $courseResultsQuery->where('department', $department);
+                } else {
+                    $courseResultsQuery->whereIn('program', $programCodes);
+                }
+
+                $courseResults = $courseResultsQuery
+                    ->select('username', 'code', 'semester')
+                    ->get();
+                $existingResultKeys = $courseResults->mapWithKeys(function ($result) {
+                    $key = (string) $result->username . "\0" . (string) $result->code . "\0" . trim((string) ($result->semester ?? ''));
+                    return [$key => true];
+                });
+                $coursesWithResults = $courseResults->mapWithKeys(function ($result) {
+                    $key = (string) $result->code . "\0" . trim((string) ($result->semester ?? ''));
+                    return [$key => true];
+                });
 
                 foreach ($pendingRegistrations as $registration) {
-                    $resultKey = (string) $registration->username . "\0" . (string) $registration->code;
+                    $semester = trim((string) ($registration->semester ?? ''));
+                    $courseKey = (string) $registration->code . "\0" . $semester;
+                    if (!$coursesWithResults->has($courseKey)) {
+                        continue;
+                    }
+
+                    $resultKey = (string) $registration->username . "\0" . (string) $registration->code . "\0" . $semester;
                     if ($existingResultKeys->has($resultKey)) {
                         continue;
                     }

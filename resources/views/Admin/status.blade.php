@@ -778,8 +778,9 @@
                 <div class="modal-body">
                     <div class="alert alert-info small">
                         <strong>What this does:</strong> matches final VC-approved results to the exact student,
-                        course, session and semester registration. Existing result records are not changed.
-                        Missing or unmatched registrations are reported instead of guessed.
+                        course, session and semester registration. A missing student result is marked F only when
+                        that course already has a result in the same session, level and academic scope. If the
+                        course has no result for that session and scope, its registrations are left unchanged.
                     </div>
                     <div class="form-group mb-3">
                         <label for="applySession" class="form-label">Academic session <span class="text-danger">*</span></label>
