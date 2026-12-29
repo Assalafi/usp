@@ -23,8 +23,6 @@ class CheckRoleAccess
         'results',
         'results/upload',
         'approve results',
-        'my-lecture-timetable',
-        'exam timetable',
         'course allocation',
         'corrigenda',
     ];
@@ -236,8 +234,7 @@ class CheckRoleAccess
         // Known admin pages that require roll assignment
         $protectedPages = [
             'faculty', 'department', 'program', 'semester', 'session',
-            'halls', 'hall allocation', 'lecture timetable', 'exam timetable',
-            'ca timetable', 'fees due', 'remita-split-report', 'admin/remita-split-report', 'remita-finance-live', 'admin/remita-finance-live', 'fees type', 'fees master list',
+            'halls', 'hall allocation', 'fees due', 'remita-split-report', 'admin/remita-split-report', 'remita-finance-live', 'admin/remita-finance-live', 'fees type', 'fees master list',
             'students list', 'student id card', 'course allocation',
             'course material', 'attendance', 'assignment', 'student exit',
             'status', 'results', 'results/upload', 'approve results', 'college-results', 'college results', 'program course registration',
@@ -324,9 +321,6 @@ class CheckRoleAccess
             'session',
             'halls',
             'hall allocation',
-            'lecture timetable',
-            'exam timetable',
-            'ca timetable',
             'fees due',
             'fees type',
             'fees master list',

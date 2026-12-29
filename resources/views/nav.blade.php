@@ -46,18 +46,6 @@
             @php $skiplinks[] = '/payment'; @endphp
             @if ($nav_allo == 1)
                 <li class="nav-item">
-                    <a href="/my-lecture-timetable" class="nav-link">
-                        <span class="pcoded-micon"><i class="fas fa-arrow-circle-right"></i></span>
-                        <span class="pcoded-mtext">My Lec. Timetable</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a href="/exam timetable" class="nav-link">
-                        <span class="pcoded-micon"><i class="fas fa-arrow-circle-right"></i></span>
-                        <span class="pcoded-mtext">Exam Timetable</span>
-                    </a>
-                </li>
-                <li class="nav-item">
                     <a href="/course allocation" class="nav-link">
                         <span class="pcoded-micon"><i class="fas fa-arrow-circle-right"></i></span>
                         <span class="pcoded-mtext">Course
@@ -99,8 +87,6 @@
                         '/results',
                         '/corrigenda',
                         '/course allocation',
-                        '/exam timetable',
-                        '/my-lecture-timetable',
                         '/staff-record-update',
                         '/staff-record',
                         '/admin-applicant',
@@ -468,31 +454,6 @@
                     <li class="@if ($page == 'student id card summary') active @endif"><a href="/student-id-card/summary" class="">Production Summary</a></li>
                 </ul>
             </li>
-            <li class="nav-item pcoded-hasmenu @if (
-                $page == 'halls' ||
-                    $page == 'lecture timetable' ||
-                    $page == 'exam timetable' ||
-                    $page == 'ca timetable' ||
-                    $page == 'hall allocation') pcoded-trigger active @endif ">
-                <a href="#!" class="nav-link">
-                    <span class="pcoded-micon"><i class="fas fa-address-card"></i></span>
-                    <span class="pcoded-mtext">Timetable</span>
-                </a>
-                <ul class="pcoded-submenu">
-                    <li class="@if ($page == 'halls') active @endif"><a href="/halls"
-                            class="">Halls</a></li>
-                    <li class="@if ($page == 'hall allocation') active @endif"><a href="/hall allocation"
-                            class="">Hall Allocation</a></li>
-                    <li class="@if ($page == 'lecture timetable') active @endif"><a href="/lecture timetable"
-                            class="">Lecture Timetable</a></li>
-                    {{-- <li class="@if ($page == 'ca timetable') active @endif"><a href="/ca timetable"
-                            class="">CA Timetable</a></li> --}}
-                    <li class="@if ($page == 'exam timetable') active @endif"><a href="/exam timetable"
-                            class="">Exam Timetable</a></li>
-                    {{-- <li class="@if ($page == 'lecturer timetable') active @endif"><a href="#"
-                            class="">View Lecturer Timetable</a></li> --}}
-                </ul>
-            </li>
             {{-- <li class="nav-item">
             <a href="users" class="nav-link">
                 <span class="pcoded-micon"><i class="fas fa-users"></i></span>
@@ -634,7 +595,6 @@
                         <li class="@if (in_array($page, ['developer tasks', 'developer task create', 'developer task show'])) active @endif"><a href="{{ route('developer.tasks.index') }}" class=""><i class="fas fa-list-check me-1"></i>Developer Tasks</a></li>
                     @endif
                     <li class=""><a href="#" class="">Event List</a></li>
-                    <li class=""><a href="#" class="">Academic Calendar</a></li>
                     <li class=""><a href="#" class="">Notice List</a></li>
                     <li class=""><a href="#" class="">Notice Categories</a></li>
                     <li class=""><a href="#" class="">Complaint</a></li>
@@ -745,12 +705,6 @@
             </li>
             @if ($pg == 0)
                 <li class="nav-item">
-                    <a href="/lecture timetable" class="nav-link">
-                        <span class="pcoded-micon"><i class="fas fa-list"></i></span>
-                        <span class="pcoded-mtext">Timetable</span>
-                    </a>
-                </li>
-                <li class="nav-item">
                     <a href="bed space reservations" class="nav-link">
                         <span class="pcoded-micon"><i class="fas fa-bed"></i></span>
                         <span class="pcoded-mtext">Hostel</span>
@@ -787,12 +741,6 @@
                     <a href="/student-result" class="nav-link">
                         <span class="pcoded-micon"><i class="fa fa-file" aria-hidden="true"></i></span>
                         <span class="pcoded-mtext">Results/Status</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a href="#" class="nav-link">
-                        <span class="pcoded-micon"><i class="fa fa-calendar" aria-hidden="true"></i></span>
-                        <span class="pcoded-mtext">Academic Calender</span>
                     </a>
                 </li>
             @endif

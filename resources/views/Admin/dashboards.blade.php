@@ -152,10 +152,9 @@
     ])->filter(fn ($link) => \App\Support\PortalPermission::hasPageAccess($link['url']) || $link['url'] === '/staff-profile');
     if ($assignedCourseCount > 0) {
         $staffQuickLinks = $staffQuickLinks->merge([
-            ['label' => 'My timetable', 'description' => 'View your teaching timetable.', 'icon' => 'fa-calendar-days', 'url' => '/my-lecture-timetable', 'tone' => 'green'],
             ['label' => 'Course results', 'description' => 'Review results for assigned courses.', 'icon' => 'fa-chart-column', 'url' => '/results', 'tone' => 'orange'],
             ['label' => 'Upload results', 'description' => 'Submit a course result spreadsheet.', 'icon' => 'fa-file-arrow-up', 'url' => '/results/upload', 'tone' => 'blue'],
-        ])->filter(fn ($link) => \App\Support\PortalPermission::hasPageAccess($link['url']) || in_array($link['url'], ['/staff-profile', '/my-lecture-timetable'], true));
+        ])->filter(fn ($link) => \App\Support\PortalPermission::hasPageAccess($link['url']) || $link['url'] === '/staff-profile');
     }
 @endphp
 <div class="main-body staff-dashboard-page">
@@ -365,15 +364,13 @@
             <div class="staff-course-list">
                 @foreach ($assignedCourseCards->take(12) as $courseAssignment)
                     @php
-                        $courseLink = strtoupper((string) $courseAssignment->type) === 'MAIN'
-                            ? '/results?code=' . urlencode($courseAssignment->course) . '&session=' . urlencode($currentSession ?: '')
-                            : '/my-lecture-timetable';
+                        $courseLink = '/results?code=' . urlencode($courseAssignment->course) . '&session=' . urlencode($currentSession ?: '');
                     @endphp
                     <a href="{{ url($courseLink) }}" class="staff-course-item">
                         <span class="staff-course-code">{{ $courseAssignment->course }}</span>
                         <span class="staff-course-name">{{ $courseAssignment->course_title ?: 'Course title not available' }}</span>
                         <span class="staff-course-role">{{ strtoupper((string) $courseAssignment->type) === 'MAIN' ? 'Course coordinator' : 'Course lecturer' }}</span>
-                        <i class="fas {{ strtoupper((string) $courseAssignment->type) === 'MAIN' ? 'fa-arrow-up-right-from-square' : 'fa-calendar-days' }}"></i>
+                        <i class="fas fa-arrow-up-right-from-square"></i>
                     </a>
                 @endforeach
             </div>
