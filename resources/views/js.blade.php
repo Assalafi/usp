@@ -627,6 +627,57 @@
                 }, 'All programmes - choose one');
             });
         }
+
+        // Status report filters use the same searchable Select2 controls. Keep
+        // this cascade here (after Select2 is initialized) so option changes
+        // and selections stay synchronized in the UI and in the native fields.
+        var $statusFaculty = $('#facultyf');
+        var $statusDepartment = $('#departmentf');
+        var $statusProgram = $('#programf');
+        if ($statusFaculty.length && $statusDepartment.length && $statusProgram.length) {
+            var statusDepartments = $statusDepartment.find('option').not(':first').clone();
+            var statusPrograms = $statusProgram.find('option').not(':first').clone();
+
+            function statusProgramBelongsToFaculty(option, facultyCode) {
+                var directFaculty = String($(option).data('faculty') || '');
+                if (directFaculty) return directFaculty === facultyCode;
+
+                var departmentCode = String($(option).data('department') || '');
+                return statusDepartments.toArray().some(function(departmentOption) {
+                    return departmentOption.value === departmentCode && String($(departmentOption).data('faculty') || '') === facultyCode;
+                });
+            }
+
+            function replaceStatusOptions($select, $source, predicate, placeholder) {
+                var previous = String($select.val() || '');
+                $select.empty().append($('<option>', { value: '', text: placeholder }));
+                $source.each(function() {
+                    if (predicate(this)) $select.append($(this).clone());
+                });
+                var keepPrevious = previous && $select.find('option').toArray().some(function(option) {
+                    return option.value === previous;
+                });
+                $select.val(keepPrevious ? previous : '').trigger('change.select2');
+            }
+
+            function refreshStatusCascade() {
+                var facultyCode = String($statusFaculty.val() || '');
+                replaceStatusOptions($statusDepartment, statusDepartments, function(option) {
+                    return !facultyCode || String($(option).data('faculty') || '') === facultyCode;
+                }, 'All departments');
+
+                var departmentCode = String($statusDepartment.val() || '');
+                replaceStatusOptions($statusProgram, statusPrograms, function(option) {
+                    var matchesFaculty = !facultyCode || statusProgramBelongsToFaculty(option, facultyCode);
+                    var matchesDepartment = !departmentCode || String($(option).data('department') || '') === departmentCode;
+                    return matchesFaculty && matchesDepartment;
+                }, 'Choose a programme');
+            }
+
+            $statusFaculty.off('.statusCascade').on('change.statusCascade select2:select.statusCascade select2:clear.statusCascade', refreshStatusCascade);
+            $statusDepartment.off('.statusCascade').on('change.statusCascade select2:select.statusCascade select2:clear.statusCascade', refreshStatusCascade);
+            refreshStatusCascade();
+        }
         //alert('hello');
     });
 </script>

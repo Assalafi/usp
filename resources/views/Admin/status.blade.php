@@ -673,51 +673,6 @@
         </section>
     </main>
 </div>
-<script>
-    (function () {
-        const faculty = document.getElementById('facultyf');
-        const department = document.getElementById('departmentf');
-        const program = document.getElementById('programf');
-        if (!faculty || !department || !program) return;
-
-        const allDepartments = Array.from(department.options).slice(1).map(option => option.cloneNode(true));
-        const allPrograms = Array.from(program.options).slice(1).map(option => option.cloneNode(true));
-        const departmentPlaceholder = department.options[0].cloneNode(true);
-        const programPlaceholder = program.options[0].cloneNode(true);
-        const refreshSelect = select => {
-            if (window.jQuery && jQuery.fn.select2 && jQuery(select).hasClass('select2-hidden-accessible')) {
-                jQuery(select).trigger('change.select2');
-            }
-        };
-        const filterOptions = () => {
-            const facultyCode = faculty.value;
-            const previousDepartment = department.value;
-            department.replaceChildren(departmentPlaceholder.cloneNode(true));
-            allDepartments.filter(option => !facultyCode || option.dataset.faculty === facultyCode)
-                .forEach(option => department.add(option.cloneNode(true)));
-            if (allDepartments.some(option => option.value === previousDepartment && (!facultyCode || option.dataset.faculty === facultyCode))) {
-                department.value = previousDepartment;
-            }
-
-            const activeDepartment = department.value;
-            const previousProgram = program.value;
-            program.replaceChildren(programPlaceholder.cloneNode(true));
-            allPrograms.filter(option => {
-                const facultyMismatch = facultyCode && option.dataset.faculty !== facultyCode;
-                const departmentMismatch = activeDepartment && option.dataset.department !== activeDepartment;
-                return !facultyMismatch && !departmentMismatch;
-            }).forEach(option => program.add(option.cloneNode(true)));
-            if (allPrograms.some(option => option.value === previousProgram && (!facultyCode || option.dataset.faculty === facultyCode) && (!activeDepartment || option.dataset.department === activeDepartment))) {
-                program.value = previousProgram;
-            }
-            refreshSelect(department);
-            refreshSelect(program);
-        };
-
-        faculty.addEventListener('change', filterOptions);
-        department.addEventListener('change', filterOptions);
-    })();
-</script>
 <!-- [ Main Content ] end -->
 </div>
 <!-- Show modal content -->
