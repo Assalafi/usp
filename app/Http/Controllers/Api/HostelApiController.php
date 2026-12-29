@@ -43,13 +43,16 @@ class HostelApiController extends Controller
     {
         $registrationNumber = trim($registrationNumber);
         if ($registrationNumber === '') return false;
-        if (DB::table('hostel_pin')->where('username', $registrationNumber)->exists()) return true;
+        $normalizedSchool = strtolower(trim((string) $school));
+        // PG access is payment-only. Legacy Student Affairs PIN rows belong to
+        // the UG workflow and must not unlock a postgraduate reservation.
+        if ($normalizedSchool !== 'pg' && DB::table('hostel_pin')->where('username', $registrationNumber)->exists()) return true;
         if (!\Illuminate\Support\Facades\Schema::hasTable('hostel_pin_payments')) return false;
 
         return DB::table('hostel_pin_payments')
             ->where('registration_number', $registrationNumber)
             ->where('status', 'paid')
-            ->when($school, fn ($query) => $query->where('school', strtolower(trim($school))))
+            ->when($normalizedSchool !== '', fn ($query) => $query->where('school', $normalizedSchool))
             ->exists();
     }
 
