@@ -274,10 +274,39 @@ document.addEventListener('DOMContentLoaded', function () {
                     <div class="card-body">
                         <!-- Details View Start -->
                         @csrf
+                        <p class="modal-body-note">Choose the academic location for every course in this file. These selections override the Faculty, Department and Programme columns in the spreadsheet.</p>
+                        <div class="form-group">
+                            <label for="importFaculty">Faculty / college <span class="required-mark">*</span></label>
+                            <select class="form-control searchable-select course-import-faculty" data-placeholder="All faculties - choose one" name="faculty" id="importFaculty" required>
+                                <option value="">All faculties — choose one</option>
+                                @foreach (($importFaculties ?? collect()) as $row)
+                                    <option value="{{ $row->code }}">{{ $row->title }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="importDepartment">Department <span class="required-mark">*</span></label>
+                            <select class="form-control searchable-select course-import-department" data-placeholder="All departments - choose one" name="department" id="importDepartment" required>
+                                <option value="">All departments — choose one</option>
+                                @foreach (($importDepartments ?? collect()) as $row)
+                                    <option value="{{ $row->code }}" data-faculty="{{ $row->faculty }}">{{ $row->title }} ({{ $row->code }})</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="importProgram">Programme <span class="required-mark">*</span></label>
+                            <select class="form-control searchable-select course-import-program" data-placeholder="All programmes - choose one" name="program" id="importProgram" required>
+                                <option value="">All programmes — choose one</option>
+                                @foreach (($importPrograms ?? collect()) as $row)
+                                    <option value="{{ $row->code }}" data-faculty="{{ $row->faculty }}" data-department="{{ $row->department }}">{{ $row->title }} ({{ $row->code }})</option>
+                                @endforeach
+                            </select>
+                            <small class="form-hint">Each imported course will be assigned to this programme.</small>
+                        </div>
                         <div class="form-group">
                             <label for="file">Course spreadsheet <span class="required-mark">*</span></label>
                             <input type="file" name="file" id="file" accept=".xlsx, .xls" class="form-control" required>
-                            <small class="form-hint">Use the official course template. Existing course codes are checked before importing.</small>
+                            <small class="form-hint">Keep course details in columns A–G. Columns H–J (faculty, department and programme) are ignored. Matching course codes are updated; new codes are added.</small>
                         </div>
                         <!-- Details View End -->
                     <div class="course-form-actions"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-success"><i class="fas fa-upload"></i> Import courses</button></div>
@@ -288,6 +317,141 @@ document.addEventListener('DOMContentLoaded', function () {
         </div>
     </div>
 </div>
+
+<script>
+    (function ($) {
+        if (!$) return;
+
+        var $faculty = $('#importFaculty');
+        var $department = $('#importDepartment');
+        var $program = $('#importProgram');
+        if (!$faculty.length || !$department.length || !$program.length) return;
+        if ($faculty[0].dataset.courseCascadeBound === '1') return;
+        $faculty[0].dataset.courseCascadeBound = '1';
+
+        var departmentOptions = $department.find('option').not(':first').clone();
+        var programOptions = $program.find('option').not(':first').clone();
+
+        function refreshSearchable($select) {
+            $select.trigger('change.select2');
+        }
+
+        function rebuild($select, $source, predicate, emptyLabel) {
+            var currentValue = $select.val();
+            $select.empty().append($('<option>', { value: '', text: emptyLabel }));
+            $source.each(function () {
+                var $option = $(this);
+                if (predicate($option)) $select.append($option.clone());
+            });
+            if ($select.find('option[value="' + currentValue + '"]').length) {
+                $select.val(currentValue);
+            } else {
+                $select.val('');
+            }
+            refreshSearchable($select);
+        }
+
+        function programMatchesFaculty($option, facultyCode) {
+            if (!facultyCode) return true;
+            if (String($option.data('faculty') || '') === facultyCode) return true;
+            var programDepartment = String($option.data('department') || '');
+            return departmentOptions.toArray().some(function (departmentOption) {
+                return String($(departmentOption).val() || '') === programDepartment
+                    && String($(departmentOption).data('faculty') || '') === facultyCode;
+            });
+        }
+
+        $faculty.on('change select2:select select2:clear', function () {
+            var facultyCode = String($(this).val() || '');
+            rebuild($department, departmentOptions, function ($option) {
+                return !facultyCode || String($option.data('faculty') || '') === facultyCode;
+            }, 'All departments — choose one');
+            rebuild($program, programOptions, function ($option) {
+                return programMatchesFaculty($option, facultyCode);
+            }, 'All programmes — choose one');
+        });
+
+        $department.on('change select2:select select2:clear', function () {
+            var departmentCode = String($(this).val() || '');
+            var facultyCode = String($faculty.val() || '');
+            rebuild($program, programOptions, function ($option) {
+                var matchesDepartment = !departmentCode || String($option.data('department') || '') === departmentCode;
+                var matchesFaculty = !facultyCode || String($option.data('faculty') || '') === facultyCode || (departmentCode && matchesDepartment);
+                return matchesFaculty && matchesDepartment;
+            }, 'All programmes — choose one');
+        });
+    })(window.jQuery);
+</script>
+
+<script>
+    (function () {
+        function initCourseImportCascade() {
+            var faculty = document.getElementById('importFaculty');
+            var department = document.getElementById('importDepartment');
+            var program = document.getElementById('importProgram');
+            if (!faculty || !department || !program || faculty.dataset.courseCascadeBound === '1') return;
+            faculty.dataset.courseCascadeBound = '1';
+
+            var departmentOptions = Array.from(department.options).slice(1).map(function (option) { return option.cloneNode(true); });
+            var programOptions = Array.from(program.options).slice(1).map(function (option) { return option.cloneNode(true); });
+
+            function refresh(select) {
+                if (window.jQuery && window.jQuery.fn && window.jQuery(select).hasClass('select2-hidden-accessible')) {
+                    window.jQuery(select).trigger('change.select2');
+                } else {
+                    select.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            }
+
+            function rebuild(select, source, matches, prompt) {
+                var previousValue = select.value;
+                select.replaceChildren(new Option(prompt, ''));
+                source.forEach(function (option) {
+                    if (matches(option)) select.add(option.cloneNode(true));
+                });
+                select.value = Array.from(select.options).some(function (option) { return option.value === previousValue; }) ? previousValue : '';
+                refresh(select);
+            }
+
+            function programMatchesFaculty(option, facultyCode) {
+                if (!facultyCode || option.dataset.faculty === facultyCode) return true;
+                return departmentOptions.some(function (departmentOption) {
+                    return departmentOption.value === option.dataset.department && departmentOption.dataset.faculty === facultyCode;
+                });
+            }
+
+            ['change', 'select2:select', 'select2:clear'].forEach(function (eventName) {
+                faculty.addEventListener(eventName, function () {
+                var facultyCode = faculty.value;
+                rebuild(department, departmentOptions, function (option) {
+                    return !facultyCode || option.dataset.faculty === facultyCode;
+                }, 'All departments - choose one');
+                rebuild(program, programOptions, function (option) {
+                    return programMatchesFaculty(option, facultyCode);
+                }, 'All programmes - choose one');
+                });
+            });
+
+            ['change', 'select2:select', 'select2:clear'].forEach(function (eventName) {
+                department.addEventListener(eventName, function () {
+                var facultyCode = faculty.value;
+                var departmentCode = department.value;
+                rebuild(program, programOptions, function (option) {
+                    var matchesDepartment = !departmentCode || option.dataset.department === departmentCode;
+                    var matchesFaculty = !facultyCode || option.dataset.faculty === facultyCode || (departmentCode && matchesDepartment);
+                    return matchesFaculty && matchesDepartment;
+                }, 'All programmes - choose one');
+                });
+            });
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initCourseImportCascade, { once: true });
+        } else {
+            initCourseImportCascade();
+        }
+    })();
+</script>
 
 <!-- Show modal content -->
 <div id="create" class="modal fade course-modal" tabindex="-1" role="dialog" aria-labelledby="createCourseLabel" aria-hidden="true">

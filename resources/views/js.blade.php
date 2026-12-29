@@ -576,6 +576,57 @@
                 width: '100%'
             });
         });
+
+        var $importFaculty = $('#importFaculty');
+        var $importDepartment = $('#importDepartment');
+        var $importProgram = $('#importProgram');
+        if ($importFaculty.length && $importDepartment.length && $importProgram.length) {
+            var importDepartments = $importDepartment.find('option').not(':first').clone();
+            var importPrograms = $importProgram.find('option').not(':first').clone();
+
+            function replaceImportOptions($select, $source, predicate, prompt) {
+                var previous = $select.val();
+                $select.empty().append($('<option>', { value: '', text: prompt }));
+                $source.each(function() {
+                    if (predicate($(this))) $select.append($(this).clone());
+                });
+                if (!$select.find('option').filter(function() { return this.value === previous; }).length) previous = '';
+                $select.val(previous).trigger('change.select2');
+            }
+
+            function departmentBelongsToFaculty(departmentCode, facultyCode) {
+                return importDepartments.toArray().some(function(option) {
+                    return option.value === departmentCode && String($(option).data('faculty') || '') === facultyCode;
+                });
+            }
+
+            var lastImportFaculty = $importFaculty.val() || '';
+            var lastImportDepartment = $importDepartment.val() || '';
+            $(document).on('select2:select select2:clear change.courseImport', '#importFaculty', function() {
+                var facultyCode = String($importFaculty.val() || '');
+                if (facultyCode === lastImportFaculty) return;
+                lastImportFaculty = facultyCode;
+                lastImportDepartment = '';
+                replaceImportOptions($importDepartment, importDepartments, function(option) {
+                    return !facultyCode || String(option.data('faculty') || '') === facultyCode;
+                }, 'All departments - choose one');
+                replaceImportOptions($importProgram, importPrograms, function(option) {
+                    return !facultyCode || String(option.data('faculty') || '') === facultyCode || departmentBelongsToFaculty(String(option.data('department') || ''), facultyCode);
+                }, 'All programmes - choose one');
+            });
+
+            $(document).on('select2:select select2:clear change.courseImport', '#importDepartment', function() {
+                var facultyCode = String($importFaculty.val() || '');
+                var departmentCode = String($importDepartment.val() || '');
+                if (departmentCode === lastImportDepartment) return;
+                lastImportDepartment = departmentCode;
+                replaceImportOptions($importProgram, importPrograms, function(option) {
+                    var matchesDepartment = !departmentCode || String(option.data('department') || '') === departmentCode;
+                    var matchesFaculty = !facultyCode || String(option.data('faculty') || '') === facultyCode || (departmentCode && matchesDepartment);
+                    return matchesDepartment && matchesFaculty;
+                }, 'All programmes - choose one');
+            });
+        }
         //alert('hello');
     });
 </script>

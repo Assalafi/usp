@@ -100,6 +100,21 @@ class CourseController extends Controller
                 ->orderBy('title')
                 ->get());
         }
+        $data['importFaculties'] = $data['faculty'];
+        $data['importDepartments'] = DB::table('department')
+            ->when($isRestrictedFaculty && session('faculty'), function ($query) {
+                $query->where('faculty', session('faculty'));
+            })
+            ->select('code', 'title', 'faculty')
+            ->orderBy('title')
+            ->get();
+        $data['importPrograms'] = DB::table('program')
+            ->when($isRestrictedFaculty && session('faculty'), function ($query) {
+                $query->where('faculty', session('faculty'));
+            })
+            ->select('code', 'title', 'department', 'faculty')
+            ->orderBy('title')
+            ->get();
         $data['filterDepartments'] = $filters['faculty'] !== ''
             ? DB::table('department')->where('faculty', $filters['faculty'])->select('code', 'title')->orderBy('title')->get()
             : collect();
@@ -162,19 +177,45 @@ class CourseController extends Controller
 
     public function upload(Request $request)
     {
-    if(!session()->has('log')){return redirect('/');}
-        $request->validate([
+        if (!session()->has('log')) {
+            return redirect('/');
+        }
+
+        $validated = $request->validate([
             'file' => 'required|file|mimes:xlsx,xls',
+            'faculty' => 'required|string|exists:faculty,code',
+            'department' => 'required|string|exists:department,code',
+            'program' => 'required|string|exists:program,code',
         ]);
+
+        if (in_array(session('appointment'), ['HOD', 'DEAN'], true)
+            && (string) $validated['faculty'] !== (string) session('faculty')) {
+            return redirect()->back()->withInput()->with('error', 'You can only import courses for your assigned faculty or college.');
+        }
+
+        $context = [
+            'faculty' => strtoupper($validated['faculty']),
+            'department' => strtoupper($validated['department']),
+            'program' => strtoupper($validated['program']),
+        ];
+        $contextError = $this->academicContextError($context);
+        if ($contextError) {
+            return redirect()->back()->withInput()->with('error', $contextError);
+        }
 
         if ($request->hasFile('file')) {
             $file = $request->file('file');
 
-            // Load the uploaded file using Maatwebsite/Excel
-            $import = new CourseImport();
-            Excel::import($import, $file);
+            $import = new CourseImport($context);
+            try {
+                DB::transaction(function () use ($import, $file): void {
+                    Excel::import($import, $file);
+                });
+            } catch (\Throwable $exception) {
+                report($exception);
+                return redirect()->back()->withInput()->with('error', 'The spreadsheet could not be imported. Check that it follows the course template and that each course row is complete.');
+            }
 
-            // Now, $data contains all the rows from the Excel file with non-empty emails
             return redirect()->back()->with('success', 'File imported successfully.');
         }
 
