@@ -697,12 +697,6 @@
                     <span class="pcoded-mtext">Change of Course</span>
                 </a>
             </li>
-            <li class="nav-item">
-                <a href="/siwes" class="nav-link">
-                    <span class="pcoded-micon"><i class="fas fa-briefcase"></i></span>
-                    <span class="pcoded-mtext">SIWES</span>
-                </a>
-            </li>
             @if ($pg == 0)
                 <li class="nav-item">
                     <a href="bed space reservations" class="nav-link">
