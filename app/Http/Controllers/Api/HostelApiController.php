@@ -339,8 +339,12 @@ class HostelApiController extends Controller
                     return response()->json(['success' => false, 'message' => 'The student’s gender does not match this bed space.'], 422);
                 }
 
-                if (!$this->hasHostelPin($registration, $data['recipient_source'] === 'pg' ? 'pg' : 'ug')) {
-                    return response()->json(['success' => false, 'message' => 'This student must complete the hostel PIN payment before a bed can be allocated.'], 422);
+                // PG students must have paid the PG PIN before receiving an
+                // allocation. UG students may be assigned a PG-reserved space
+                // by PG administration first; their own portal remains locked
+                // until the PG PIN payment is confirmed.
+                if ($data['recipient_source'] === 'pg' && !$this->hasHostelPin($registration, 'pg')) {
+                    return response()->json(['success' => false, 'message' => 'This postgraduate student must complete the PG hostel PIN payment before a bed can be allocated.'], 422);
                 }
 
                 $existing = DB::table('hostel')->where('occupant', $registration)->where('status', 1)->lockForUpdate()->first();
@@ -359,6 +363,7 @@ class HostelApiController extends Controller
                 return response()->json(['success' => true, 'message' => 'The PG reserved space was allocated successfully.', 'data' => [
                     'id' => (int) $bed->id, 'hall' => $bed->hall, 'block' => $bed->block, 'room' => (int) $bed->room, 'bed' => (int) $bed->bed,
                     'occupant' => $registration, 'recipient_name' => $data['recipient_name'], 'status' => 'occupied',
+                    'pin_validated' => $data['recipient_source'] === 'pg' ? true : $this->hasHostelPin($registration, 'pg'),
                 ]]);
             });
         } catch (\Throwable $e) {
