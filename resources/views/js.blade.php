@@ -336,9 +336,12 @@
     $(document).on('change', '.faculty', function() {
         let _url = '/department ajax';
         var faculty1 = this.value;
-        program = this.lang;
-        department = this.lang;
-        faculty = this.lang;
+        const scope = this.lang;
+        program = scope;
+        department = scope;
+        faculty = scope;
+        $("#department" + scope).html('<option value="all">Loading departments…</option>');
+        $("#program" + scope).html('<option value="all">Select Department First</option>');
         //alert(this.lang);
         // mainbody.style.display = "none";
         // wait.style.display = "block";
@@ -351,9 +354,12 @@
             },
             success: function(data) {
                 //swal("Oops!!!", "You Must Select SHOP", "error");
-                $("#department" + department).html(data);
+                $("#department" + scope).html(data);
                 // mainbody.style.display = "block";
                 // wait.style.display = "none";
+            },
+            error: function() {
+                $("#department" + scope).html('<option value="all">Unable to load departments. Select the faculty again.</option>');
             }
 
         });
@@ -364,7 +370,10 @@
     $(document).on('change', '.department', function() {
         let _url = '/program ajax';
         var dept = this.value;
-        var faculty1 = document.getElementById('faculty' + faculty).value;
+        const scope = this.lang;
+        var facultyInput = document.getElementById('faculty' + scope);
+        var faculty1 = facultyInput ? facultyInput.value : '';
+        $("#program" + scope).html('<option value="all">Loading programmes…</option>');
         // mainbody.style.display = "none";
         // wait.style.display = "block";
         //swal("Oops!!!", dept, "error");
@@ -377,7 +386,10 @@
                 _token: _token
             },
             success: function(data) {
-                $("#program" + program).html(data);
+                $("#program" + scope).html(data);
+            },
+            error: function() {
+                $("#program" + scope).html('<option value="all">Unable to load programmes. Select the department again.</option>');
             }
 
         });

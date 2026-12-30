@@ -212,6 +212,10 @@ class ProgramController extends Controller
     public function departmentAjax(Request $req)
     {
         if(!session()->has('log')){return redirect('/');}
+        // Staff may reach a page through a delegated permission before a
+        // matching scope row exists. Keep the cascade response valid instead
+        // of throwing an undefined-variable error in that case.
+        $data = collect();
         if(session('accType') == 'Admin' || session('appointment') == 'HOD' || session('appointment') == 'DEAN' || session('appointment') == 'VC' || session('unit') == 'COURSE SYSTEM'){
             if(session('appointment') == 'HOD'){
                 $data = DB::table('department')->select('code','title')->where(['faculty' => $req -> faculty, 'code' => session('department')])->orderBy('title', 'asc')->get();
@@ -243,6 +247,10 @@ class ProgramController extends Controller
     public function programAjax(Request $req)
     {
         if(!session()->has('log')){return redirect('/');}
+        // A staff account can have an empty or incomplete scope list. Return
+        // the standard placeholder in that case so selecting a department
+        // never fails with an undefined-variable server error.
+        $data = collect();
         if(session('accType') == 'Admin' || session('appointment') == 'HOD' || session('appointment') == 'DEAN' || session('appointment') == 'VC' || session('unit') == 'COURSE SYSTEM'){
             $data = DB::table('program')->select('code','title')->where(['faculty' => $req -> faculty, 'department' => $req -> dept, 'status' => '1'])->orderBy('title', 'asc')->get();
         }else{
