@@ -10,7 +10,7 @@ class PgHostelPinFee
     public function get(): ?float
     {
         $url = trim((string) config('app.pg_hostel_pin_fee_api_url', ''));
-        $key = trim((string) config('app.pg_profile_api_key', ''));
+        $key = trim((string) (config('app.pg_profile_api_key') ?: config('app.hostel_api_key', '')));
         if ($url === '' || $key === '') {
             return null;
         }

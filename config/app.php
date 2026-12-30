@@ -60,7 +60,10 @@ return [
     'sbrs_profile_api_url' => env('SBRS_PROFILE_API_URL', 'https://sbrs.umstad.online/internal/hostel/student'),
     'sbrs_profile_api_key' => env('SBRS_PROFILE_API_KEY', env('HOSTEL_API_KEY')),
     'pg_profile_api_url' => env('PG_PROFILE_API_URL', 'https://pg.umstad.online/internal/hostel/student'),
-    'pg_profile_api_key' => env('PG_PROFILE_API_KEY', env('HOSTEL_API_KEY')),
+    // Treat an explicitly blank per-service key like an unset key. This keeps
+    // PG profile and hostel fee lookups using the shared integration key when
+    // deployments define PG_PROFILE_API_KEY= without a value.
+    'pg_profile_api_key' => env('PG_PROFILE_API_KEY') ?: env('HOSTEL_API_KEY'),
     'pg_hostel_pin_fee_api_url' => env('PG_HOSTEL_PIN_FEE_API_URL', 'https://pg.umstad.online/internal/hostel/pin-fee'),
 
     /*
