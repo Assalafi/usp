@@ -334,6 +334,11 @@
     var sub_committee;
     var members;
     $(document).on('change', '.faculty', function() {
+        const studentListCascade = this.dataset.cascade === 'student-list';
+        if (studentListCascade) {
+            $(this).trigger('student-list:faculty-change');
+            return;
+        }
         let _url = '/department ajax';
         var faculty1 = this.value;
         const scope = this.lang;
@@ -368,6 +373,11 @@
     });
 
     $(document).on('change', '.department', function() {
+        const studentListCascade = this.dataset.cascade === 'student-list';
+        if (studentListCascade) {
+            $(this).trigger('student-list:department-change');
+            return;
+        }
         let _url = '/program ajax';
         var dept = this.value;
         const scope = this.lang;
@@ -396,6 +406,53 @@
 
         //window.location.href='/products';
     });
+
+    // The student list has a large, stable academic catalogue. Keep its
+    // department/program cascade local so it does not depend on a second AJAX
+    // request (and remains available for every user who can open this page).
+    (function bindStudentListCascade() {
+        var $faculty = $('#facultyf[data-cascade="student-list"]');
+        var $department = $('#departmentf[data-cascade="student-list"]');
+        var $program = $('#programf');
+        if (!$faculty.length || !$department.length || !$program.length) return;
+
+        var allDepartments = $department.find('option').not(':first').clone();
+        var allPrograms = $program.find('option').not(':first').clone();
+
+        function replaceOptions($select, source, matches, label, selectedValue) {
+            $select.empty().append($('<option>', { value: '', text: label }));
+            source.each(function() {
+                if (matches(this)) $select.append($(this).clone());
+            });
+            var exists = selectedValue && $select.find('option').toArray().some(function(option) {
+                return option.value === selectedValue;
+            });
+            $select.val(exists ? selectedValue : '');
+        }
+
+        function refresh(changed) {
+            var facultyCode = String($faculty.val() || '');
+            var departmentCode = String($department.val() || '');
+            var previousDepartment = changed === 'faculty' ? '' : departmentCode;
+            var previousProgram = changed ? '' : String($program.val() || '');
+
+            replaceOptions($department, allDepartments, function(option) {
+                return !facultyCode || String($(option).data('faculty') || '') === facultyCode;
+            }, 'All departments', previousDepartment);
+
+            departmentCode = String($department.val() || '');
+            replaceOptions($program, allPrograms, function(option) {
+                var optionFaculty = String($(option).data('faculty') || '');
+                var optionDepartment = String($(option).data('department') || '');
+                return (!facultyCode || optionFaculty === facultyCode) &&
+                    (!departmentCode || optionDepartment === departmentCode);
+            }, 'All programmes', previousProgram);
+        }
+
+        $faculty.on('student-list:faculty-change', function() { refresh('faculty'); });
+        $department.on('student-list:department-change', function() { refresh('department'); });
+        refresh('');
+    })();
 
     $(document).on('change', '.program', function() {
         let _url = '/course ajax';

@@ -32,7 +32,7 @@
                             <div class="row gx-2">
                                 <div class="form-group col-md-2 facultyAction">
                                     <label for="facultyf">Faculty <span>*</span></label>
-                                    <select class="form-control faculty" lang="f" name="faculty" id="facultyf">
+                                    <select class="form-control faculty" lang="f" name="faculty" id="facultyf" data-cascade="student-list">
                                         <option value="">Select Option</option>
                                         @foreach ($faculty as $roww)
                                             <option value="{{ $roww->code }}">{{ $roww->code }}:
@@ -42,15 +42,21 @@
                                 </div>
                                 <div class="form-group col-md-2 departmentAction">
                                     <label for="departmentf">Department</label>
-                                    <select class="form-control department" lang="f" id="departmentf"
+                                    <select class="form-control department" lang="f" id="departmentf" data-cascade="student-list"
                                         name="department">
-                                        <option value="">Select Faculty First</option>
+                                        <option value="">All departments</option>
+                                        @foreach (($cascadeDepartments ?? collect()) as $departmentOption)
+                                            <option value="{{ $departmentOption->code }}" data-faculty="{{ $departmentOption->faculty }}">{{ $departmentOption->code }}: {{ $departmentOption->title }}</option>
+                                        @endforeach
                                     </select>
                                 </div>
                                 <div class="form-group col-md-2 programAction">
                                     <label for="programf">Program</label>
                                     <select class="form-control" id="programf" lang="f" name="program">
-                                        <option value="">Select Department First</option>
+                                        <option value="">All programmes</option>
+                                        @foreach (($cascadePrograms ?? collect()) as $programOption)
+                                            <option value="{{ $programOption->code }}" data-faculty="{{ $programOption->faculty }}" data-department="{{ $programOption->department }}">{{ $programOption->code }}: {{ $programOption->title }}</option>
+                                        @endforeach
                                     </select>
                                 </div>
                                 <div class="form-group col-md-1 levelAction">

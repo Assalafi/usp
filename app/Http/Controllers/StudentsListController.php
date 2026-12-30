@@ -68,6 +68,16 @@ class StudentsListController extends Controller
             $data['data'] = DB::table('students')->select('students.*')->where('students.status', 1)->where(['level_of_entry' => '900'])->orderBy('fullname', 'ASC')->paginate(100)->withQueryString();
         }
             $data['faculty'] = DB::table('faculty')->where(['status' => '1'])->select('code', 'title')->orderBy('title', 'ASC')->get();
+            $data['cascadeDepartments'] = DB::table('department')
+                ->where('status', '1')
+                ->select('code', 'title', 'faculty')
+                ->orderBy('title', 'ASC')
+                ->get();
+            $data['cascadePrograms'] = DB::table('program')
+                ->where('status', '1')
+                ->select('code', 'title', 'faculty', 'department')
+                ->orderBy('title', 'ASC')
+                ->get();
             $data['fees_type'] = DB::table('fees_type')->where(['status' => '1'])->select('title')->orderBy('title', 'ASC')->get();
             $data['session'] = DB::table('session')->where(['status' => '1'])->select('title')->orderBy('title', 'ASC')->get();
             $data['sessions'] = DB::table('session')->orderBy('title', 'DESC')->get();
