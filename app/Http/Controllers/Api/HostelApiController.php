@@ -65,6 +65,7 @@ class HostelApiController extends Controller
             'hall' => 'nullable|string|max:120',
             'block' => 'nullable|string|max:120',
             'room' => 'nullable|integer|min:1',
+            'bed_id' => 'nullable|integer|min:1',
             'status' => 'nullable|in:all,available,occupied',
             'search' => 'nullable|string|max:100',
             'space_type' => 'nullable|in:all,online,reserved,new',
@@ -98,6 +99,7 @@ class HostelApiController extends Controller
             ->when(!empty($input['hall']), fn ($q) => $q->where('h.hall', $input['hall']))
             ->when(!empty($input['block']), fn ($q) => $q->where('h.block', $input['block']))
             ->when(isset($input['room']), fn ($q) => $q->where('h.room', (int) $input['room']))
+            ->when(isset($input['bed_id']), fn ($q) => $q->where('h.id', (int) $input['bed_id']))
             ->when(($input['status'] ?? 'all') === 'available', fn ($q) => $q->where('h.status', 0))
             ->when(($input['status'] ?? 'all') === 'occupied', fn ($q) => $q->where('h.status', 1))
             ->when(!empty($input['search']), function ($q) use ($input) {
@@ -140,6 +142,10 @@ class HostelApiController extends Controller
                     'occupant' => $occupant !== '' ? $occupant : null,
                     'recipient_source' => $occupant === '' ? null : ($isPg ? 'pg' : 'ug'),
                     'recipient_name' => $occupant === '' ? null : ($isPg ? null : ($row->ug_name ?: 'UG student')),
+                    'faculty' => $isPg ? null : (string) ($row->ug_faculty ?? ''),
+                    'department' => $isPg ? null : (string) ($row->ug_department ?? ''),
+                    'programme' => $isPg ? null : (string) ($row->ug_program ?? ''),
+                    'level' => $isPg ? null : (string) ($row->ug_level ?? ''),
                     'new_student' => !$isPg && $occupant !== '' && $currentSession !== '' && trim((string) ($row->ug_entry_session ?? '')) === $currentSession,
                     'payment_status' => $occupant === '' ? null : ((int) $row->hostel_payment === 1 ? 'confirmed' : 'pending'),
                     'payment_method' => $row->payment_method,
