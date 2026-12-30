@@ -70,6 +70,7 @@ foreach ($users as $row) {
     $isPgPermit = $externalSchool === 'PG' || $isPgBed;
     $permitDivision = $isPgPermit ? 'College of Postgraduate Studies' : 'STUDENT AFFAIRS DIVISION';
     $category = $external ? ($isPgPermit ? 'Postgraduate' : 'SBRS / Remedial') : ($isPgPermit ? 'Postgraduate' : 'Undergraduate');
+    $permitSignatoryData = is_array($permitSignatory ?? null) ? $permitSignatory : [];
     $genderKey = strtoupper(trim($gender));
     $genderLabel = in_array($genderKey, ['M', 'MALE', '1'], true)
         ? 'Male'
@@ -284,17 +285,53 @@ foreach ($users as $row) {
     $pdf->SetTextColor(103, 111, 118);
     $pdf->Cell(58, 4, 'AUTHORISED BY', 0, 1, 'C');
     $signature = $asset('uploads/sign2.png');
-    $pdf->Image($signature, 138, 212, 42, 9, 'PNG');
+    $signatureType = 'PNG';
+    if ($isPgPermit) {
+        $signature = null;
+        $signatureType = null;
+        $signatureBytes = base64_decode((string) ($permitSignatoryData['signature_base64'] ?? ''), true);
+        $signatureMime = strtolower(trim((string) ($permitSignatoryData['signature_mime'] ?? '')));
+        if ($signatureBytes !== false && strlen($signatureBytes) > 0 && strlen($signatureBytes) <= 1024 * 1024
+            && in_array($signatureMime, ['image/jpeg', 'image/png'], true)) {
+            $temporarySignature = tempnam(sys_get_temp_dir(), 'hostel_signatory_');
+            if ($temporarySignature !== false && file_put_contents($temporarySignature, $signatureBytes) !== false
+                && @getimagesize($temporarySignature)) {
+                $signature = $temporarySignature;
+                $signatureType = $signatureMime === 'image/png' ? 'PNG' : 'JPG';
+                $temporaryPhotoPaths[] = $temporarySignature;
+            }
+        }
+    }
+    if ($signature) {
+        $pdf->Image($signature, 138, 212, 42, 9, $signatureType);
+    }
     $pdf->SetDrawColor(92, 101, 108);
     $pdf->Line(136, 222, 182, 222);
     $pdf->SetXY(130, 224);
-    $pdf->SetFont('helvetica', 'B', 7.8);
+    $signatoryName = $isPgPermit
+        ? trim((string) ($permitSignatoryData['name'] ?? ''))
+        : 'Prof. Amadu M. Brono';
+    $signatoryTitle = $isPgPermit
+        ? trim((string) ($permitSignatoryData['title'] ?? ''))
+        : 'Dean, Student Affairs';
+    $signatoryOffice = $isPgPermit
+        ? trim((string) ($permitSignatoryData['office'] ?? 'College of Postgraduate Studies'))
+        : '';
+    $nameFont = $fitFont($pdf, $signatoryName, 58, 7.8, 5.2);
+    $pdf->SetFont('helvetica', 'B', $nameFont);
     $pdf->SetTextColor(35, 48, 59);
-    $pdf->Cell(58, 4, 'Prof. Amadu M. Brono', 0, 1, 'C');
+    $pdf->Cell(58, 4, $signatoryName !== '' ? $signatoryName : 'Authorised Signatory', 0, 1, 'C');
     $pdf->SetX(130);
-    $pdf->SetFont('helvetica', '', 6.6);
+    $titleFont = $fitFont($pdf, $signatoryTitle, 58, 6.6, 4.8);
+    $pdf->SetFont('helvetica', '', $titleFont);
     $pdf->SetTextColor(103, 111, 118);
-    $pdf->Cell(58, 4, 'Dean, Student Affairs', 0, 0, 'C');
+    $pdf->Cell(58, 3.2, $signatoryTitle, 0, 1, 'C');
+    if ($signatoryOffice !== '') {
+        $pdf->SetX(130);
+        $officeFont = $fitFont($pdf, $signatoryOffice, 58, 6.2, 4.6);
+        $pdf->SetFont('helvetica', '', $officeFont);
+        $pdf->Cell(58, 3.2, $signatoryOffice, 0, 0, 'C');
+    }
 
     // Minimal verification footer.
     $pdf->SetDrawColor(218, 221, 223);

@@ -33,6 +33,25 @@ class HostelApiController extends Controller
             'This hostel workspace is reserved for postgraduate allocations.');
     }
 
+    private function pgPermitSignatory(): ?array
+    {
+        $profileUrl = rtrim((string) config('app.pg_profile_api_url', env('PG_PROFILE_API_URL', 'https://pg.umstad.online/internal/hostel/student')), '/');
+        $url = preg_replace('~/student$~i', '/permit-signatory', $profileUrl);
+        if (!is_string($url) || $url === $profileUrl) return null;
+
+        $key = (string) config('app.pg_profile_api_key', env('PG_PROFILE_API_KEY', env('HOSTEL_API_KEY', '')));
+        if ($key === '') return null;
+        try {
+            $response = \Illuminate\Support\Facades\Http::acceptJson()
+                ->withHeaders(['X-API-Key' => $key])->connectTimeout(5)->timeout(10)->get($url);
+            $signatory = $response->json('data');
+            return $response->successful() && is_array($signatory) ? $signatory : null;
+        } catch (\Throwable $e) {
+            report($e);
+            return null;
+        }
+    }
+
     private function pgStudentIsNew(string $entrySession): bool
     {
         $current = trim((string) \App\Http\Controllers\SystemSettingsController::getPostUtmeSession());
@@ -215,10 +234,16 @@ class HostelApiController extends Controller
             }
         }
 
+        $permitSignatory = $this->pgPermitSignatory();
+        if (!$permitSignatory) {
+            return response()->json(['success' => false, 'message' => 'The PG admission-letter signatory details could not be loaded. Please try again shortly.'], 503);
+        }
+
         return view('pdf/permit-photo', [
             'id' => (int) $bed->id,
             'permitStudent' => $permitStudent,
             'permitSchool' => 'PG',
+            'permitSignatory' => $permitSignatory,
         ]);
     }
 
