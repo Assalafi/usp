@@ -43,7 +43,7 @@ class HostelApiController extends Controller
         if ($key === '') return null;
         try {
             $response = \Illuminate\Support\Facades\Http::acceptJson()
-                ->withHeaders(['X-API-Key' => $key])->connectTimeout(5)->timeout(10)->get($url);
+                ->withHeaders(['X-API-Key' => $key])->timeout(10)->get($url);
             $signatory = $response->json('data');
             return $response->successful() && is_array($signatory) ? $signatory : null;
         } catch (\Throwable $e) {
