@@ -318,7 +318,7 @@ class HostelApiController extends Controller
 
         $data = $validator->validated();
         $registration = trim($data['registration_number']);
-        $gender = strtoupper(trim($data['recipient_gender']));
+        $gender = $this->normalizeGender($data['recipient_gender']);
         if ($data['recipient_source'] === 'pg' && !preg_match('/^PGA\//i', $registration)) {
             return response()->json(['success' => false, 'message' => 'Enter a valid postgraduate student ID.'], 422);
         }
@@ -335,7 +335,7 @@ class HostelApiController extends Controller
                 if ((int) $bed->status === 1 || trim((string) ($bed->occupant ?? '')) !== '') {
                     return response()->json(['success' => false, 'message' => 'This bed has just been allocated. Please select another available space.'], 409);
                 }
-                if (strtoupper(trim((string) $bed->gender)) !== $gender) {
+                if ($this->normalizeGender($bed->gender) !== $gender) {
                     return response()->json(['success' => false, 'message' => 'The student’s gender does not match this bed space.'], 422);
                 }
 
@@ -419,6 +419,22 @@ class HostelApiController extends Controller
     }
 
     /**
+     * UG records commonly store gender as M/F while hostel spaces use
+     * MALE/FEMALE. Compare canonical values so cross-school allocations do
+     * not reject a correctly matched student.
+     */
+    private function normalizeGender($gender): string
+    {
+        $value = strtoupper(trim((string) $gender));
+
+        return match ($value) {
+            'M', 'MALE' => 'MALE',
+            'F', 'FEMALE' => 'FEMALE',
+            default => $value,
+        };
+    }
+
+    /**
      * An SBRS student may be assigned a bed by Hostel Management from the
      * Undergraduate portal. Those assignments can be made on a bed that was
      * not originally marked as the remedial bed type, so the student's
@@ -447,7 +463,7 @@ class HostelApiController extends Controller
     public function overview(Request $request)
     {
         $bedType = $this->bedType($request);
-        $gender = strtoupper(trim((string) $request->input('gender', '')));
+        $gender = $this->normalizeGender($request->input('gender', ''));
 
         $halls = DB::table('hostel')
             ->select('hall')
@@ -499,7 +515,7 @@ class HostelApiController extends Controller
             return response()->json(['success' => false, 'message' => $validator->errors()->first()], 422);
         }
 
-        $gender = strtoupper(trim((string) $request->input('gender', '')));
+        $gender = $this->normalizeGender($request->input('gender', ''));
 
         $blocks = DB::table('hostel')
             ->select('block')
@@ -531,7 +547,7 @@ class HostelApiController extends Controller
             return response()->json(['success' => false, 'message' => $validator->errors()->first()], 422);
         }
 
-        $gender = strtoupper(trim((string) $request->input('gender', '')));
+        $gender = $this->normalizeGender($request->input('gender', ''));
 
         $rooms = DB::table('hostel')
             ->select('room')
@@ -565,7 +581,7 @@ class HostelApiController extends Controller
             return response()->json(['success' => false, 'message' => $validator->errors()->first()], 422);
         }
 
-        $gender = strtoupper(trim((string) $request->input('gender', '')));
+        $gender = $this->normalizeGender($request->input('gender', ''));
 
         $beds = DB::table('hostel')
             ->select('id', 'bed', 'amount', 'hostel_amount', 'category')
@@ -704,7 +720,7 @@ class HostelApiController extends Controller
         }
 
         $registrationNumber = trim($request->registration_number);
-        $gender = strtoupper(trim($request->gender));
+        $gender = $this->normalizeGender($request->gender);
 
         // Reject empty registration numbers
         if ($registrationNumber === '' || $registrationNumber === 'vacant') {
@@ -756,7 +772,7 @@ class HostelApiController extends Controller
                     return response()->json(['success' => false, 'message' => 'Bed space is no longer available. Please select another.'], 409);
                 }
 
-                if (strtoupper($bed->gender) !== $gender) {
+                if ($this->normalizeGender($bed->gender) !== $gender) {
                     return response()->json(['success' => false, 'message' => 'Gender mismatch for this bed space.'], 422);
                 }
 
