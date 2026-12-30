@@ -2000,7 +2000,7 @@ class HostelController extends Controller
      * students intentionally do not exist in the UG students table, so the
      * old UG-only lookup incorrectly rejected their paid allocations.
      */
-    private function lookupExternalPermitProfile(string $school, string $registrationNumber): ?array
+    public function lookupExternalPermitProfile(string $school, string $registrationNumber): ?array
     {
         $isPg = strtolower($school) === 'pg';
         $baseUrl = rtrim((string) ($isPg

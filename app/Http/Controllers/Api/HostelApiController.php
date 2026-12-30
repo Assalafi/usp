@@ -166,6 +166,62 @@ class HostelApiController extends Controller
         ]);
     }
 
+    /**
+     * Stream the standard University hostel permit for a paid PG-space
+     * allocation. Both portals use the same PDF renderer and branding.
+     */
+    public function pgAdminPermit(Request $request)
+    {
+        $this->requirePgAdminRequest($request);
+        $validator = Validator::make($request->all(), ['bed_id' => 'required|integer|min:1']);
+        if ($validator->fails()) {
+            return response()->json(['success' => false, 'message' => $validator->errors()->first()], 422);
+        }
+
+        $bed = DB::table('hostel')->where('id', (int) $request->input('bed_id'))
+            ->whereIn('bed_type', [self::PG_ONLINE_BED_TYPE, self::PG_RESERVED_BED_TYPE, self::PG_NEW_STUDENT_BED_TYPE])
+            ->where('status', 1)->first();
+        if (!$bed || trim((string) ($bed->occupant ?? '')) === '') {
+            return response()->json(['success' => false, 'message' => 'A permit is available only for an occupied PG hostel space.'], 404);
+        }
+
+        if ((int) ($bed->hostel_payment ?? 0) !== 1) {
+            $paidInvoice = DB::table('invoices')
+                ->where('hostel_id', $bed->id)
+                ->where('description', 'HOSTEL-MAINTENANCE/FEES')
+                ->whereRaw('LOWER(status) = ?', ['paid'])
+                ->where('session', \App\Http\Controllers\SystemSettingsController::getHostelFeesSession())
+                ->exists();
+            if ($paidInvoice) {
+                DB::table('hostel')->where('id', $bed->id)->update(['hostel_payment' => 1]);
+                $bed->hostel_payment = 1;
+            }
+        }
+        if ((int) ($bed->hostel_payment ?? 0) !== 1) {
+            return response()->json(['success' => false, 'message' => 'The permit is available after hostel payment is confirmed.'], 409);
+        }
+
+        $registrationNumber = trim((string) $bed->occupant);
+        if (!$this->hasHostelPin($registrationNumber, 'pg')) {
+            return response()->json(['success' => false, 'message' => 'The student’s PG hostel PIN payment is not confirmed.'], 409);
+        }
+
+        $permitStudent = null;
+        if (str_starts_with(strtoupper($registrationNumber), 'PGA/')) {
+            $permitStudent = app(\App\Http\Controllers\HostelController::class)
+                ->lookupExternalPermitProfile('pg', $registrationNumber);
+            if (!$permitStudent) {
+                return response()->json(['success' => false, 'message' => 'The PG student profile could not be loaded for this permit.'], 404);
+            }
+        }
+
+        return view('pdf/permit-photo', [
+            'id' => (int) $bed->id,
+            'permitStudent' => $permitStudent,
+            'permitSchool' => 'PG',
+        ]);
+    }
+
     /** Look up UG students for the PG allocation form. PG records are resolved by the PG portal. */
     public function pgAdminUgLookup(Request $request)
     {
