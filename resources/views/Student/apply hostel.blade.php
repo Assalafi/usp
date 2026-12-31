@@ -251,7 +251,7 @@
     @elseif ($flag == 6)
         <div class="ug-hostel-section-intro"><h2>Your assigned bed spaces</h2><p>Each bed space has its own payment and permit. Pay only the space you want to activate.</p></div>
         @if (!$hostelPinAccess && $hostelPinOnlineRequired)
-            <section class="ug-hostel-card mb-3"><div class="ug-hostel-card__body"><div class="ug-hostel-empty"><i class="fas fa-lock"></i><div><strong>Pay for your PG hostel PIN first</strong><br>This assigned PG space is protected until the online PIN payment is confirmed.</div></div>@if ($hostelPinFee <= 0)<div class="ug-hostel-note"><strong>PG hostel PIN fee is not configured yet.</strong> Hostel Management must set the fee before this assignment can be used.</div>@elseif ($hostelPinInvoice && $hostelPinInvoice->rrr)@php $pinProfile=(array) config('services.remita_pg', []); $pinMerchant=(string)($pinProfile['merchant_id'] ?? env('REMITA_PG_MERCHANT_ID')); $pinKey=(string)($pinProfile['api_key'] ?? env('REMITA_PG_API_KEY')); $pinBase=rtrim((string)($pinProfile['base_url'] ?? \App\Http\Controllers\SystemSettingsController::getRemitaBaseUrl()), '/'); $pinHash=hash('sha512', $pinMerchant.$hostelPinInvoice->rrr.$pinKey); @endphp<div class="ug-hostel-rrr"><small>PG hostel PIN payment reference</small><strong>{{ $hostelPinInvoice->rrr }}</strong><small class="mt-1">PIN fee: ₦{{ number_format($hostelPinFee, 2) }}</small></div><div class="d-flex flex-wrap gap-2 mt-3"><form action="{{ $pinBase }}/remita/ecomm/finalize.reg" method="POST"><input name="merchantId" value="{{ $pinMerchant }}" type="hidden"><input name="hash" value="{{ $pinHash }}" type="hidden"><input name="rrr" value="{{ $hostelPinInvoice->rrr }}" type="hidden"><input name="responseurl" value="{{ url('/response') }}" type="hidden"><button type="submit" class="ug-hostel-button ug-hostel-button--primary"><i class="fas fa-credit-card"></i> Pay PG PIN fee</button></form><a class="ug-hostel-button ug-hostel-button--primary" href="{{ url('/verify?rrr=' . rawurlencode($hostelPinInvoice->rrr)) }}"><i class="fas fa-check-circle"></i> Verify PG PIN payment</a><form action="{{ url('/cancel-student-payment/' . $hostelPinInvoice->id) }}" method="POST"><input type="hidden" name="_token" value="{{ csrf_token() }}"><button type="submit" class="ug-hostel-button" style="background:#eef3f7;color:#496276">Cancel reference</button></form></div>@else<form action="{{ url('invoices/hostel') }}" method="GET" class="mt-3"><input type="hidden" name="page" value="hostel-pin"><div class="ug-hostel-fields"><div class="ug-hostel-field"><label for="assigned-pin-email">Email address</label><input id="assigned-pin-email" type="email" name="email" required placeholder="you@example.com"></div><div class="ug-hostel-field"><label for="assigned-pin-phone">Phone number</label><input id="assigned-pin-phone" type="tel" name="phone" required placeholder="080…"></div></div><button type="submit" class="ug-hostel-button ug-hostel-button--primary ug-hostel-button--block"><i class="fas fa-file-invoice"></i> Create PG PIN payment (₦{{ number_format($hostelPinFee, 2) }})</button></form>@endif</div></section>
+            <section class="ug-hostel-card mb-3"><div class="ug-hostel-card__body"><div class="ug-hostel-empty"><i class="fas fa-lock"></i><div><strong>Pay for your PG hostel PIN first</strong><br>This assigned PG space is protected until the online PIN payment is confirmed.</div></div>@if ($hostelPinFee <= 0)<div class="ug-hostel-note"><strong>PG hostel PIN fee is not configured yet.</strong> Hostel Management must set the fee before this assignment can be used.</div>@elseif ($hostelPinInvoice && $hostelPinInvoice->rrr)@php $pinProfile=(array) config('services.remita_pg', []); $pinMerchant=(string)($pinProfile['merchant_id'] ?? env('REMITA_PG_MERCHANT_ID')); $pinKey=(string)($pinProfile['api_key'] ?? env('REMITA_PG_API_KEY')); $pinBase=rtrim((string)($pinProfile['base_url'] ?? \App\Http\Controllers\SystemSettingsController::getRemitaBaseUrl()), '/'); $pinHash=hash('sha512', $pinMerchant.$hostelPinInvoice->rrr.$pinKey); @endphp<div class="ug-hostel-rrr"><small>PG hostel PIN payment reference</small><strong>{{ $hostelPinInvoice->rrr }}</strong><small class="mt-1">PIN fee: ₦{{ number_format($hostelPinFee, 2) }}</small></div><div class="d-flex flex-wrap gap-2 mt-3"><button type="button" class="ug-hostel-button ug-hostel-button--primary js-ug-pg-pin-paynow" data-rrr="{{ $hostelPinInvoice->rrr }}" data-loading-label="Opening payment…"><i class="fas fa-credit-card" aria-hidden="true"></i> Pay PG PIN fee</button><a class="ug-hostel-button ug-hostel-button--primary" href="{{ url('/verify?rrr=' . rawurlencode($hostelPinInvoice->rrr)) }}"><i class="fas fa-check-circle"></i> Verify PG PIN payment</a><form action="{{ url('/cancel-student-payment/' . $hostelPinInvoice->id) }}" method="POST"><input type="hidden" name="_token" value="{{ csrf_token() }}"><button type="submit" class="ug-hostel-button" style="background:#eef3f7;color:#496276">Cancel reference</button></form></div>@else<form action="{{ url('invoices/hostel') }}" method="GET" class="mt-3"><input type="hidden" name="page" value="hostel-pin"><div class="ug-hostel-fields"><div class="ug-hostel-field"><label for="assigned-pin-email">Email address</label><input id="assigned-pin-email" type="email" name="email" required placeholder="you@example.com"></div><div class="ug-hostel-field"><label for="assigned-pin-phone">Phone number</label><input id="assigned-pin-phone" type="tel" name="phone" required placeholder="080…"></div></div><button type="submit" class="ug-hostel-button ug-hostel-button--primary ug-hostel-button--block"><i class="fas fa-file-invoice"></i> Create PG PIN payment (₦{{ number_format($hostelPinFee, 2) }})</button></form>@endif</div></section>
         @endif
         @if (!$hostelPinAccess && !$hostelPinOnlineRequired)
             <section class="ug-hostel-card mb-3"><div class="ug-hostel-card__body"><div class="ug-hostel-empty"><i class="fas fa-key"></i><div><strong>Use your Student Affairs hostel PIN</strong><br>UG bed spaces do not use online PIN payment. Validate the PIN issued to you before using this space.</div></div><a class="ug-hostel-button ug-hostel-button--primary" href="{{ url('/validate H-Pin') }}"><i class="fas fa-key"></i> Validate hostel PIN</a></div></section>
@@ -427,6 +427,97 @@
             }
             return true;
         };
+
+        const pgPinPayButton = page.querySelector('.js-ug-pg-pin-paynow');
+        if (pgPinPayButton) {
+            const pgPublicKey = @json(config('services.remita_pg.public_key'));
+            const pgRemitaScriptUrl = @json(rtrim((string) (config('services.remita_pg.base_url') ?: \App\Http\Controllers\SystemSettingsController::getRemitaBaseUrl()), '/') . '/payment/v1/remita-pay-inline.bundle.js');
+            const verifyUrl = @json(url('/verify'));
+            let remitaScriptPromise = null;
+            const notifyPayment = function (title, message, type) {
+                if (window.Swal && typeof window.Swal.fire === 'function') {
+                    window.Swal.fire({ icon: type || 'info', title: title, text: message, confirmButtonColor: '#1577b9' });
+                } else if (typeof window.swal === 'function') {
+                    window.swal(title, message, type || 'info');
+                } else {
+                    window.alert(message);
+                }
+            };
+            const loadRemita = function () {
+                if (window.RmPaymentEngine) return Promise.resolve();
+                if (remitaScriptPromise) return remitaScriptPromise;
+                remitaScriptPromise = new Promise(function (resolve, reject) {
+                    let script = document.querySelector('script[src*="remita-pay-inline.bundle.js"]');
+                    if (!script) {
+                        script = document.createElement('script');
+                        script.src = pgRemitaScriptUrl;
+                        script.async = true;
+                        document.head.appendChild(script);
+                    }
+                    const started = Date.now();
+                    const timer = window.setInterval(function () {
+                        if (window.RmPaymentEngine) {
+                            window.clearInterval(timer);
+                            resolve();
+                        } else if (Date.now() - started > 15000) {
+                            window.clearInterval(timer);
+                            reject(new Error('The secure payment window is not available right now. Please try again later.'));
+                        }
+                    }, 150);
+                    script.addEventListener('error', function () {
+                        window.clearInterval(timer);
+                        reject(new Error('The secure payment window is not available right now. Please try again later.'));
+                    }, { once: true });
+                });
+                return remitaScriptPromise;
+            };
+
+            pgPinPayButton.addEventListener('click', async function () {
+                if (pgPinPayButton.disabled) return;
+                const rrr = pgPinPayButton.dataset.rrr;
+                if (!rrr || !pgPublicKey) {
+                    notifyPayment('Payment unavailable', 'We could not open this payment right now. Please try again later.', 'error');
+                    return;
+                }
+                const originalHtml = pgPinPayButton.innerHTML;
+                startLoading(pgPinPayButton, 'Opening payment…');
+                try {
+                    await loadRemita();
+                    const engine = window.RmPaymentEngine.init({
+                        key: pgPublicKey,
+                        processRrr: true,
+                        channels: 'card,bank,branch,ussd,qr,ibank,paywithremita,buyoncredit,wallet,phonenumber,transfer,enaira',
+                        transactionId: 'UG-PG-HOSTEL-PIN-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8),
+                        extendedData: { customFields: [{ name: 'rrr', value: rrr }] },
+                        onSuccess: function () {
+                            pgPinPayButton.innerHTML = '<span class="ug-hostel-spinner" aria-hidden="true"></span> Checking payment…';
+                            window.location.href = verifyUrl + '?rrr=' + encodeURIComponent(rrr);
+                        },
+                        onError: function (response) {
+                            pgPinPayButton.innerHTML = originalHtml;
+                            pgPinPayButton.disabled = false;
+                            pgPinPayButton.classList.remove('is-loading');
+                            pgPinPayButton.removeAttribute('aria-busy');
+                            notifyPayment('Payment not completed', (response && (response.message || response.error)) || 'The payment was not completed. Please try again later.', 'error');
+                        },
+                        onClose: function () {
+                            pgPinPayButton.innerHTML = originalHtml;
+                            pgPinPayButton.disabled = false;
+                            pgPinPayButton.classList.remove('is-loading');
+                            pgPinPayButton.removeAttribute('aria-busy');
+                        }
+                    });
+                    if (!engine || typeof engine.showPaymentWidget !== 'function') throw new Error('The secure payment window is unavailable.');
+                    engine.showPaymentWidget();
+                } catch (error) {
+                    pgPinPayButton.innerHTML = originalHtml;
+                    pgPinPayButton.disabled = false;
+                    pgPinPayButton.classList.remove('is-loading');
+                    pgPinPayButton.removeAttribute('aria-busy');
+                    notifyPayment('Payment service unavailable', error.message || 'The secure payment window is not available right now. Please try again later.', 'error');
+                }
+            });
+        }
 
         page.querySelectorAll('form').forEach(function (form) {
             form.addEventListener('submit', function (event) {
