@@ -285,7 +285,17 @@
                         @elseif ($bedPaid)
                             <div class="ug-hostel-success"><div class="ug-hostel-success__icon"><i class="fas fa-check" aria-hidden="true"></i></div><h3>Permit ready</h3><p>This space has been paid and activated. Download its individual permit below.</p></div><div class="ug-hostel-card__body"><a class="ug-hostel-button ug-hostel-button--primary ug-hostel-button--block" data-loading-label="Preparing permit…" href="{{ url('print-permit/'.$row->id) }}"><i class="fas fa-download" aria-hidden="true"></i> Download permit for this space</a></div>
                         @elseif (($isPgBed || $row->payment_method == 'Online') && $bedInvoicePending && $bedRrr)
-                            <div class="ug-hostel-card__head"><div><h3>Complete payment</h3><p>This invoice belongs only to this bed space.</p></div><span class="ug-hostel-status ug-hostel-status--pending">Invoice ready</span></div><div class="ug-hostel-card__body"><div class="ug-hostel-rrr"><small>Remita Retrieval Reference (RRR)</small><strong>{{ $bedRrr }}</strong></div><div class="ug-hostel-meta"><div class="ug-hostel-meta__row"><span>Bed-space amount</span><strong>₦{{ number_format((float) ($row->amount ?? 0), 2) }}</strong></div></div><form action="{{ $remitaBaseUrl }}/remita/ecomm/finalize.reg" method="POST" class="ug-hostel-action-form" style="margin-top:1rem"><input name="merchantId" value="{{ $merchantId }}" type="hidden"><input name="hash" value="{{ $paymentHash }}" type="hidden"><input name="rrr" value="{{ $bedRrr }}" type="hidden"><input name="responseurl" value="{{ url('/response') }}" type="hidden"><button type="submit" class="ug-hostel-button ug-hostel-button--danger ug-hostel-button--block" data-loading-label="Opening Remita…"><span class="ug-hostel-spinner" aria-hidden="true"></span><i class="fas fa-credit-card" aria-hidden="true"></i><span>Pay this bed space</span></button></form><div class="d-flex flex-wrap gap-2 mt-2"><a class="ug-hostel-button ug-hostel-button--primary" data-loading-label="Checking payment…" href="{{ url('/verify?rrr=' . rawurlencode($bedRrr)) }}"><i class="fas fa-check-circle" aria-hidden="true"></i> Verify payment</a><form action="{{ url('/cancel-student-payment/' . $bedInvoice->id) }}" method="POST" data-confirm-cancel><input type="hidden" name="_token" value="{{ csrf_token() }}"><input type="hidden" name="hostel" value="1"><button type="submit" class="ug-hostel-button" style="background:#eef3f7;color:#496276" data-loading-label="Cancelling…"><i class="fas fa-times-circle" aria-hidden="true"></i> Cancel reference</button></form></div></div>
+                            <div class="ug-hostel-card__head"><div><h3>Complete payment</h3><p>This invoice belongs only to this bed space.</p></div><span class="ug-hostel-status ug-hostel-status--pending">Invoice ready</span></div>
+                            <div class="ug-hostel-card__body">
+                                <div class="ug-hostel-rrr"><small>Remita Retrieval Reference (RRR)</small><strong>{{ $bedRrr }}</strong></div>
+                                <div class="ug-hostel-meta"><div class="ug-hostel-meta__row"><span>Bed-space amount</span><strong>₦{{ number_format((float) ($row->amount ?? 0), 2) }}</strong></div></div>
+                                @if ($isPgBed)
+                                    <button type="button" class="ug-hostel-button ug-hostel-button--danger ug-hostel-button--block js-ug-pg-hostel-paynow" data-rrr="{{ $bedRrr }}" data-loading-label="Opening payment…" style="margin-top:1rem"><span class="ug-hostel-spinner" aria-hidden="true"></span><i class="fas fa-credit-card" aria-hidden="true"></i><span>Pay this bed space</span></button>
+                                @else
+                                    <form action="{{ $remitaBaseUrl }}/remita/ecomm/finalize.reg" method="POST" class="ug-hostel-action-form" style="margin-top:1rem"><input name="merchantId" value="{{ $merchantId }}" type="hidden"><input name="hash" value="{{ $paymentHash }}" type="hidden"><input name="rrr" value="{{ $bedRrr }}" type="hidden"><input name="responseurl" value="{{ url('/response') }}" type="hidden"><button type="submit" class="ug-hostel-button ug-hostel-button--danger ug-hostel-button--block" data-loading-label="Opening Remita…"><span class="ug-hostel-spinner" aria-hidden="true"></span><i class="fas fa-credit-card" aria-hidden="true"></i><span>Pay this bed space</span></button></form>
+                                @endif
+                                <div class="d-flex flex-wrap gap-2 mt-2"><a class="ug-hostel-button ug-hostel-button--primary" data-loading-label="Checking payment…" href="{{ url('/verify?rrr=' . rawurlencode($bedRrr)) }}"><i class="fas fa-check-circle" aria-hidden="true"></i> Verify payment</a><form action="{{ url('/cancel-student-payment/' . $bedInvoice->id) }}" method="POST" data-confirm-cancel><input type="hidden" name="_token" value="{{ csrf_token() }}"><input type="hidden" name="hostel" value="1"><button type="submit" class="ug-hostel-button" style="background:#eef3f7;color:#496276" data-loading-label="Cancelling…"><i class="fas fa-times-circle" aria-hidden="true"></i> Cancel reference</button></form></div>
+                            </div>
                         @elseif ($isPgBed || $row->payment_method == 'Online')
                             <div class="ug-hostel-card__head"><div><h3>Pay this bed space</h3><p>Generate an invoice for this reservation only.</p></div><span class="ug-hostel-status ug-hostel-status--pending">Payment pending</span></div><div class="ug-hostel-card__body"><form action="{{ url('invoices/hostel') }}" method="get" class="ug-hostel-action-form"><input type="hidden" name="page" value="hostel"><input type="hidden" name="hostel_id" value="{{ $row->id }}"><div class="ug-hostel-field"><label for="hostel-email-{{ $row->id }}">Email address</label><input id="hostel-email-{{ $row->id }}" type="email" name="email" autocomplete="email" placeholder="you@example.com" required></div><div class="ug-hostel-field" style="margin-top:.8rem"><label for="hostel-phone-{{ $row->id }}">Phone number</label><input id="hostel-phone-{{ $row->id }}" type="tel" name="phone" autocomplete="tel" inputmode="tel" placeholder="080…" required></div><button type="submit" class="ug-hostel-button ug-hostel-button--primary ug-hostel-button--block" data-loading-label="Generating…"><span class="ug-hostel-spinner" aria-hidden="true"></span><i class="fas fa-file-invoice" aria-hidden="true"></i><span>Generate invoice for this space</span></button></form></div>
                         @else
@@ -429,8 +439,8 @@
             return true;
         };
 
-        const pgPinPayButton = page.querySelector('.js-ug-pg-pin-paynow');
-        if (pgPinPayButton) {
+        const pgPayButtons = page.querySelectorAll('.js-ug-pg-pin-paynow, .js-ug-pg-hostel-paynow');
+        if (pgPayButtons.length) {
             const pgPublicKey = @json(config('services.remita_pg.public_key'));
             const pgRemitaScriptUrl = @json(rtrim((string) (config('services.remita_pg.base_url') ?: \App\Http\Controllers\SystemSettingsController::getRemitaBaseUrl()), '/') . '/payment/v1/remita-pay-inline.bundle.js');
             const verifyUrl = @json(url('/verify'));
@@ -473,50 +483,52 @@
                 return remitaScriptPromise;
             };
 
-            pgPinPayButton.addEventListener('click', async function () {
-                if (pgPinPayButton.disabled) return;
-                const rrr = pgPinPayButton.dataset.rrr;
+            pgPayButtons.forEach(function (payButton) {
+                payButton.addEventListener('click', async function () {
+                if (payButton.disabled) return;
+                const rrr = payButton.dataset.rrr;
                 if (!rrr || !pgPublicKey) {
                     notifyPayment('Payment unavailable', 'We could not open this payment right now. Please try again later.', 'error');
                     return;
                 }
-                const originalHtml = pgPinPayButton.innerHTML;
-                startLoading(pgPinPayButton, 'Opening payment…');
+                const originalHtml = payButton.innerHTML;
+                startLoading(payButton, 'Opening payment…');
                 try {
                     await loadRemita();
                     const engine = window.RmPaymentEngine.init({
                         key: pgPublicKey,
                         processRrr: true,
                         channels: 'card,bank,branch,ussd,qr,ibank,paywithremita,buyoncredit,wallet,phonenumber,transfer,enaira',
-                        transactionId: 'UG-PG-HOSTEL-PIN-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8),
+                        transactionId: (payButton.classList.contains('js-ug-pg-hostel-paynow') ? 'UG-PG-HOSTEL-BED-' : 'UG-PG-HOSTEL-PIN-') + Date.now() + '-' + Math.random().toString(36).slice(2, 8),
                         extendedData: { customFields: [{ name: 'rrr', value: rrr }] },
                         onSuccess: function () {
-                            pgPinPayButton.innerHTML = '<span class="ug-hostel-spinner" aria-hidden="true"></span> Checking payment…';
+                            payButton.innerHTML = '<span class="ug-hostel-spinner" aria-hidden="true"></span> Checking payment…';
                             window.location.href = verifyUrl + '?rrr=' + encodeURIComponent(rrr);
                         },
                         onError: function (response) {
-                            pgPinPayButton.innerHTML = originalHtml;
-                            pgPinPayButton.disabled = false;
-                            pgPinPayButton.classList.remove('is-loading');
-                            pgPinPayButton.removeAttribute('aria-busy');
+                            payButton.innerHTML = originalHtml;
+                            payButton.disabled = false;
+                            payButton.classList.remove('is-loading');
+                            payButton.removeAttribute('aria-busy');
                             notifyPayment('Payment not completed', (response && (response.message || response.error)) || 'The payment was not completed. Please try again later.', 'error');
                         },
                         onClose: function () {
-                            pgPinPayButton.innerHTML = originalHtml;
-                            pgPinPayButton.disabled = false;
-                            pgPinPayButton.classList.remove('is-loading');
-                            pgPinPayButton.removeAttribute('aria-busy');
+                            payButton.innerHTML = originalHtml;
+                            payButton.disabled = false;
+                            payButton.classList.remove('is-loading');
+                            payButton.removeAttribute('aria-busy');
                         }
                     });
                     if (!engine || typeof engine.showPaymentWidget !== 'function') throw new Error('The secure payment window is unavailable.');
                     engine.showPaymentWidget();
                 } catch (error) {
-                    pgPinPayButton.innerHTML = originalHtml;
-                    pgPinPayButton.disabled = false;
-                    pgPinPayButton.classList.remove('is-loading');
-                    pgPinPayButton.removeAttribute('aria-busy');
+                    payButton.innerHTML = originalHtml;
+                    payButton.disabled = false;
+                    payButton.classList.remove('is-loading');
+                    payButton.removeAttribute('aria-busy');
                     notifyPayment('Payment service unavailable', error.message || 'The secure payment window is not available right now. Please try again later.', 'error');
                 }
+                });
             });
         }
 
