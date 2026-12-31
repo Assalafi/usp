@@ -36,6 +36,57 @@ class HostelController extends Controller
     }
 
     /**
+     * Backfill a PG PIN entitlement from the student's confirmed PG invoice.
+     * Some older verification paths marked the invoice Paid without writing
+     * the separate entitlement row that this page checks before unlocking a
+     * PG-assigned bed.
+     */
+    private function syncPaidPgHostelPinInvoices(?string $idNumber): void
+    {
+        $registration = trim((string) $idNumber);
+        if ($registration === ''
+            || !\Illuminate\Support\Facades\Schema::hasTable('hostel_pin_payments')
+            || !\Illuminate\Support\Facades\Schema::hasColumn('invoices', 'payment_source')) {
+            return;
+        }
+
+        $studentUserId = DB::table('students')->where('username', $registration)->value('user_id');
+        $identifiers = collect([$registration, $studentUserId])
+            ->filter(fn ($value) => $value !== null && (string) $value !== '')
+            ->map(fn ($value) => (string) $value)
+            ->unique()
+            ->values()
+            ->all();
+        if ($identifiers === []) {
+            return;
+        }
+
+        $paidInvoices = DB::table('invoices')
+            ->whereIn('username', $identifiers)
+            ->where('description', 'HOSTEL-PIN/FEES')
+            ->where('payment_source', 'pg')
+            ->where('status', 'Paid')
+            ->whereNotNull('rrr')
+            ->where('rrr', '<>', '')
+            ->get(['rrr', 'amount', 'base_amount', 'updated_at', 'created_at']);
+
+        foreach ($paidInvoices as $invoice) {
+            DB::table('hostel_pin_payments')->updateOrInsert(
+                ['school' => 'pg', 'rrr' => trim((string) $invoice->rrr)],
+                [
+                    'registration_number' => $registration,
+                    'amount' => (float) ($invoice->base_amount ?? $invoice->amount ?? 0),
+                    'status' => 'paid',
+                    'payment_source' => 'pg',
+                    'paid_at' => $invoice->updated_at ?: $invoice->created_at ?: now(),
+                    'updated_at' => now(),
+                    'created_at' => $invoice->created_at ?: now(),
+                ]
+            );
+        }
+    }
+
+    /**
      * Determine whether the currently signed-in undergraduate may reserve a
      * hostel bed. This is intentionally evaluated before a reservation is
      * created; an existing reservation must never be blocked from generating
@@ -264,6 +315,9 @@ class HostelController extends Controller
                     ->get();
             });
 
+            if ($assignedPgSpace) {
+                $this->syncPaidPgHostelPinInvoices($studentId);
+            }
             $data['hostelPinPaid'] = $assignedPgSpace
                 && $this->hasPaidHostelPin($studentId, 'pg');
 

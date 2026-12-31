@@ -1082,6 +1082,7 @@ class InvoicesController extends Controller
             return $this->verificationNotice($req, 'error', 'This payment reference was not found on your account. Check the RRR or contact the accounts office.');
         }
         if ($this->invoiceIsConfirmed($existingInvoice)) {
+            $this->recordHostelPinPayment($existingInvoice);
             $studentRedirect = $this->studentSchoolFeeRedirect($req, $existingInvoice);
             if ($studentRedirect) {
                 return $studentRedirect;
@@ -1102,6 +1103,7 @@ class InvoicesController extends Controller
                 return $this->verificationNotice($req, 'error', 'This invoice is no longer available. Please contact the accounts office.');
             }
             if ($this->invoiceIsConfirmed($existingInvoice)) {
+                $this->recordHostelPinPayment($existingInvoice);
                 $studentRedirect = $this->studentSchoolFeeRedirect($req, $existingInvoice);
                 if ($studentRedirect) {
                     return $studentRedirect;
@@ -1139,6 +1141,7 @@ class InvoicesController extends Controller
             // A webhook or administrator may have confirmed it while we were
             // waiting for the gateway. A failed check must not override that.
             if ($this->invoiceIsConfirmed(DB::table('invoices')->where('id', $existingInvoice->id)->first())) {
+                $this->recordHostelPinPayment(DB::table('invoices')->where('id', $existingInvoice->id)->first());
                 return $this->verificationNotice($req, 'success', 'Payment already verified. Your receipt is available.');
             }
             if ($result['state'] === 'pending') {
@@ -1169,6 +1172,8 @@ class InvoicesController extends Controller
     private function recordHostelPinPayment($invoice): void
     {
         if (!$invoice || (string) ($invoice->description ?? '') !== 'HOSTEL-PIN/FEES'
+            || (string) ($invoice->status ?? '') !== 'Paid'
+            || trim((string) ($invoice->rrr ?? '')) === ''
             || !\Illuminate\Support\Facades\Schema::hasTable('hostel_pin_payments')) {
             return;
         }
@@ -1281,6 +1286,7 @@ class InvoicesController extends Controller
                 throw new \RuntimeException('Invoice removed during verification.');
             }
             if ($this->invoiceIsConfirmed($lockedInvoice)) {
+                $this->recordHostelPinPayment($lockedInvoice);
                 return $this->verificationNotice($req, 'success', 'Payment already verified. Your receipt is available.');
             }
             if ((string) $lockedInvoice->rrr !== (string) $existingInvoice->rrr
