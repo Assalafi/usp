@@ -171,11 +171,10 @@
                                             button.disabled = true;
                                             button.classList.add('is-loading');
                                             button.setAttribute('aria-busy', 'true');
-                                            // The button is disabled for the loading state, so do not pass it
-                                            // as the submitter: browsers can ignore a disabled submitter and
-                                            // leave the form spinning without sending the request.
-                                            if (typeof form.requestSubmit === 'function') form.requestSubmit();
-                                            else form.submit();
+                                            // The first submit event was intentionally cancelled while
+                                            // confirmation was open. Submit the already-validated form
+                                            // directly to avoid a second event-handler/browser handoff.
+                                            HTMLFormElement.prototype.submit.call(form);
                                         };
                                         if (window.Swal && typeof window.Swal.fire === 'function') {
                                             window.Swal.fire({icon:'question',title:'Change application status?',text:'Move this application to ' + statusLabel + '?',showCancelButton:true,confirmButtonText:'Yes, save status',cancelButtonText:'Keep current status',confirmButtonColor:'#087bb8',cancelButtonColor:'#64748b'}).then(function (result) { if (result.isConfirmed) submitConfirmed(); });
