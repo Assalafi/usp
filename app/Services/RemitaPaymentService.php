@@ -178,9 +178,16 @@ class RemitaPaymentService
         string $description,
         array $customFields = [],
         ?array $primaryBeneficiaryOverride = null,
-        ?array $remitaProfile = null
+        ?array $remitaProfile = null,
+        ?array $paymentConfigOverride = null
     ): array {
         $profile = self::normaliseProfile($remitaProfile);
+        $isPgProfile = (string) ($profile['key'] ?? 'ug') === 'pg';
+        if ($isPgProfile && (! is_array($paymentConfigOverride)
+            || ! is_array($paymentConfigOverride['service'] ?? null)
+            || ! is_array($paymentConfigOverride['split_settings'] ?? null))) {
+            throw new \InvalidArgumentException('PG Remita payment settings are unavailable.');
+        }
         $baseKobo = self::toKobo($baseAmount);
         if ($baseKobo < 0) {
             throw new \InvalidArgumentException('Payment amount cannot be negative.');
@@ -189,19 +196,29 @@ class RemitaPaymentService
         $serviceTypeId = trim((string) ($profile['service_type_id'] ?? ''));
         // PG payments must have their own service type. Do not use the UG
         // settings as a fallback when the selected profile is PG.
-        if ($serviceTypeId === '' && (string) ($profile['key'] ?? 'ug') !== 'pg') {
+        if ($serviceTypeId === '' && ! $isPgProfile) {
             $serviceTypeId = SystemSettingsController::getRemitaServiceType($serviceKey, '');
         }
         if ($serviceTypeId === '') {
             throw new \InvalidArgumentException('No Remita service type is configured for this payment.');
         }
 
-        $catalog = SystemSettingsController::getRemitaServiceCatalog();
-        $service = collect($catalog)->firstWhere('key', $serviceKey) ?: [];
+        if ($isPgProfile) {
+            $service = $paymentConfigOverride['service'];
+            $service['service_type_id'] = trim((string) ($service['service_type_id'] ?? ''));
+            if ($service['service_type_id'] === '') {
+                throw new \InvalidArgumentException('No PG Remita service type is configured for this payment.');
+            }
+            $serviceTypeId = $service['service_type_id'];
+            $splitSettings = $paymentConfigOverride['split_settings'];
+        } else {
+            $catalog = SystemSettingsController::getRemitaServiceCatalog();
+            $service = collect($catalog)->firstWhere('key', $serviceKey) ?: [];
+            $splitSettings = SystemSettingsController::getRemitaSplitSettings();
+        }
         if ($service !== [] && array_key_exists('active', $service) && !$service['active']) {
             throw new \InvalidArgumentException('This payment service is currently unavailable.');
         }
-        $splitSettings = SystemSettingsController::getRemitaSplitSettings();
         $splitEnabled = (bool) ($splitSettings['enabled'] ?? false)
             && (bool) ($service['split_enabled'] ?? false);
         $surchargeKobo = $splitEnabled

@@ -471,6 +471,7 @@ class InvoicesController extends Controller
 
         $hostelId = null;
         $remitaProfile = RemitaPaymentService::ugProfile();
+        $pgPaymentConfig = null;
         if ($req->page == 'hostel-pin') {
             $datas['session'] = \App\Http\Controllers\SystemSettingsController::getHostelFeesSession();
             $name = $datas['name'] = $name . ' (' . session('id_number') . ')';
@@ -485,9 +486,12 @@ class InvoicesController extends Controller
                 $remitaProfile = RemitaPaymentService::pgProfile();
             }
             $serviceTypeId = \App\Http\Controllers\SystemSettingsController::getRemitaServiceType('hostel', config('services.remita.hostel_key'));
-            $amount = $assignedPgSpace
-                ? (app(\App\Services\PgHostelPinFee::class)->get() ?? 0)
-                : (float) \App\Http\Controllers\SystemSettingsController::get('hostel_pin_fee', 0);
+            if ($assignedPgSpace) {
+                $pgPaymentConfig = app(\App\Services\PgHostelPinFee::class)->getConfig();
+                $amount = (float) ($pgPaymentConfig['fee'] ?? 0);
+            } else {
+                $amount = (float) \App\Http\Controllers\SystemSettingsController::get('hostel_pin_fee', 0);
+            }
             if ($amount <= 0) {
                 return redirect()->back()->with('error', $assignedPgSpace
                     ? 'The PG Hostel PIN Fee is not available right now. Please try again later or contact Hostel Management.'
@@ -684,7 +688,8 @@ class InvoicesController extends Controller
                 $description,
                 [],
                 null,
-                $remitaProfile
+                $remitaProfile,
+                $pgPaymentConfig
             );
         } catch (\Throwable $exception) {
             Log::error('UG Remita payment preparation failed', [
