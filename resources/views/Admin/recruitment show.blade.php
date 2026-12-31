@@ -37,6 +37,12 @@
                             <button type="button" class="close" data-dismiss="alert"><span>&times;</span></button>
                         </div>
                     @endif
+                    @if(session('success'))
+                        <div class="alert alert-success alert-dismissible fade show" role="alert">
+                            {{ session('success') }}
+                            <button type="button" class="close" data-dismiss="alert"><span>&times;</span></button>
+                        </div>
+                    @endif
 
                     @if(isset($applicant))
                         @php $application = $applicant['applications'][0] ?? null; @endphp
@@ -103,6 +109,26 @@
                         </div>
 
                         {{-- ── Tabbed Content ── --}}
+                        @if(session('accType') === 'Admin' && !empty($application['id']))
+                            <div class="card mb-3 border-primary">
+                                <div class="card-header"><h6 class="mb-0"><i class="fas fa-user-shield mr-1"></i> Administrator status control</h6></div>
+                                <div class="card-body">
+                                    <p class="text-muted mb-3">Only administrators can change an application’s recruitment stage. The current stage is <strong>{{ $application['status'] ?? 'Unknown' }}</strong>.</p>
+                                    <form action="{{ route('recruitment.application.status', ['id' => $application['id']]) }}" method="POST" class="form-inline">
+                                        @csrf
+                                        <input type="hidden" name="applicant_id" value="{{ $applicant['id'] }}">
+                                        <label class="sr-only" for="recruitment-application-status">Application status</label>
+                                        <select class="form-control mr-2 mb-2 mb-sm-0" id="recruitment-application-status" name="status" required>
+                                            @foreach(['DRAFT' => 'Draft', 'NEW' => 'Submitted', 'SCREENING' => 'Screening', 'SHORTLISTED' => 'Shortlisted', 'INTERVIEW_SCHEDULED' => 'Interview scheduled', 'INTERVIEWING' => 'Interviewing', 'INTERVIEW_COMPLETED' => 'Interview completed', 'OFFER_PENDING' => 'Offer pending', 'OFFER_SENT' => 'Offer sent', 'OFFER_ACCEPTED' => 'Offer accepted', 'OFFER_DECLINED' => 'Offer declined', 'HIRED' => 'Hired', 'REJECTED' => 'Rejected', 'WITHDRAWN' => 'Withdrawn'] as $value => $label)
+                                                <option value="{{ $value }}" {{ ($application['status'] ?? '') === $value ? 'selected' : '' }}>{{ $label }}</option>
+                                            @endforeach
+                                        </select>
+                                        <button type="submit" class="btn btn-primary mb-2 mb-sm-0"><i class="fas fa-save mr-1"></i> Update status</button>
+                                    </form>
+                                </div>
+                            </div>
+                        @endif
+
                         <ul class="nav nav-tabs mb-3" role="tablist">
                             <li class="nav-item"><a class="nav-link active" data-toggle="tab" href="#tab-personal"><i class="fas fa-user"></i> Personal</a></li>
                             <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#tab-contact"><i class="fas fa-phone"></i> Contact</a></li>

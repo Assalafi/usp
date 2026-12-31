@@ -389,6 +389,53 @@ class RecruitmentController extends Controller
         return view('main', $data);
     }
 
+    /** Allow only portal administrators to update an application's recruitment stage. */
+    public function updateApplicationStatus(Request $request, $id)
+    {
+        if (!session()->has('log')) {
+            return redirect('/');
+        }
+        abort_unless(session('accType') === 'Admin', 403, 'Only an administrator can change an application status.');
+
+        $validated = $request->validate([
+            'status' => 'required|in:DRAFT,NEW,SCREENING,SHORTLISTED,INTERVIEW_SCHEDULED,INTERVIEWING,INTERVIEW_COMPLETED,OFFER_PENDING,OFFER_SENT,OFFER_ACCEPTED,OFFER_DECLINED,HIRED,REJECTED,WITHDRAWN',
+            'applicant_id' => 'required|uuid',
+        ]);
+
+        $apiKey = config('app.recruitment_api_key', env('RECRUITMENT_API_KEY'));
+        if (!$apiKey) {
+            return back()->with('error', 'Recruitment status updates are temporarily unavailable. Please try again later.');
+        }
+
+        try {
+            $response = Http::withHeaders([
+                'X-API-Key' => $apiKey,
+                'Accept' => 'application/json',
+            ])->timeout(30)->put("https://employee.umstad.online/api/management/applications/{$id}/status", [
+                'status' => $validated['status'],
+            ]);
+
+            if (!$response->successful() || !$response->json('success')) {
+                \Log::warning('Recruitment status update was not accepted by the management API', [
+                    'application_id' => $id,
+                    'http_status' => $response->status(),
+                ]);
+                return redirect('/recruitment/' . $validated['applicant_id'])
+                    ->with('error', 'The application status could not be updated. Please refresh and try again.');
+            }
+        } catch (\Throwable $exception) {
+            \Log::error('Recruitment status update request failed', [
+                'application_id' => $id,
+                'exception' => get_class($exception),
+            ]);
+            return redirect('/recruitment/' . $validated['applicant_id'])
+                ->with('error', 'The application status could not be updated right now. Please try again shortly.');
+        }
+
+        return redirect('/recruitment/' . $validated['applicant_id'])
+            ->with('success', 'Application status updated successfully.');
+    }
+
     /**
      * Download file from recruitment API
      */

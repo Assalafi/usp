@@ -2039,6 +2039,7 @@ Route::get('/recruitment/management', [RecruitmentManagementController::class, '
 Route::get('/recruitment/download-cv/{id}', [RecruitmentController::class, 'downloadCV'])->name('recruitment.download.cv')->middleware('role');
 Route::post('/recruitment/export/pdf', [RecruitmentController::class, 'exportPdf'])->name('recruitment.export.pdf')->middleware('role');
 Route::post('/recruitment/export/excel', [RecruitmentController::class, 'exportExcel'])->name('recruitment.export.excel')->middleware('role');
+Route::post('/recruitment/{id}/status', [RecruitmentController::class, 'updateApplicationStatus'])->name('recruitment.application.status')->middleware('role');
 
 Route::prefix('recruitment/access')->name('recruitment.access.')->middleware('role')->group(function () {
     Route::get('/', [RecruitmentAccessController::class, 'index']);
