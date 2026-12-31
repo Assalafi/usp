@@ -303,7 +303,7 @@ final class NelfundPaymentService
             $this->assertAudit();
             $invoice = $this->editableQuery()->where('id',$id)->lockForUpdate()->first();
             abort_unless($invoice,404,'This payment has already been removed or cannot be removed here.');
-            $releasedReference = $this->cancelReference($id);
+            $releasedReference = $this->cancelReference((string) $invoice->rrr);
             DB::table('invoices')->where('id',$id)->update(['rrr'=>$releasedReference,'status'=>'Cancelled','rrr_status'=>'CANCELLED','updated_at'=>now()]);
             NelfundActivity::record('payment_removed',$id,['student_user_id'=>$invoice->username,'student_number'=>DB::table('students')->where('user_id',$invoice->username)->value('username'), 'rrr'=>$invoice->rrr,'released_rrr'=>$releasedReference,'session'=>$invoice->session,'amount'=>(float) $invoice->base_amount > 0 ? $invoice->base_amount : $invoice->amount,'reason'=>$reason,'previous_status'=>$invoice->status]);
         },3);
@@ -320,7 +320,7 @@ final class NelfundPaymentService
             abort_unless($invoices->count() === count($ids), 422, 'One or more selected payments are already removed or cannot be removed here.');
 
             foreach ($invoices as $invoice) {
-                $releasedReference = $this->cancelReference((int) $invoice->id);
+                $releasedReference = $this->cancelReference((string) $invoice->rrr);
                 DB::table('invoices')->where('id', $invoice->id)->update([
                     'rrr' => $releasedReference,
                     'status' => 'Cancelled',
@@ -350,15 +350,21 @@ final class NelfundPaymentService
      * The original remains in the payment_removed audit event; orderId stays
      * untouched for any legacy integrations that use it.
      */
-    private function cancelReference(int $invoiceId): string
+    private function cancelReference(string $originalReference, bool $removalAlreadyLogged = false): string
     {
-        $reference = 'VOID' . strtoupper(dechex($invoiceId));
-        if (strlen($reference) <= 20 && !DB::table('invoices')->where('rrr', $reference)->exists()) {
-            return $reference;
-        }
+        $removals = Schema::hasTable('nelfund_activity_events')
+            ? (int) DB::table('nelfund_activity_events')->where('action', 'payment_removed')
+                ->where('rrr', $originalReference)->count()
+            : 0;
+        $sequence = max(1, $removals + ($removalAlreadyLogged ? 0 : 1));
 
         do {
-            $reference = 'V' . strtoupper(bin2hex(random_bytes(9)));
+            $suffix = 'del' . $sequence;
+            // invoices.rrr is varchar(20); trim only the archived copy when
+            // needed, leaving the source reference intact in audit history.
+            $prefixLength = max(0, 20 - strlen($suffix));
+            $reference = substr($originalReference, 0, $prefixLength) . $suffix;
+            $sequence++;
         } while (DB::table('invoices')->where('rrr', $reference)->exists());
 
         return $reference;
@@ -374,7 +380,7 @@ final class NelfundPaymentService
             ->lockForUpdate()->get(['id', 'username', 'session', 'amount', 'base_amount']);
 
         foreach ($rows as $row) {
-            $releasedReference = $this->cancelReference((int) $row->id);
+            $releasedReference = $this->cancelReference($originalReference, true);
             DB::table('invoices')->where('id', $row->id)->update([
                 'rrr' => $releasedReference,
                 'updated_at' => now(),

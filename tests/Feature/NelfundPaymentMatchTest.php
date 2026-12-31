@@ -172,7 +172,8 @@ class NelfundPaymentMatchTest extends TestCase
     {
         return DB::table('invoices')->insertGetId([
             'username'=>'41', 'name'=>'Test Student', 'fees_type'=>'nelfund', 'description'=>self::DESCRIPTION,
-            'amount'=>'50000', 'base_amount'=>'50000', 'rrr'=>$reference, 'session'=>'2025/2026', 'status'=>'Paid',
+            'amount'=>'50000', 'base_amount'=>'50000', 'rrr'=>$reference, 'orderId'=>$reference,
+            'session'=>'2025/2026', 'status'=>'Paid',
         ]);
     }
 
@@ -387,7 +388,7 @@ class NelfundPaymentMatchTest extends TestCase
         $this->assertNotSame($cancelledId, $newId);
         $this->assertSame(1, DB::table('invoices')->where('rrr', 'RRR-RELEASED')->count());
         $this->assertSame('Cancelled', DB::table('invoices')->where('id', $cancelledId)->value('status'));
-        $this->assertNotSame('RRR-RELEASED', DB::table('invoices')->where('id', $cancelledId)->value('rrr'));
+        $this->assertSame('RRR-RELEASEDdel1', DB::table('invoices')->where('id', $cancelledId)->value('rrr'));
         $this->assertSame('RRR-RELEASED', DB::table('nelfund_activity_events')->where('invoice_id', $cancelledId)->where('action', 'payment_reference_released')->value('rrr'));
         $this->assertSame('Paid', DB::table('invoices')->where('id', $newId)->value('status'));
     }
@@ -399,8 +400,25 @@ class NelfundPaymentMatchTest extends TestCase
 
         $invoice = DB::table('invoices')->where('id', $id)->first();
         $this->assertSame('Cancelled', $invoice->status);
-        $this->assertNotSame('RRR-TO-REMOVE', $invoice->rrr);
+        $this->assertSame('RRR-TO-REMOVEdel1', $invoice->rrr);
         $this->assertSame('RRR-TO-REMOVE', $invoice->orderId);
         $this->assertSame('RRR-TO-REMOVE', DB::table('nelfund_activity_events')->where('action', 'payment_removed')->value('rrr'));
+    }
+
+    public function test_repeated_removal_pads_the_same_original_rrr_with_next_sequence(): void
+    {
+        $service = app(NelfundPaymentService::class);
+        $firstId = $this->paymentId('RRR-REUSED');
+        $service->remove($firstId, 'First correction');
+
+        $secondId = DB::table('invoices')->insertGetId([
+            'username' => '41', 'name' => 'Test Student', 'fees_type' => 'nelfund',
+            'description' => self::DESCRIPTION, 'amount' => '50000', 'base_amount' => '50000',
+            'rrr' => 'RRR-REUSED', 'session' => '2025/2026', 'status' => 'Paid',
+        ]);
+        $service->remove($secondId, 'Second correction');
+
+        $this->assertSame('RRR-REUSEDdel1', DB::table('invoices')->where('id', $firstId)->value('rrr'));
+        $this->assertSame('RRR-REUSEDdel2', DB::table('invoices')->where('id', $secondId)->value('rrr'));
     }
 }
