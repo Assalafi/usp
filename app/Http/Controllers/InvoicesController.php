@@ -1006,7 +1006,8 @@ class InvoicesController extends Controller
             ->first();
 
         if (!$invoice) {
-            return redirect('/payment')->with('error', 'Payment record not found.');
+            $back = $request->boolean('hostel') ? '/bed space reservations' : '/payment';
+            return redirect($back)->with('error', 'Payment record not found.');
         }
 
         $cancellableStatuses = ['Pending', 'Processing'];
@@ -1034,11 +1035,16 @@ class InvoicesController extends Controller
             if ($request->expectsJson() || $request->boolean('ajax')) {
                 return response()->json(['ok' => false, 'message' => 'This payment has already changed status. Refresh the page before trying again.'], 409);
             }
-            return redirect($request->boolean('clearance') ? '/student-fee-clearance' : '/payment')
+            $back = $request->boolean('clearance')
+                ? '/student-fee-clearance'
+                : ($request->boolean('hostel') ? '/bed space reservations' : '/payment');
+            return redirect($back)
                 ->with('error', 'This payment has already changed status. Refresh the page before trying again.');
         }
 
-        $back = $request->boolean('clearance') ? '/student-fee-clearance' : '/payment';
+        $back = $request->boolean('clearance')
+            ? '/student-fee-clearance'
+            : ($request->boolean('hostel') ? '/bed space reservations' : '/payment');
         if ($request->expectsJson() || $request->boolean('ajax')) {
             return response()->json(['ok' => true, 'message' => 'Payment cancelled successfully. You can create a new payment reference now.', 'invoice_id' => (int) $invoice->id]);
         }

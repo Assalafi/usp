@@ -285,7 +285,7 @@
                         @elseif ($bedPaid)
                             <div class="ug-hostel-success"><div class="ug-hostel-success__icon"><i class="fas fa-check" aria-hidden="true"></i></div><h3>Permit ready</h3><p>This space has been paid and activated. Download its individual permit below.</p></div><div class="ug-hostel-card__body"><a class="ug-hostel-button ug-hostel-button--primary ug-hostel-button--block" data-loading-label="Preparing permit…" href="{{ url('print-permit/'.$row->id) }}"><i class="fas fa-download" aria-hidden="true"></i> Download permit for this space</a></div>
                         @elseif (($isPgBed || $row->payment_method == 'Online') && $bedInvoicePending && $bedRrr)
-                            <div class="ug-hostel-card__head"><div><h3>Complete payment</h3><p>This invoice belongs only to this bed space.</p></div><span class="ug-hostel-status ug-hostel-status--pending">Invoice ready</span></div><div class="ug-hostel-card__body"><div class="ug-hostel-rrr"><small>Remita Retrieval Reference (RRR)</small><strong>{{ $bedRrr }}</strong></div><div class="ug-hostel-meta"><div class="ug-hostel-meta__row"><span>Bed-space amount</span><strong>₦{{ number_format((float) ($row->amount ?? 0), 2) }}</strong></div></div><form action="{{ $remitaBaseUrl }}/remita/ecomm/finalize.reg" method="POST" class="ug-hostel-action-form" style="margin-top:1rem"><input name="merchantId" value="{{ $merchantId }}" type="hidden"><input name="hash" value="{{ $paymentHash }}" type="hidden"><input name="rrr" value="{{ $bedRrr }}" type="hidden"><input name="responseurl" value="{{ url('/response') }}" type="hidden"><button type="submit" class="ug-hostel-button ug-hostel-button--danger ug-hostel-button--block" data-loading-label="Opening Remita…"><span class="ug-hostel-spinner" aria-hidden="true"></span><i class="fas fa-credit-card" aria-hidden="true"></i><span>Pay this bed space</span></button></form></div>
+                            <div class="ug-hostel-card__head"><div><h3>Complete payment</h3><p>This invoice belongs only to this bed space.</p></div><span class="ug-hostel-status ug-hostel-status--pending">Invoice ready</span></div><div class="ug-hostel-card__body"><div class="ug-hostel-rrr"><small>Remita Retrieval Reference (RRR)</small><strong>{{ $bedRrr }}</strong></div><div class="ug-hostel-meta"><div class="ug-hostel-meta__row"><span>Bed-space amount</span><strong>₦{{ number_format((float) ($row->amount ?? 0), 2) }}</strong></div></div><form action="{{ $remitaBaseUrl }}/remita/ecomm/finalize.reg" method="POST" class="ug-hostel-action-form" style="margin-top:1rem"><input name="merchantId" value="{{ $merchantId }}" type="hidden"><input name="hash" value="{{ $paymentHash }}" type="hidden"><input name="rrr" value="{{ $bedRrr }}" type="hidden"><input name="responseurl" value="{{ url('/response') }}" type="hidden"><button type="submit" class="ug-hostel-button ug-hostel-button--danger ug-hostel-button--block" data-loading-label="Opening Remita…"><span class="ug-hostel-spinner" aria-hidden="true"></span><i class="fas fa-credit-card" aria-hidden="true"></i><span>Pay this bed space</span></button></form><div class="d-flex flex-wrap gap-2 mt-2"><a class="ug-hostel-button ug-hostel-button--primary" data-loading-label="Checking payment…" href="{{ url('/verify?rrr=' . rawurlencode($bedRrr)) }}"><i class="fas fa-check-circle" aria-hidden="true"></i> Verify payment</a><form action="{{ url('/cancel-student-payment/' . $bedInvoice->id) }}" method="POST" data-confirm-cancel><input type="hidden" name="_token" value="{{ csrf_token() }}"><input type="hidden" name="hostel" value="1"><button type="submit" class="ug-hostel-button" style="background:#eef3f7;color:#496276" data-loading-label="Cancelling…"><i class="fas fa-times-circle" aria-hidden="true"></i> Cancel reference</button></form></div></div>
                         @elseif ($isPgBed || $row->payment_method == 'Online')
                             <div class="ug-hostel-card__head"><div><h3>Pay this bed space</h3><p>Generate an invoice for this reservation only.</p></div><span class="ug-hostel-status ug-hostel-status--pending">Payment pending</span></div><div class="ug-hostel-card__body"><form action="{{ url('invoices/hostel') }}" method="get" class="ug-hostel-action-form"><input type="hidden" name="page" value="hostel"><input type="hidden" name="hostel_id" value="{{ $row->id }}"><div class="ug-hostel-field"><label for="hostel-email-{{ $row->id }}">Email address</label><input id="hostel-email-{{ $row->id }}" type="email" name="email" autocomplete="email" placeholder="you@example.com" required></div><div class="ug-hostel-field" style="margin-top:.8rem"><label for="hostel-phone-{{ $row->id }}">Phone number</label><input id="hostel-phone-{{ $row->id }}" type="tel" name="phone" autocomplete="tel" inputmode="tel" placeholder="080…" required></div><button type="submit" class="ug-hostel-button ug-hostel-button--primary ug-hostel-button--block" data-loading-label="Generating…"><span class="ug-hostel-spinner" aria-hidden="true"></span><i class="fas fa-file-invoice" aria-hidden="true"></i><span>Generate invoice for this space</span></button></form></div>
                         @else
@@ -520,8 +520,36 @@
             });
         }
 
+        page.querySelectorAll('form[data-confirm-cancel]').forEach(function (form) {
+            form.addEventListener('submit', function (event) {
+                if (form.dataset.confirmed === '1') return;
+                event.preventDefault();
+                const button = event.submitter || form.querySelector('button[type="submit"]');
+                const submitConfirmed = function () {
+                    form.dataset.confirmed = '1';
+                    if (typeof form.requestSubmit === 'function') form.requestSubmit(button || undefined);
+                    else form.submit();
+                };
+                if (window.Swal && typeof window.Swal.fire === 'function') {
+                    window.Swal.fire({
+                        icon: 'warning',
+                        title: 'Cancel this payment reference?',
+                        text: 'This will close the current reference. You can create a new one afterward.',
+                        showCancelButton: true,
+                        confirmButtonText: 'Yes, cancel reference',
+                        cancelButtonText: 'Keep payment',
+                        confirmButtonColor: '#c43b45',
+                        cancelButtonColor: '#64748b',
+                    }).then(function (result) { if (result.isConfirmed) submitConfirmed(); });
+                } else if (window.confirm('Cancel this payment reference? You can create a new one afterward.')) {
+                    submitConfirmed();
+                }
+            });
+        });
+
         page.querySelectorAll('form').forEach(function (form) {
             form.addEventListener('submit', function (event) {
+                if (form.hasAttribute('data-confirm-cancel') && form.dataset.confirmed !== '1') return;
                 const button = event.submitter || form.querySelector('button[type="submit"], input[type="submit"]');
                 if (!button) return;
                 if (!startLoading(button, 'Submitting…')) event.preventDefault();
