@@ -543,8 +543,16 @@ class InvoicesController extends Controller
             // and new-student categories) must never create a UG Remita RRR,
             // even when the occupant is an undergraduate student assigned by
             // the PG hostel office.
-            if (in_array((int) ($hostel->bed_type ?? 0), [4, 5, 6], true)) {
+            $isPgHostelSpace = in_array((int) ($hostel->bed_type ?? 0), [4, 5, 6], true);
+            if ($isPgHostelSpace) {
                 $remitaProfile = RemitaPaymentService::pgProfile();
+                // PG-designated bed payments use PG's service type and split
+                // beneficiaries, even when the payer is an UG student. The
+                // bed amount remains the amount assigned to this space.
+                $pgPaymentConfig = app(\App\Services\PgHostelPinFee::class)->getConfig();
+                if (! $pgPaymentConfig) {
+                    return redirect()->back()->with('error', 'PG hostel payments are temporarily unavailable. Please try again shortly or contact Hostel Management.');
+                }
             }
 
             $description = config('services.remita.hostel_description');
