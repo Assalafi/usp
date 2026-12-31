@@ -171,7 +171,10 @@
                                             button.disabled = true;
                                             button.classList.add('is-loading');
                                             button.setAttribute('aria-busy', 'true');
-                                            if (typeof form.requestSubmit === 'function') form.requestSubmit(button);
+                                            // The button is disabled for the loading state, so do not pass it
+                                            // as the submitter: browsers can ignore a disabled submitter and
+                                            // leave the form spinning without sending the request.
+                                            if (typeof form.requestSubmit === 'function') form.requestSubmit();
                                             else form.submit();
                                         };
                                         if (window.Swal && typeof window.Swal.fire === 'function') {
