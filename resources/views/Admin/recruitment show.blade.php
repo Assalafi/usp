@@ -150,7 +150,7 @@
                                     <select class="ra-status-panel__select" id="recruitment-application-status" name="status" required>
                                         <option value="" selected disabled>Choose a new status</option>
                                         @foreach($recruitmentStatuses as $value => $label)
-                                            @if($currentRecruitmentStatus !== $value)<option value="{{ $value }}">{{ $label }}</option>@endif
+                                            <option value="{{ $value }}">{{ $label }}{{ $currentRecruitmentStatus === $value ? ' (current)' : '' }}</option>
                                         @endforeach
                                     </select>
                                     <button type="submit" class="btn btn-primary ra-status-panel__save"><span class="ra-status-spinner" aria-hidden="true"></span><i class="fas fa-check mr-1"></i> Save status</button>
