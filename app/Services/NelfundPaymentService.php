@@ -127,6 +127,9 @@ final class NelfundPaymentService
                 ->when($exceptId, fn ($q) => $q->where('id', '!=', $exceptId))
                 ->get(['id', 'rrr', 'username', 'name', 'session', 'level', 'amount', 'base_amount', 'status', 'fees_type', 'description']);
             foreach ($matches as $match) {
+                // Only a cancelled NELFUND credit releases its RRR. A
+                // cancelled invoice for another service remains a conflict.
+                if ($this->isReleasedNelfundCancellation($match)) continue;
                 $refs[$normal($match->rrr)] = true;
                 if ($match->fees_type === 'nelfund' && $match->description === self::DESCRIPTION) {
                     $existing[$normal($match->rrr)] = $match;
@@ -234,7 +237,17 @@ final class NelfundPaymentService
                 ));
                 return (int) $existing->id;
             }
-            if (DB::table('invoices')->where('rrr', $row['reference'])->exists()) {
+            // Older cancelled rows kept their original RRR before references
+            // were released on removal. Move those legacy values aside now,
+            // inside the same transaction, so the unique invoices.rrr index
+            // permits the new payment record to be posted safely.
+            $this->releaseCancelledReferences((string) $row['reference']);
+            // Cancelled invoices are retained as audit records. Treat their
+            // references as released, while preserving the global duplicate
+            // guard for every active/non-cancelled invoice.
+            $referenceRecords = DB::table('invoices')->where('rrr', $row['reference'])
+                ->get(['status', 'fees_type', 'description']);
+            if ($referenceRecords->contains(fn ($invoice) => !$this->isReleasedNelfundCancellation($invoice))) {
                 throw ValidationException::withMessages(['reference' => $this->referenceConflictMessage($row['reference'])]);
             }
             if ($row['type'] === 'full' && DB::table('invoices')->where('username', $row['student_user_id'])->where('session', $row['session'])->where('fees_type','nelfund')->where('description',self::DESCRIPTION)->whereIn('status',self::PAID)->exists()) throw ValidationException::withMessages(['student'=>'The student already has funding for this session.']);
@@ -290,8 +303,9 @@ final class NelfundPaymentService
             $this->assertAudit();
             $invoice = $this->editableQuery()->where('id',$id)->lockForUpdate()->first();
             abort_unless($invoice,404,'This payment has already been removed or cannot be removed here.');
-            DB::table('invoices')->where('id',$id)->update(['status'=>'Cancelled','rrr_status'=>'CANCELLED','updated_at'=>now()]);
-            NelfundActivity::record('payment_removed',$id,['student_user_id'=>$invoice->username,'student_number'=>DB::table('students')->where('user_id',$invoice->username)->value('username'), 'rrr'=>$invoice->rrr,'session'=>$invoice->session,'amount'=>(float) $invoice->base_amount > 0 ? $invoice->base_amount : $invoice->amount,'reason'=>$reason,'previous_status'=>$invoice->status]);
+            $releasedReference = $this->cancelReference($id);
+            DB::table('invoices')->where('id',$id)->update(['rrr'=>$releasedReference,'status'=>'Cancelled','rrr_status'=>'CANCELLED','updated_at'=>now()]);
+            NelfundActivity::record('payment_removed',$id,['student_user_id'=>$invoice->username,'student_number'=>DB::table('students')->where('user_id',$invoice->username)->value('username'), 'rrr'=>$invoice->rrr,'released_rrr'=>$releasedReference,'session'=>$invoice->session,'amount'=>(float) $invoice->base_amount > 0 ? $invoice->base_amount : $invoice->amount,'reason'=>$reason,'previous_status'=>$invoice->status]);
         },3);
     }
 
@@ -306,7 +320,9 @@ final class NelfundPaymentService
             abort_unless($invoices->count() === count($ids), 422, 'One or more selected payments are already removed or cannot be removed here.');
 
             foreach ($invoices as $invoice) {
+                $releasedReference = $this->cancelReference((int) $invoice->id);
                 DB::table('invoices')->where('id', $invoice->id)->update([
+                    'rrr' => $releasedReference,
                     'status' => 'Cancelled',
                     'rrr_status' => 'CANCELLED',
                     'updated_at' => now(),
@@ -315,6 +331,7 @@ final class NelfundPaymentService
                     'student_user_id' => $invoice->username,
                     'student_number' => DB::table('students')->where('user_id', $invoice->username)->value('username'),
                     'rrr' => $invoice->rrr,
+                    'released_rrr' => $releasedReference,
                     'session' => $invoice->session,
                     'amount' => (float) $invoice->base_amount > 0 ? $invoice->base_amount : $invoice->amount,
                     'reason' => $reason,
@@ -325,6 +342,59 @@ final class NelfundPaymentService
 
             return $invoices->count();
         }, 3);
+    }
+
+    /**
+     * Give a cancelled invoice a unique internal reference so its original
+     * RRR can be reused without violating the unique invoices.rrr index.
+     * The original remains in the payment_removed audit event; orderId stays
+     * untouched for any legacy integrations that use it.
+     */
+    private function cancelReference(int $invoiceId): string
+    {
+        $reference = 'VOID' . strtoupper(dechex($invoiceId));
+        if (strlen($reference) <= 20 && !DB::table('invoices')->where('rrr', $reference)->exists()) {
+            return $reference;
+        }
+
+        do {
+            $reference = 'V' . strtoupper(bin2hex(random_bytes(9)));
+        } while (DB::table('invoices')->where('rrr', $reference)->exists());
+
+        return $reference;
+    }
+
+    /** Release legacy cancelled rows that still hold the requested RRR. */
+    private function releaseCancelledReferences(string $originalReference): void
+    {
+        $rows = DB::table('invoices')->where('rrr', $originalReference)
+            ->whereRaw('LOWER(TRIM(COALESCE(fees_type, ""))) = ?', ['nelfund'])
+            ->whereRaw('UPPER(TRIM(COALESCE(description, ""))) = ?', [strtoupper(self::DESCRIPTION)])
+            ->whereRaw("LOWER(TRIM(COALESCE(status, ''))) IN ('cancelled','canceled')")
+            ->lockForUpdate()->get(['id', 'username', 'session', 'amount', 'base_amount']);
+
+        foreach ($rows as $row) {
+            $releasedReference = $this->cancelReference((int) $row->id);
+            DB::table('invoices')->where('id', $row->id)->update([
+                'rrr' => $releasedReference,
+                'updated_at' => now(),
+            ]);
+            NelfundActivity::record('payment_reference_released', (int) $row->id, [
+                'student_user_id' => $row->username,
+                'rrr' => $originalReference,
+                'released_rrr' => $releasedReference,
+                'session' => $row->session,
+                'amount' => (float) $row->base_amount > 0 ? $row->base_amount : $row->amount,
+                'reason' => 'Released from a previously cancelled invoice so the reference can be reused.',
+            ]);
+        }
+    }
+
+    private function isReleasedNelfundCancellation(object $invoice): bool
+    {
+        return in_array(strtolower(trim((string) ($invoice->status ?? ''))), ['cancelled', 'canceled'], true)
+            && strtolower(trim((string) ($invoice->fees_type ?? ''))) === 'nelfund'
+            && strtoupper(trim((string) ($invoice->description ?? ''))) === strtoupper(self::DESCRIPTION);
     }
 
     private function fields(array $row): array

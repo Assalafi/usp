@@ -36,9 +36,10 @@ class NelfundPaymentMatchTest extends TestCase
             'invoices' => ['username', 'name', 'email', 'phone', 'fees_type', 'description', 'amount', 'base_amount', 'amount_type', 'payment_method', 'rrr', 'orderId', 'serviceTypeId', 'faculty', 'department', 'program', 'level', 'session', 'status', 'rrr_status'],
             'nelfund_activity_events' => ['action', 'invoice_id', 'actor_id', 'actor_username', 'actor_type', 'student_user_id', 'student_number', 'rrr', 'session', 'amount', 'details'],
         ] as $table => $columns) {
-            Schema::create($table, function ($schema) use ($columns) {
+            Schema::create($table, function ($schema) use ($columns, $table) {
                 $schema->increments('id');
                 foreach ($columns as $column) $schema->string($column)->nullable();
+                if ($table === 'invoices') $schema->unique('rrr');
                 $schema->timestamps();
             });
         }
@@ -363,5 +364,43 @@ class NelfundPaymentMatchTest extends TestCase
         $this->assertCount(0, $batch['rows']);
         $this->assertStringContainsString('Other student', $batch['issues'][0]['message']);
         $this->assertStringContainsString('2025/2026', $batch['issues'][0]['message']);
+    }
+
+    public function test_cancelled_rrr_is_released_for_a_new_payment_entry(): void
+    {
+        $cancelledId = DB::table('invoices')->insertGetId([
+            'username' => '999', 'name' => 'Former student record', 'fees_type' => 'nelfund',
+            'description' => self::DESCRIPTION, 'amount' => '50000.00', 'base_amount' => '50000.00',
+            'rrr' => 'RRR-RELEASED', 'session' => '2024/2025', 'status' => 'Cancelled',
+        ]);
+
+        $service = app(NelfundPaymentService::class);
+        $batch = $service->prepare([[
+            'row' => 2, 'student' => '24/01/01/0001', 'reference' => 'RRR-RELEASED', 'level' => '100', 'amount' => '75000',
+        ]], '2025/2026', 'part');
+
+        $this->assertCount(1, $batch['rows']);
+        $this->assertNull($batch['rows'][0]['existing_id']);
+        $this->assertSame([], $batch['issues']);
+
+        $newId = $service->post($batch['rows'][0], 'upload');
+        $this->assertNotSame($cancelledId, $newId);
+        $this->assertSame(1, DB::table('invoices')->where('rrr', 'RRR-RELEASED')->count());
+        $this->assertSame('Cancelled', DB::table('invoices')->where('id', $cancelledId)->value('status'));
+        $this->assertNotSame('RRR-RELEASED', DB::table('invoices')->where('id', $cancelledId)->value('rrr'));
+        $this->assertSame('RRR-RELEASED', DB::table('nelfund_activity_events')->where('invoice_id', $cancelledId)->where('action', 'payment_reference_released')->value('rrr'));
+        $this->assertSame('Paid', DB::table('invoices')->where('id', $newId)->value('status'));
+    }
+
+    public function test_removal_releases_unique_rrr_but_preserves_original_for_audit(): void
+    {
+        $id = $this->paymentId('RRR-TO-REMOVE');
+        app(NelfundPaymentService::class)->remove($id, 'Duplicate NELFUND entry');
+
+        $invoice = DB::table('invoices')->where('id', $id)->first();
+        $this->assertSame('Cancelled', $invoice->status);
+        $this->assertNotSame('RRR-TO-REMOVE', $invoice->rrr);
+        $this->assertSame('RRR-TO-REMOVE', $invoice->orderId);
+        $this->assertSame('RRR-TO-REMOVE', DB::table('nelfund_activity_events')->where('action', 'payment_removed')->value('rrr'));
     }
 }
