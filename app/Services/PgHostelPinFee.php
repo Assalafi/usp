@@ -19,7 +19,7 @@ class PgHostelPinFee
             $response = Http::withHeaders([
                 'X-API-Key' => $key,
                 'Accept' => 'application/json',
-            ])->connectTimeout(5)->timeout(10)->get($url);
+            ])->timeout(10)->get($url);
 
             if (! $response->successful() || ! $response->json('success')) {
                 return null;
