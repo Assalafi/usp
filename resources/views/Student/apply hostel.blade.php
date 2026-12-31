@@ -92,6 +92,7 @@
     .ug-hostel-button--block { width: 100%; margin-top: 1rem; }
     .ug-hostel-spinner { display: none; width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: ug-hostel-spin .7s linear infinite; }
     .is-loading .ug-hostel-spinner { display: inline-block; }
+    .ug-hostel-button.is-loading > i:not(.ug-hostel-spinner) { display: none; }
     @keyframes ug-hostel-spin { to { transform: rotate(360deg); } }
 
     .ug-hostel-list { display: grid; gap: .7rem; margin: 0; padding: 0; list-style: none; }
@@ -211,7 +212,7 @@
                             <div class="ug-hostel-rrr"><small>Hostel PIN payment reference</small><strong>{{ $hostelPinInvoice->rrr }}</strong><small class="mt-1">Amount: ₦{{ number_format((float) $hostelPinInvoice->amount, 2) }}</small></div>
                             <div class="d-flex flex-wrap gap-2 mt-3">
                                 <form action="{{ $pinBase }}/remita/ecomm/finalize.reg" method="POST" class="ug-hostel-action-form"><input name="merchantId" value="{{ $pinMerchant }}" type="hidden"><input name="hash" value="{{ $pinHash }}" type="hidden"><input name="rrr" value="{{ $hostelPinInvoice->rrr }}" type="hidden"><input name="responseurl" value="{{ url('/response') }}" type="hidden"><button type="submit" class="ug-hostel-button ug-hostel-button--primary"><i class="fas fa-credit-card"></i> Pay hostel PIN</button></form>
-                                <a class="ug-hostel-button ug-hostel-button--primary" href="{{ url('/verify?rrr=' . rawurlencode($hostelPinInvoice->rrr)) }}"><i class="fas fa-check-circle"></i> Verify payment</a>
+                                <a class="ug-hostel-button ug-hostel-button--primary" data-loading-label="Checking payment…" href="{{ url('/verify?rrr=' . rawurlencode($hostelPinInvoice->rrr)) }}"><i class="fas fa-check-circle"></i> Verify payment</a>
                                 <form action="{{ url('/cancel-student-payment/' . $hostelPinInvoice->id) }}" method="POST"><input type="hidden" name="_token" value="{{ csrf_token() }}"><button type="submit" class="ug-hostel-button" style="background:#eef3f7;color:#496276">Cancel reference</button></form>
                             </div>
                         @else
@@ -281,7 +282,7 @@
                                 <div class="ug-hostel-empty"><i class="fas fa-key"></i><div><strong>Student Affairs PIN required</strong><br>Validate the hostel PIN issued by Student Affairs before completing this UG space or downloading its permit.</div></div>
                             @endif
                         @elseif ($bedPaid)
-                            <div class="ug-hostel-success"><div class="ug-hostel-success__icon"><i class="fas fa-check" aria-hidden="true"></i></div><h3>Permit ready</h3><p>This space has been paid and activated. Download its individual permit below.</p></div><div class="ug-hostel-card__body"><a class="ug-hostel-button ug-hostel-button--primary ug-hostel-button--block" href="{{ url('print-permit/'.$row->id) }}"><i class="fas fa-download" aria-hidden="true"></i> Download permit for this space</a></div>
+                            <div class="ug-hostel-success"><div class="ug-hostel-success__icon"><i class="fas fa-check" aria-hidden="true"></i></div><h3>Permit ready</h3><p>This space has been paid and activated. Download its individual permit below.</p></div><div class="ug-hostel-card__body"><a class="ug-hostel-button ug-hostel-button--primary ug-hostel-button--block" data-loading-label="Preparing permit…" href="{{ url('print-permit/'.$row->id) }}"><i class="fas fa-download" aria-hidden="true"></i> Download permit for this space</a></div>
                         @elseif ($row->payment_method == 'Online' && $bedInvoice && $bedRrr)
                             <div class="ug-hostel-card__head"><div><h3>Complete payment</h3><p>This invoice belongs only to this bed space.</p></div><span class="ug-hostel-status ug-hostel-status--pending">Invoice ready</span></div><div class="ug-hostel-card__body"><div class="ug-hostel-rrr"><small>Remita Retrieval Reference (RRR)</small><strong>{{ $bedRrr }}</strong></div><div class="ug-hostel-meta"><div class="ug-hostel-meta__row"><span>Description</span><strong>{{ $bedInvoice->description }}</strong></div><div class="ug-hostel-meta__row"><span>Amount</span><strong>₦{{ number_format((float) ($bedInvoice->amount ?? $row->amount), 2) }}</strong></div></div><form action="{{ $remitaBaseUrl }}/remita/ecomm/finalize.reg" method="POST" class="ug-hostel-action-form" style="margin-top:1rem"><input name="merchantId" value="{{ $merchantId }}" type="hidden"><input name="hash" value="{{ $paymentHash }}" type="hidden"><input name="rrr" value="{{ $bedRrr }}" type="hidden"><input name="responseurl" value="{{ url('/response') }}" type="hidden"><button type="submit" class="ug-hostel-button ug-hostel-button--danger ug-hostel-button--block" data-loading-label="Opening Remita…"><span class="ug-hostel-spinner" aria-hidden="true"></span><i class="fas fa-credit-card" aria-hidden="true"></i><span>Pay this bed space</span></button></form></div>
                         @elseif ($row->payment_method == 'Online')
@@ -396,15 +397,49 @@
             loadOptions('{{ url('bed') }}', { hall: hall.value, block: block.value, room: this.value }, bed, 'Select a bed');
         });
 
-        page.querySelectorAll('form[data-loading-label], form.ug-hostel-action-form, #ug-hostel-reservation-form').forEach(function (form) {
-            form.addEventListener('submit', function () {
-                const button = form.querySelector('button[type="submit"], input[type="submit"]');
-                if (!button || button.disabled) return;
-                button.disabled = true;
-                button.classList.add('is-loading');
-                const label = button.querySelector('span:last-child');
-                if (label && button.dataset.loadingLabel) label.textContent = button.dataset.loadingLabel;
-                if (button.tagName === 'INPUT') button.value = button.dataset.loadingLabel || 'Please wait…';
+        const startLoading = function (control, fallbackLabel) {
+            if (!control || control.classList.contains('is-loading') || control.disabled) return false;
+            const loadingLabel = control.dataset.loadingLabel || fallbackLabel || 'Please wait…';
+            let spinner = control.querySelector('.ug-hostel-spinner');
+            if (!spinner) {
+                spinner = document.createElement('span');
+                spinner.className = 'ug-hostel-spinner';
+                spinner.setAttribute('aria-hidden', 'true');
+                control.prepend(spinner);
+            }
+            control.classList.add('is-loading');
+            control.setAttribute('aria-busy', 'true');
+            if (control.tagName === 'INPUT') {
+                control.value = loadingLabel;
+            } else {
+                const label = control.querySelector('[data-button-label]') || control.querySelector('span:last-child');
+                if (label) {
+                    label.textContent = loadingLabel;
+                } else {
+                    const textNode = Array.from(control.childNodes).find(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+                    if (textNode) textNode.textContent = ' ' + loadingLabel;
+                }
+            }
+            if (control.matches('button, input[type="submit"]')) control.disabled = true;
+            else {
+                control.setAttribute('aria-disabled', 'true');
+                control.style.pointerEvents = 'none';
+            }
+            return true;
+        };
+
+        page.querySelectorAll('form').forEach(function (form) {
+            form.addEventListener('submit', function (event) {
+                const button = event.submitter || form.querySelector('button[type="submit"], input[type="submit"]');
+                if (!button) return;
+                if (!startLoading(button, 'Submitting…')) event.preventDefault();
+            });
+        });
+
+        page.querySelectorAll('a.ug-hostel-button[href]').forEach(function (link) {
+            link.addEventListener('click', function (event) {
+                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                if (!startLoading(link, 'Opening…')) event.preventDefault();
             });
         });
     })();
