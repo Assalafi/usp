@@ -432,8 +432,10 @@ class RecruitmentController extends Controller
                 ->with('error', 'The application status could not be updated right now. Please try again shortly.');
         }
 
+        $apiMessage = trim((string) $response->json('message', ''));
+        $isNoChange = str_contains(strtolower($apiMessage), 'already at this status');
         return redirect('/recruitment/' . $validated['applicant_id'])
-            ->with('success', 'Application status updated successfully.');
+            ->with($isNoChange ? 'info' : 'success', $apiMessage !== '' ? $apiMessage : 'Application status updated successfully.');
     }
 
     /**

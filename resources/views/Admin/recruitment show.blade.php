@@ -43,6 +43,12 @@
                             <button type="button" class="close" data-dismiss="alert"><span>&times;</span></button>
                         </div>
                     @endif
+                    @if(session('info'))
+                        <div class="alert alert-info alert-dismissible fade show" role="status">
+                            {{ session('info') }}
+                            <button type="button" class="close" data-dismiss="alert" aria-label="Close"><span>&times;</span></button>
+                        </div>
+                    @endif
 
                     @if(isset($applicant))
                         @php $application = $applicant['applications'][0] ?? null; @endphp
@@ -110,23 +116,72 @@
 
                         {{-- ── Tabbed Content ── --}}
                         @if(session('accType') === 'Admin' && !empty($application['id']))
-                            <div class="card mb-3 border-primary">
-                                <div class="card-header"><h6 class="mb-0"><i class="fas fa-user-shield mr-1"></i> Administrator status control</h6></div>
-                                <div class="card-body">
-                                    <p class="text-muted mb-3">Only administrators can change an application’s recruitment stage. The current stage is <strong>{{ $application['status'] ?? 'Unknown' }}</strong>.</p>
-                                    <form action="{{ route('recruitment.application.status', ['id' => $application['id']]) }}" method="POST" class="form-inline">
-                                        @csrf
-                                        <input type="hidden" name="applicant_id" value="{{ $applicant['id'] }}">
-                                        <label class="sr-only" for="recruitment-application-status">Application status</label>
-                                        <select class="form-control mr-2 mb-2 mb-sm-0" id="recruitment-application-status" name="status" required>
-                                            @foreach(['DRAFT' => 'Draft', 'NEW' => 'Submitted', 'SCREENING' => 'Screening', 'SHORTLISTED' => 'Shortlisted', 'INTERVIEW_SCHEDULED' => 'Interview scheduled', 'INTERVIEWING' => 'Interviewing', 'INTERVIEW_COMPLETED' => 'Interview completed', 'OFFER_PENDING' => 'Offer pending', 'OFFER_SENT' => 'Offer sent', 'OFFER_ACCEPTED' => 'Offer accepted', 'OFFER_DECLINED' => 'Offer declined', 'HIRED' => 'Hired', 'REJECTED' => 'Rejected', 'WITHDRAWN' => 'Withdrawn'] as $value => $label)
-                                                <option value="{{ $value }}" {{ ($application['status'] ?? '') === $value ? 'selected' : '' }}>{{ $label }}</option>
-                                            @endforeach
-                                        </select>
-                                        <button type="submit" class="btn btn-primary mb-2 mb-sm-0"><i class="fas fa-save mr-1"></i> Update status</button>
-                                    </form>
+                            @php
+                                $currentRecruitmentStatus = (string) ($application['status'] ?? '');
+                                $recruitmentStatuses = ['DRAFT' => 'Draft', 'NEW' => 'Submitted', 'SCREENING' => 'Screening', 'SHORTLISTED' => 'Shortlisted', 'INTERVIEW_SCHEDULED' => 'Interview scheduled', 'INTERVIEWING' => 'Interviewing', 'INTERVIEW_COMPLETED' => 'Interview completed', 'OFFER_PENDING' => 'Offer pending', 'OFFER_SENT' => 'Offer sent', 'OFFER_ACCEPTED' => 'Offer accepted', 'OFFER_DECLINED' => 'Offer declined', 'HIRED' => 'Hired', 'REJECTED' => 'Rejected', 'WITHDRAWN' => 'Withdrawn'];
+                            @endphp
+                            <style>
+                                .ra-status-panel{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:0 0 18px;padding:16px 18px;background:#fff;border:1px solid #dbe5ef;border-left:4px solid #1677b8;border-radius:12px;box-shadow:0 5px 18px rgba(27,55,86,.06)}
+                                .ra-status-panel__intro{display:flex;align-items:center;gap:12px;min-width:220px}
+                                .ra-status-panel__icon{display:grid;place-items:center;width:42px;height:42px;flex:0 0 42px;border-radius:12px;background:#eaf4fc;color:#126da9;font-size:17px}
+                                .ra-status-panel__title{margin:0;color:#17324d;font-size:15px;font-weight:700}
+                                .ra-status-panel__hint{margin:3px 0 0;color:#718096;font-size:12px;line-height:1.4}
+                                .ra-status-panel__current{display:inline-flex;align-items:center;gap:7px;margin-left:8px;padding:6px 10px;border:1px solid #dce6ef;border-radius:999px;background:#f6f9fc;color:#294762;font-size:12px;font-weight:700;white-space:nowrap}
+                                .ra-status-panel__form{display:flex;align-items:center;gap:9px;width:min(100%,510px)}
+                                .ra-status-panel__select{height:42px;min-width:0;flex:1;border:1px solid #cbd9e6;border-radius:8px;background:#fff;color:#213e57;padding:0 12px;box-shadow:none}
+                                .ra-status-panel__select:focus{border-color:#1880bf;outline:0;box-shadow:0 0 0 3px rgba(24,128,191,.14)}
+                                .ra-status-panel__save{height:42px;min-width:135px;border-radius:8px;font-weight:700;white-space:nowrap}
+                                .ra-status-panel__save .ra-status-spinner{display:none;width:14px;height:14px;margin-right:7px;border:2px solid rgba(255,255,255,.45);border-top-color:#fff;border-radius:50%;animation:ra-status-spin .7s linear infinite;vertical-align:-2px}
+                                .ra-status-panel__save.is-loading .ra-status-spinner{display:inline-block}
+                                @keyframes ra-status-spin{to{transform:rotate(360deg)}}
+                                @media(max-width:767px){.ra-status-panel{align-items:stretch;flex-direction:column;gap:12px;padding:14px}.ra-status-panel__intro{min-width:0;flex-wrap:wrap}.ra-status-panel__current{margin-left:auto}.ra-status-panel__form{width:100%}.ra-status-panel__save{min-width:122px}}
+                                @media(max-width:420px){.ra-status-panel__form{align-items:stretch;flex-direction:column}.ra-status-panel__save{width:100%}.ra-status-panel__hint{max-width:210px}}
+                            </style>
+                            <section class="ra-status-panel" aria-label="Administrator application status">
+                                <div class="ra-status-panel__intro">
+                                    <span class="ra-status-panel__icon" aria-hidden="true"><i class="fas fa-user-shield"></i></span>
+                                    <div><h6 class="ra-status-panel__title">Application status</h6><p class="ra-status-panel__hint">Choose the next stage. This change is recorded in the application history.</p></div>
+                                    <span class="ra-status-panel__current"><i class="fas fa-circle" aria-hidden="true" style="font-size:7px;color:#16835d"></i> {{ $recruitmentStatuses[$currentRecruitmentStatus] ?? ($currentRecruitmentStatus ?: 'Unknown') }}</span>
                                 </div>
-                            </div>
+                                <form action="{{ route('recruitment.application.status', ['id' => $application['id']]) }}" method="POST" class="ra-status-panel__form" data-recruitment-status-form>
+                                    @csrf
+                                    <input type="hidden" name="applicant_id" value="{{ $applicant['id'] }}">
+                                    <label class="sr-only" for="recruitment-application-status">Choose new application status</label>
+                                    <select class="ra-status-panel__select" id="recruitment-application-status" name="status" required>
+                                        <option value="" selected disabled>Choose a new status</option>
+                                        @foreach($recruitmentStatuses as $value => $label)
+                                            @if($currentRecruitmentStatus !== $value)<option value="{{ $value }}">{{ $label }}</option>@endif
+                                        @endforeach
+                                    </select>
+                                    <button type="submit" class="btn btn-primary ra-status-panel__save"><span class="ra-status-spinner" aria-hidden="true"></span><i class="fas fa-check mr-1"></i> Save status</button>
+                                </form>
+                            </section>
+                            <script>
+                                (function () {
+                                    var form = document.querySelector('[data-recruitment-status-form]');
+                                    if (!form) return;
+                                    form.addEventListener('submit', function (event) {
+                                        if (form.dataset.confirmed === '1') return;
+                                        event.preventDefault();
+                                        var select = form.querySelector('select[name="status"]');
+                                        var button = form.querySelector('button[type="submit"]');
+                                        var statusLabel = select.options[select.selectedIndex] ? select.options[select.selectedIndex].text : 'the selected stage';
+                                        var submitConfirmed = function () {
+                                            form.dataset.confirmed = '1';
+                                            button.disabled = true;
+                                            button.classList.add('is-loading');
+                                            button.setAttribute('aria-busy', 'true');
+                                            if (typeof form.requestSubmit === 'function') form.requestSubmit(button);
+                                            else form.submit();
+                                        };
+                                        if (window.Swal && typeof window.Swal.fire === 'function') {
+                                            window.Swal.fire({icon:'question',title:'Change application status?',text:'Move this application to ' + statusLabel + '?',showCancelButton:true,confirmButtonText:'Yes, save status',cancelButtonText:'Keep current status',confirmButtonColor:'#087bb8',cancelButtonColor:'#64748b'}).then(function (result) { if (result.isConfirmed) submitConfirmed(); });
+                                        } else if (window.confirm('Move this application to ' + statusLabel + '?')) {
+                                            submitConfirmed();
+                                        }
+                                    });
+                                })();
+                            </script>
                         @endif
 
                         <ul class="nav nav-tabs mb-3" role="tablist">
