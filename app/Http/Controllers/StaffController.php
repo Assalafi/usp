@@ -88,6 +88,7 @@ class StaffController extends Controller
         return [
             'S/NO' => 'S/NO',
             'SP. NO' => 'SP. No.',
+            'FULL NAME' => 'Full Name',
             'FIRST NAME' => 'First Name',
             'MIDDLE NAME' => 'Middle Name',
             'LAST NAME' => 'Last Name',
@@ -136,6 +137,7 @@ class StaffController extends Controller
 
         if ($first !== '' || $middle !== '' || $last !== '') {
             return [
+                'full' => trim(implode(' ', array_filter([$first, $middle, $last]))),
                 'first' => $first !== '' ? $first : 'N/A',
                 'middle' => $middle !== '' ? $middle : 'N/A',
                 'last' => $last !== '' ? $last : 'N/A',
@@ -146,6 +148,7 @@ class StaffController extends Controller
         $count = count($parts);
 
         return [
+            'full' => $parts ? implode(' ', $parts) : 'N/A',
             'first' => $parts[0] ?? 'N/A',
             'middle' => $count > 2 ? implode(' ', array_slice($parts, 1, -1)) : 'N/A',
             'last' => $count > 1 ? $parts[$count - 1] : 'N/A',
@@ -1402,6 +1405,7 @@ class StaffController extends Controller
             $exportData[] = [
                 'sno' => $serialNumber++,
                 'sp_no' => $row->username ?? 'N/A',
+                'full_name' => $nameParts['full'],
                 'first_name' => $nameParts['first'],
                 'middle_name' => $nameParts['middle'],
                 'last_name' => $nameParts['last'],
@@ -1467,6 +1471,7 @@ class StaffController extends Controller
             $fullRow = [
                 'S/NO' => $serialNumber++,
                 'SP. NO' => $row->username ?? 'N/A',
+                'FULL NAME' => $nameParts['full'],
                 'FIRST NAME' => $nameParts['first'],
                 'MIDDLE NAME' => $nameParts['middle'],
                 'LAST NAME' => $nameParts['last'],
