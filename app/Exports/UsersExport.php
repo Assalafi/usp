@@ -14,9 +14,12 @@ class UsersExport implements FromCollection, WithHeadings, ShouldAutoSize
     public function __construct($q, $selectedColumns = [])
     {
         $this->query = $q;
-        $this->selectedColumns = $selectedColumns;
+        $availableColumns = array_keys(self::columns());
+        $this->selectedColumns = array_values(array_unique(array_filter((array) $selectedColumns, function ($column) use ($availableColumns) {
+            return is_string($column) && in_array($column, $availableColumns, true);
+        })));
         if (empty($this->selectedColumns)) {
-            $this->selectedColumns = array_keys(self::columns());
+            $this->selectedColumns = $availableColumns;
         }
     }
 
@@ -28,6 +31,9 @@ class UsersExport implements FromCollection, WithHeadings, ShouldAutoSize
         return [
             'username' => 'ID No.',
             'fullname' => 'Full Name',
+            'first_name' => 'First Name',
+            'last_name' => 'Last Name',
+            'other_name' => 'Other Name',
             'gender' => 'Gender',
             'date_of_birth' => 'Date of Birth',
             'faculty_name' => 'Faculty',
@@ -82,6 +88,9 @@ class UsersExport implements FromCollection, WithHeadings, ShouldAutoSize
         return [
             'username' => $esc($row->username ?? null),
             'fullname' => $esc($row->fullname ?? null),
+            'first_name' => $esc($row->first_name ?? null),
+            'last_name' => $esc($row->last_name ?? null),
+            'other_name' => $esc($row->other_name ?? null),
             'gender' => $esc($row->gender ?? null),
             'date_of_birth' => $dob,
             'faculty_name' => $esc($row->faculty_name ?? $row->faculty ?? null),
@@ -120,17 +129,28 @@ class UsersExport implements FromCollection, WithHeadings, ShouldAutoSize
 
     public function collection()
     {
-        $selected = array_flip($this->selectedColumns);
-
-        return $this->query->map(function ($row) use ($selected) {
-            return array_intersect_key($this->formatRow($row), $selected);
+        return $this->query->map(function ($row) {
+            $formatted = $this->formatRow($row);
+            $ordered = [];
+            foreach ($this->selectedColumns as $column) {
+                if (array_key_exists($column, $formatted)) {
+                    $ordered[] = $formatted[$column];
+                }
+            }
+            return $ordered;
         });
     }
 
     public function headings(): array
     {
         $labels = self::columns();
+        $headings = [];
+        foreach ($this->selectedColumns as $column) {
+            if (isset($labels[$column])) {
+                $headings[] = $labels[$column];
+            }
+        }
 
-        return array_values(array_intersect_key($labels, array_flip($this->selectedColumns)));
+        return $headings;
     }
 }

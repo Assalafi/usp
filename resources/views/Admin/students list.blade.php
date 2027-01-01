@@ -867,18 +867,21 @@
                                         <button type="button" class="btn btn-outline-secondary btn-xs btn-sm" id="clearAllCols"><i class="fas fa-times"></i> Clear</button>
                                     </span>
                                 </label>
-                                <div class="border rounded p-2" style="max-height:220px; overflow-y:auto; background:#fafafa;">
+                                <div class="border rounded p-2" id="exportColumnsList" style="max-height:260px; overflow-y:auto; background:#fafafa;">
+                                    <p class="small text-muted mb-2">Selected columns are numbered in the order they will appear in the exported file. Select all starts with the listed order.</p>
                                     <div class="row">
                                         @foreach ($exportColumns as $colKey => $colLabel)
-                                            <div class="col-md-6">
-                                                <label class="mb-1 d-flex align-items-center" style="font-size:12px; cursor:pointer;">
-                                                    <input type="checkbox" class="export-column mr-1" name="columns[]" value="{{ $colKey }}" checked>
+                                            <div class="col-md-6 export-column-item" data-column="{{ $colKey }}">
+                                                <label class="mb-1 d-flex align-items-center" style="font-size:12px; cursor:pointer; gap:8px; min-height:30px;">
+                                                    <span class="column-order-badge badge badge-primary" aria-label="Column order">{{ $loop->iteration }}</span>
+                                                    <input type="checkbox" class="export-column" name="columns[]" value="{{ $colKey }}" checked>
                                                     <span class="text-truncate">{{ $colLabel }}</span>
                                                 </label>
                                             </div>
                                         @endforeach
                                     </div>
                                 </div>
+                                <div id="exportColumnsError" class="small text-danger mt-2" role="alert" style="display:none;">Select at least one column to export.</div>
                             </div>
                             <div class="form-group col-md-12">
                                 <button type="submit" class="btn btn-info btn-filter"><i
@@ -971,12 +974,62 @@
 
 <script>
 $(document).ready(function() {
-    // Select All / Clear All column checkboxes for export
+    const $exportList = $('#exportColumnsList');
+    const defaultOrder = $exportList.find('.export-column').map(function() { return this.value; }).get();
+    let checkedOrder = $exportList.find('.export-column:checked').map(function() { return this.value; }).get();
+
+    function refreshExportColumnOrder() {
+        const checked = new Set(checkedOrder);
+        const unchecked = defaultOrder.filter(function(value) { return !checked.has(value); });
+        const fullOrder = checkedOrder.concat(unchecked);
+
+        fullOrder.forEach(function(value) {
+            const $item = $exportList.find('.export-column[value="' + value + '"]').closest('.export-column-item');
+            const position = checkedOrder.indexOf(value);
+            const $badge = $item.find('.column-order-badge');
+            if (position >= 0) {
+                $badge.text(position + 1).attr('aria-label', 'Export column ' + (position + 1)).show();
+                $item.css('opacity', '1');
+            } else {
+                $badge.text('–').attr('aria-label', 'Not selected').removeClass('badge-primary').addClass('badge-secondary').show();
+                $item.css('opacity', '.65');
+            }
+            if (position >= 0) {
+                $badge.removeClass('badge-secondary').addClass('badge-primary');
+            }
+            $item.appendTo($item.parent());
+        });
+    }
+
+    $exportList.on('change', '.export-column', function() {
+        const value = this.value;
+        checkedOrder = checkedOrder.filter(function(item) { return item !== value; });
+        if (this.checked) checkedOrder.push(value);
+        $('#exportColumnsError').hide();
+        refreshExportColumnOrder();
+    });
+
+    // Select All uses the visible default order; individual selections append in click order.
     $('#selectAllCols').on('click', function() {
         $('.export-column').prop('checked', true);
+        checkedOrder = defaultOrder.slice();
+        $('#exportColumnsError').hide();
+        refreshExportColumnOrder();
     });
     $('#clearAllCols').on('click', function() {
         $('.export-column').prop('checked', false);
+        checkedOrder = [];
+        refreshExportColumnOrder();
     });
+
+    const exportForm = $exportList.closest('form');
+    exportForm.on('submit', function(event) {
+        if (!$exportList.find('.export-column:checked').length) {
+            event.preventDefault();
+            $('#exportColumnsError').show();
+        }
+    });
+
+    refreshExportColumnOrder();
 });
 </script>

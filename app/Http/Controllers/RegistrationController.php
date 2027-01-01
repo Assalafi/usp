@@ -2996,6 +2996,9 @@ class RegistrationController extends Controller
             ->select(
                 'students.username',
                 'students.fullname',
+                'students.first_name',
+                'students.last_name',
+                'students.other_name',
                 'students.gender',
                 'students.date_of_birth',
                 'faculty.title as faculty_name',
