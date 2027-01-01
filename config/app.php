@@ -27,6 +27,12 @@ return [
 
     'pg_admission_api_url' => env('PG_ADMISSION_API_URL', 'https://pg.umstad.online/api/v1/pg-admissions'),
     'pg_admission_api_key' => env('PG_ADMISSION_API_KEY'),
+    // In local development, never send review/approval actions to the live PG
+    // ledger by default. Run the PG app locally on 8001 or set this explicitly.
+    'pg_payment_issues_api_url' => env('PG_PAYMENT_ISSUES_API_URL', env('APP_ENV', 'production') === 'local'
+        ? 'http://127.0.0.1:8001/api/v1/payment-issues'
+        : 'https://pg.umstad.online/api/v1/payment-issues'),
+    'pg_payment_issues_api_key' => env('PG_PAYMENT_ISSUES_API_KEY') ?: env('PG_ADMISSION_API_KEY'),
 
     /*
     |--------------------------------------------------------------------------

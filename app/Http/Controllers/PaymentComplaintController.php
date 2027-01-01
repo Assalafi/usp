@@ -9,6 +9,7 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
@@ -215,6 +216,125 @@ class PaymentComplaintController extends Controller
     {
         $this->requireAdminAction('view');
         return $this->reportList($request, false);
+    }
+
+    /** Postgraduate reports are reviewed from the same finance workspace as UG claims. */
+    public function pgIndex(Request $request)
+    {
+        $this->requireAdminAction('view');
+        $filters = [
+            'status' => trim((string) $request->query('status', '')),
+            'search' => trim((string) $request->query('search', '')),
+            'session' => trim((string) $request->query('session', '')),
+            'page' => max(1, (int) $request->query('page', 1)),
+        ];
+        $result = $this->pgApi('get', '', $filters);
+        $payload = $result['payload']['data'] ?? [];
+        return view('main', [
+            'page' => 'verify pg payments', 'title' => 'Postgraduate payment reports',
+            'pgPaymentReports' => collect($payload['reports'] ?? []),
+            'pgPaymentCounts' => $payload['counts'] ?? [],
+            'pgPaymentPagination' => $payload['pagination'] ?? ['current_page'=>1,'last_page'=>1,'total'=>0],
+            'pgPaymentSessions' => $payload['sessions'] ?? [],
+            'pgPaymentFilters' => $filters,
+            'pgPaymentApiError' => $result['error'],
+        ]);
+    }
+
+    public function pgShow(string $id)
+    {
+        $this->requireAdminAction('view');
+        abort_unless((bool) preg_match('/^[0-9a-f-]{36}$/iD', $id), 404);
+        $result = $this->pgApi('get', '/' . rawurlencode($id));
+        if ($result['error'] !== null) return redirect()->route('verify-payments.pg')->with('error', $result['error']);
+        abort_unless(($result['payload']['success'] ?? false) === true, 404);
+        return view('main', [
+            'page' => 'verify pg payment detail', 'title' => 'Review postgraduate payment report',
+            'pgPaymentCase' => $result['payload']['data']['case'] ?? null,
+            'pgPaymentItems' => collect($result['payload']['data']['items'] ?? []),
+            'pgPaymentRecords' => collect($result['payload']['data']['payments'] ?? []),
+            'pgPaymentEvents' => collect($result['payload']['data']['events'] ?? []),
+        ]);
+    }
+
+    public function pgAttachment(string $attachment)
+    {
+        $this->requireAdminAction('view');
+        abort_unless((bool) preg_match('/^[0-9a-f-]{36}$/iD', $attachment), 404);
+        $result = $this->pgApi('get', '/attachments/' . rawurlencode($attachment), [], false);
+        abort_if($result['error'] !== null, 503, 'The evidence file is not available right now. Please try again.');
+        $remote = $result['response'];
+        $disposition = (string) $remote->header('Content-Disposition', 'attachment; filename="payment-evidence"');
+        $filename = basename(trim(str_replace(['attachment;', 'filename=', '"'], '', $disposition)));
+        $filename = preg_replace('/[^A-Za-z0-9._ -]/', '_', $filename) ?: 'payment-evidence';
+        return response($remote->body(), 200, [
+            'Content-Type' => $remote->header('Content-Type', 'application/octet-stream'),
+            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    public function pgAction(Request $request, string $id, string $action)
+    {
+        $this->requireAdminAction($action);
+        abort_unless(in_array($action, ['verify', 'approve', 'reject'], true), 404);
+        abort_unless((bool) preg_match('/^[0-9a-f-]{36}$/iD', $id), 404);
+        $rules = ['verify' => ['note' => ['nullable','string','max:2000']], 'approve' => [], 'reject' => ['reason' => ['required','string','min:10','max:2000']]];
+        $data = $request->validate($rules[$action]);
+        $body = [
+            'actor_id' => (string) (session('username') ?: session('id')),
+            'actor_name' => (string) (session('name') ?: session('fullname') ?: session('username') ?: 'UG administrator'),
+        ] + $data;
+        $result = $this->pgApi('post', '/' . rawurlencode($id) . '/' . $action, $body);
+        if ($result['error'] !== null) return back()->with('error', $result['error']);
+        $payload = $result['payload'];
+        if (($payload['success'] ?? false) !== true) return back()->with('error', $payload['message'] ?? 'The PG report could not be updated. Refresh and try again.');
+        return redirect()->route('verify-payments.pg.show', array_merge(['id' => $id], $request->query()))
+            ->with('success', $payload['message'] ?? 'The postgraduate report was updated.');
+    }
+
+    public function pgBulkApprove(Request $request)
+    {
+        $this->requireAdminAction('bulk_approve');
+        $data = $request->validate(['ids' => ['required','array','min:1','max:250'], 'ids.*' => ['required','uuid']]);
+        $body = [
+            'ids' => array_values(array_unique($data['ids'])),
+            'actor_id' => (string) (session('username') ?: session('id')),
+            'actor_name' => (string) (session('name') ?: session('fullname') ?: session('username') ?: 'UG administrator'),
+        ];
+        $result = $this->pgApi('post', '/bulk-approve', $body);
+        if ($result['error'] !== null) return back()->with('error', $result['error']);
+        $payload = $result['payload'];
+        if (($payload['success'] ?? false) !== true) return back()->with('error', $payload['message'] ?? 'No postgraduate reports were approved.');
+        return redirect()->route('verify-payments.pg')->with('success', $payload['message'] ?? 'Selected postgraduate reports were approved.')
+            ->with('issue_warnings', $payload['warnings'] ?? []);
+    }
+
+    /** One server-side client keeps the PG shared secret out of browser HTML and URLs. */
+    private function pgApi(string $method, string $path, array $queryOrBody = [], bool $json = true): array
+    {
+        $base = rtrim((string) config('app.pg_payment_issues_api_url'), '/');
+        $key = trim((string) config('app.pg_payment_issues_api_key'));
+        if ($base === '' || $key === '') return ['error' => 'Postgraduate reports are temporarily unavailable. Please contact the system administrator.', 'payload' => [], 'response' => null];
+        try {
+            $client = Http::withHeaders(['X-API-Key' => $key])->acceptJson()->timeout(25)->connectTimeout(8);
+            $response = $method === 'post'
+                ? $client->post($base . $path, $queryOrBody)
+                : $client->get($base . $path, $queryOrBody);
+            if (!$response->successful()) {
+                $message = $response->json('message');
+                if (in_array($response->status(), [401, 403], true)) {
+                    $message = 'The postgraduate payment service is not connected correctly. Please contact the system administrator.';
+                } elseif ($response->serverError()) {
+                    $message = 'The postgraduate payment service is temporarily unavailable. Please try again shortly.';
+                }
+                return ['error' => is_string($message) && $message !== '' ? $message : 'The postgraduate payment service did not respond. Please try again shortly.', 'payload' => $response->json() ?: [], 'response' => $response];
+            }
+            return ['error' => null, 'payload' => $json ? ($response->json() ?: []) : [], 'response' => $response];
+        } catch (\Throwable $exception) {
+            Log::warning('PG payment issue API request failed', ['path' => $path, 'type' => get_class($exception)]);
+            return ['error' => 'Postgraduate reports could not be reached right now. Your action was not completed. Please try again shortly.', 'payload' => [], 'response' => null];
+        }
     }
 
     private function reportList(Request $request, bool $officer)

@@ -17,12 +17,23 @@
 @include('payment-support.ui')
 @include('payment-support.finance')
 <div class="fr-app ps-work vp-admin vp-index">
+    <style>
+        .vp-source-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 18px;padding:5px;border:1px solid #dce6ef;border-radius:12px;background:#f6f9fc;width:max-content;max-width:100%}
+        .vp-source-tabs a{display:inline-flex;align-items:center;gap:9px;padding:10px 15px;border-radius:9px;color:#37536e;text-decoration:none;font-weight:700}
+        .vp-source-tabs a[aria-current=page]{background:#fff;color:#075ca6;box-shadow:0 2px 8px #183d630d}
+        .vp-source-tabs a:hover{background:#eaf3fb;color:#075ca6}
+        .vp-admin a[href^="https://pg.umstad.online/admin/payment-issues"]{display:none}
+        @media(max-width:560px){.vp-source-tabs{width:100%;display:grid;grid-template-columns:1fr 1fr}.vp-source-tabs a{justify-content:center;padding:9px 6px}}
+    </style>
     <header class="fr-header">
         <div>
             <span class="fr-eyebrow">Bursary <span>/</span> Fees collection</span>
             <h1>Verify Payments</h1>
         </div>
         <div class="fr-header-actions">
+            <a class="fr-btn" href="https://pg.umstad.online/admin/payment-issues" title="Review postgraduate students’ former-fee reports in the PG payment ledger">
+                <i class="fas fa-graduation-cap" aria-hidden="true"></i> PG outstanding reports
+            </a>
             <label class="fr-session">
                 <span>Academic session</span>
                 <select name="session" form="vpSearch" aria-label="Academic session" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()">
@@ -36,6 +47,10 @@
             <a class="fr-btn" href="{{ request()->fullUrl() }}"><i class="fas fa-sync-alt" aria-hidden="true"></i> Refresh</a>
         </div>
     </header>
+    <nav class="vp-source-tabs" aria-label="Payment report school">
+        <a href="{{ route('verify-payments.index') }}" aria-current="page"><i class="fas fa-university" aria-hidden="true"></i> Undergraduate</a>
+        <a href="{{ route('verify-payments.pg') }}"><i class="fas fa-graduation-cap" aria-hidden="true"></i> Postgraduate</a>
+    </nav>
     @include('payment-support.messages')
     <nav class="vp-stages" aria-label="Filter payment reports by status">
         @foreach ($stages as $key => $label)

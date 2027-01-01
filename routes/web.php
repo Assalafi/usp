@@ -1913,6 +1913,16 @@ Route::post('/admin/make-payment/{id}/cancel', [App\Http\Controllers\FeesDueCont
 
 Route::get('/verify-payments', [PaymentComplaintController::class, 'adminIndex'])
     ->name('verify-payments.index')->middleware('role');
+Route::get('/verify-payments/pg', [PaymentComplaintController::class, 'pgIndex'])
+    ->name('verify-payments.pg')->middleware('role');
+Route::get('/verify-payments/pg/attachments/{attachment}', [PaymentComplaintController::class, 'pgAttachment'])
+    ->name('verify-payments.pg.attachment')->middleware('role');
+Route::get('/verify-payments/pg/{id}', [PaymentComplaintController::class, 'pgShow'])
+    ->name('verify-payments.pg.show')->middleware('role');
+Route::post('/verify-payments/pg/bulk-approve', [PaymentComplaintController::class, 'pgBulkApprove'])
+    ->name('verify-payments.pg.bulk-approve')->middleware('role');
+Route::post('/verify-payments/pg/{id}/{action}', [PaymentComplaintController::class, 'pgAction'])
+    ->where('action', 'verify|approve|reject')->name('verify-payments.pg.action')->middleware('role');
 Route::get('/verify-payments/{id}', [PaymentComplaintController::class, 'adminShow'])
     ->whereNumber('id')->name('verify-payments.show')->middleware('role');
 Route::post('/verify-payments/{id}/payments/{invoice}/academic', [PaymentComplaintController::class, 'updatePaymentAcademic'])
