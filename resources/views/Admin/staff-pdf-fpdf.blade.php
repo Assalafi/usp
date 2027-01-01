@@ -60,14 +60,15 @@ if (empty($staff)) {
     $pdf->SetFont('Arial', '', 10);
     $pdf->Cell(0, 8, 'No staff found matching the selected criteria.', 0, 1, 'C');
 } else {
-    // Create table for LANDSCAPE - ABSOLUTE MAXIMUM WIDTH (297mm - 2mm margins = 295mm)
-    // Columns: S/NO(8) SP.NO(15) NAME(35) NIN(18) DOB(14) STATE(18) LGA(18) GENDER(12) DOA(14) DOC(14) RANK(25) DEPT/UNIT(30) PHONE(18) EMAIL(30) = 295
-    $table = new easyTable($pdf, '{8, 15, 35, 18, 14, 18, 18, 12, 14, 14, 25, 30, 18, 30}', 'width:295; border-color:black; font-size:6; border:1; paddingY:1; paddingX:1;');
+    // Keep the name in first, middle, last order using values assembled in code.
+    $table = new easyTable($pdf, '{8, 15, 18, 20, 18, 18, 14, 18, 18, 12, 14, 14, 25, 30, 18, 30}', 'width:290; border-color:black; font-size:6; border:1; paddingY:1; paddingX:1;');
     
     // Add headers
     $table->easyCell('S/NO', 'font-style:B; align:C; bgcolor:#f2f2f2;');
     $table->easyCell('SP. NO', 'font-style:B; align:C; bgcolor:#f2f2f2;');
-    $table->easyCell('NAME', 'font-style:B; align:C; bgcolor:#f2f2f2;');
+    $table->easyCell('FIRST NAME', 'font-style:B; align:C; bgcolor:#f2f2f2;');
+    $table->easyCell('MIDDLE NAME', 'font-style:B; align:C; bgcolor:#f2f2f2;');
+    $table->easyCell('LAST NAME', 'font-style:B; align:C; bgcolor:#f2f2f2;');
     $table->easyCell('NIN', 'font-style:B; align:C; bgcolor:#f2f2f2;');
     $table->easyCell('DOB', 'font-style:B; align:C; bgcolor:#f2f2f2;');
     $table->easyCell('STATE', 'font-style:B; align:C; bgcolor:#f2f2f2;');
@@ -85,7 +86,9 @@ if (empty($staff)) {
     foreach ($staff as $row) {
         $table->easyCell($row['sno'], 'align:C;');
         $table->easyCell($row['sp_no'], 'align:C;');
-        $table->easyCell($row['name'], 'align:L;');
+        $table->easyCell($row['first_name'], 'align:L;');
+        $table->easyCell($row['middle_name'], 'align:L;');
+        $table->easyCell($row['last_name'], 'align:L;');
         $table->easyCell($row['nin'], 'align:C; font-size:5;');
         $table->easyCell($row['dob'], 'align:C;');
         $table->easyCell($row['state'], 'align:L;');
@@ -101,7 +104,7 @@ if (empty($staff)) {
     }
     
     // Add total row in table with colspan
-    $table->easyCell('Total: ' . count($staff) . ' staff', 'colspan:14; font-style:B; font-size:7; bgcolor:#f9f9f9; border:1;');
+    $table->easyCell('Total: ' . count($staff) . ' staff', 'colspan:16; font-style:B; font-size:7; bgcolor:#f9f9f9; border:1;');
     $table->printRow();
     
     $table->endTable(2);

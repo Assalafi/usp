@@ -88,7 +88,9 @@ class StaffController extends Controller
         return [
             'S/NO' => 'S/NO',
             'SP. NO' => 'SP. No.',
-            'NAME' => 'Name',
+            'FIRST NAME' => 'First Name',
+            'MIDDLE NAME' => 'Middle Name',
+            'LAST NAME' => 'Last Name',
             'TI NO' => 'TI No.',
             'NIN' => 'NIN',
             'GENDER' => 'Gender',
@@ -122,6 +124,31 @@ class StaffController extends Controller
             'BVN' => 'BVN',
             'PENSION NUMBER' => 'Pension Number',
             'PROFILE STATUS' => 'Profile Status',
+        ];
+    }
+
+    /** Build export name parts from existing profile values without schema changes. */
+    private function staffNameParts(object $row): array
+    {
+        $first = trim((string) ($row->first_name ?? ''));
+        $middle = trim((string) ($row->middle_name ?? $row->other_name ?? ''));
+        $last = trim((string) ($row->last_name ?? ''));
+
+        if ($first !== '' || $middle !== '' || $last !== '') {
+            return [
+                'first' => $first !== '' ? $first : 'N/A',
+                'middle' => $middle !== '' ? $middle : 'N/A',
+                'last' => $last !== '' ? $last : 'N/A',
+            ];
+        }
+
+        $parts = preg_split('/\s+/u', trim((string) ($row->name ?? '')), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $count = count($parts);
+
+        return [
+            'first' => $parts[0] ?? 'N/A',
+            'middle' => $count > 2 ? implode(' ', array_slice($parts, 1, -1)) : 'N/A',
+            'last' => $count > 1 ? $parts[$count - 1] : 'N/A',
         ];
     }
 
@@ -1371,10 +1398,13 @@ class StaffController extends Controller
         $serialNumber = 1;
 
         foreach ($staff as $row) {
+            $nameParts = $this->staffNameParts($row);
             $exportData[] = [
                 'sno' => $serialNumber++,
                 'sp_no' => $row->username ?? 'N/A',
-                'name' => $row->name ?? 'N/A',
+                'first_name' => $nameParts['first'],
+                'middle_name' => $nameParts['middle'],
+                'last_name' => $nameParts['last'],
                 'nin' => $row->nin ?? 'N/A',
                 'dob' => !empty($row->date_of_birth) && $row->date_of_birth != '1970-01-01' ? date('d/m/Y', strtotime($row->date_of_birth)) : 'N/A',
                 'state' => $row->state ?? 'N/A',
@@ -1433,10 +1463,13 @@ class StaffController extends Controller
         $serialNumber = 1;
 
         foreach ($staff as $row) {
+            $nameParts = $this->staffNameParts($row);
             $fullRow = [
                 'S/NO' => $serialNumber++,
                 'SP. NO' => $row->username ?? 'N/A',
-                'NAME' => $row->name ?? 'N/A',
+                'FIRST NAME' => $nameParts['first'],
+                'MIDDLE NAME' => $nameParts['middle'],
+                'LAST NAME' => $nameParts['last'],
                 'TI NO' => $row->ti_no ?? 'N/A',
                 'NIN' => $row->nin ?? 'N/A',
                 'GENDER' => $row->gender ?? 'N/A',
