@@ -89,6 +89,7 @@ class StaffController extends Controller
         return [
             'S/NO' => 'S/NO',
             'SP. NO' => 'SP. No.',
+            'TITLE' => 'Title',
             'FULL NAME' => 'Full Name',
             'FIRST NAME' => 'First Name',
             'MIDDLE NAME' => 'Middle Name',
@@ -132,24 +133,42 @@ class StaffController extends Controller
     /** Build export name parts from existing profile values without schema changes. */
     private function staffNameParts(object $row): array
     {
-        $first = trim((string) ($row->first_name ?? ''));
-        $middle = trim((string) ($row->middle_name ?? $row->other_name ?? ''));
-        $last = trim((string) ($row->last_name ?? ''));
-
-        if ($first !== '' || $middle !== '' || $last !== '') {
-            return [
-                'full' => trim(implode(' ', array_filter([$first, $middle, $last]))),
-                'first' => $first !== '' ? $first : 'N/A',
-                'middle' => $middle !== '' ? $middle : 'N/A',
-                'last' => $last !== '' ? $last : 'N/A',
-            ];
+        $fullName = trim((string) ($row->name ?? ''));
+        if ($fullName === '') {
+            $fullName = trim(implode(' ', array_filter([
+                trim((string) ($row->first_name ?? '')),
+                trim((string) ($row->middle_name ?? $row->other_name ?? '')),
+                trim((string) ($row->last_name ?? '')),
+            ])));
         }
 
-        $parts = preg_split('/\s+/u', trim((string) ($row->name ?? '')), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        // Recognise honorifics only at the start so words inside a person's
+        // actual name are never removed. Multiple leading titles are allowed.
+        $titleLabels = [
+            'professor' => 'Prof.', 'prof' => 'Prof.', 'doctor' => 'Dr.', 'dr' => 'Dr.',
+            'mr' => 'Mr.', 'mrs' => 'Mrs.', 'miss' => 'Miss', 'ms' => 'Ms.',
+            'engineer' => 'Engr.', 'engr' => 'Engr.', 'architect' => 'Arch.', 'arch' => 'Arch.',
+            'barrister' => 'Barr.', 'barr' => 'Barr.', 'reverend' => 'Rev.', 'rev' => 'Rev.',
+            'pastor' => 'Pastor', 'pst' => 'Pastor', 'alhaji' => 'Alhaji', 'alhaja' => 'Alhaja',
+            'hajiya' => 'Hajiya', 'hajia' => 'Hajia', 'honourable' => 'Hon.', 'honorable' => 'Hon.',
+            'hon' => 'Hon.', 'chief' => 'Chief', 'sheikh' => 'Sheikh', 'sheik' => 'Sheikh',
+            'mallam' => 'Mallam', 'imam' => 'Imam',
+        ];
+        $prefixPattern = '/^(' . implode('|', array_keys($titleLabels)) . ')\.?\s*,?\s+/iu';
+        $nameForParts = $fullName;
+        $titles = [];
+        while (preg_match($prefixPattern, $nameForParts, $match)) {
+            $key = mb_strtolower(rtrim($match[1], '.'));
+            $titles[] = $titleLabels[$key];
+            $nameForParts = ltrim(substr($nameForParts, strlen($match[0])));
+        }
+
+        $parts = preg_split('/\s+/u', $nameForParts, -1, PREG_SPLIT_NO_EMPTY) ?: [];
         $count = count($parts);
 
         return [
-            'full' => $parts ? implode(' ', $parts) : 'N/A',
+            'title' => $titles ? implode(' ', $titles) : 'N/A',
+            'full' => $fullName !== '' ? $fullName : 'N/A',
             'first' => $parts[0] ?? 'N/A',
             'middle' => $count > 2 ? implode(' ', array_slice($parts, 1, -1)) : 'N/A',
             'last' => $count > 1 ? $parts[$count - 1] : 'N/A',
@@ -1406,6 +1425,7 @@ class StaffController extends Controller
             $exportData[] = [
                 'sno' => $serialNumber++,
                 'sp_no' => $row->username ?? 'N/A',
+                'title' => $nameParts['title'],
                 'full_name' => $nameParts['full'],
                 'first_name' => $nameParts['first'],
                 'middle_name' => $nameParts['middle'],
@@ -1476,6 +1496,7 @@ class StaffController extends Controller
             $fullRow = [
                 'S/NO' => $serialNumber++,
                 'SP. NO' => $row->username ?? 'N/A',
+                'TITLE' => $nameParts['title'],
                 'FULL NAME' => $nameParts['full'],
                 'FIRST NAME' => $nameParts['first'],
                 'MIDDLE NAME' => $nameParts['middle'],

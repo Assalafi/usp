@@ -61,11 +61,12 @@ if (empty($staff)) {
     $pdf->Cell(0, 8, 'No staff found matching the selected criteria.', 0, 1, 'C');
 } else {
     // Keep the name in first, middle, last order using values assembled in code.
-    $table = new easyTable($pdf, '{7, 12, 25, 14, 15, 14, 15, 12, 16, 16, 10, 13, 13, 22, 25, 15, 25}', 'width:269; border-color:black; font-size:6; border:1; paddingY:1; paddingX:1;');
+    $table = new easyTable($pdf, '{7, 12, 12, 25, 14, 15, 14, 15, 12, 16, 16, 10, 13, 13, 22, 25, 15, 25}', 'width:281; border-color:black; font-size:6; border:1; paddingY:1; paddingX:1;');
     
     // Add headers
     $table->easyCell('S/NO', 'font-style:B; align:C; bgcolor:#f2f2f2;');
     $table->easyCell('SP. NO', 'font-style:B; align:C; bgcolor:#f2f2f2;');
+    $table->easyCell('TITLE', 'font-style:B; align:C; bgcolor:#f2f2f2;');
     $table->easyCell('FULL NAME', 'font-style:B; align:C; bgcolor:#f2f2f2;');
     $table->easyCell('FIRST NAME', 'font-style:B; align:C; bgcolor:#f2f2f2;');
     $table->easyCell('MIDDLE NAME', 'font-style:B; align:C; bgcolor:#f2f2f2;');
@@ -87,6 +88,7 @@ if (empty($staff)) {
     foreach ($staff as $row) {
         $table->easyCell($row['sno'], 'align:C;');
         $table->easyCell($row['sp_no'], 'align:C;');
+        $table->easyCell($row['title'], 'align:L;');
         $table->easyCell($row['full_name'], 'align:L;');
         $table->easyCell($row['first_name'], 'align:L;');
         $table->easyCell($row['middle_name'], 'align:L;');
@@ -106,7 +108,7 @@ if (empty($staff)) {
     }
     
     // Add total row in table with colspan
-    $table->easyCell('Total: ' . count($staff) . ' staff', 'colspan:17; font-style:B; font-size:7; bgcolor:#f9f9f9; border:1;');
+    $table->easyCell('Total: ' . count($staff) . ' staff', 'colspan:18; font-style:B; font-size:7; bgcolor:#f9f9f9; border:1;');
     $table->printRow();
     
     $table->endTable(2);
