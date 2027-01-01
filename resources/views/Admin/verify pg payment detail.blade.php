@@ -47,6 +47,7 @@
                 @foreach($items as $item)
                     <article class="pgd-balance">
                         <div class="pgd-balance-head"><div><h3>{{ $item['session_name'] }}</h3><p class="ps-muted">Balance when reported: ₦{{ number_format((float)$item['reported_balance'],2) }} · Current balance: ₦{{ number_format((float)$item['balance_amount'],2) }}</p></div><span class="ps-pill">{{ ucfirst(str_replace('_',' ',$item['obligation_status'])) }}</span></div>
+                        @if(!empty($item['student_explanation']))<div class="pgd-note"><strong>Student’s explanation for {{ $item['session_name'] }}</strong><br>{{ $item['student_explanation'] }}</div>@endif
                         @foreach(($item['attachments']??[]) as $attachment)
                             <div class="pgd-attachment"><div><strong><i class="fas fa-paperclip" aria-hidden="true"></i> {{ $attachment['original_name'] }}</strong><p>{{ $attachment['description'] }} · {{ number_format(((int)$attachment['size_bytes'])/1024,0) }} KB</p></div><a class="ps-btn" href="{{ route('verify-payments.pg.attachment',$attachment['id']) }}"><i class="fas fa-download"></i> Open evidence</a></div>
                         @endforeach
