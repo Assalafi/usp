@@ -761,25 +761,31 @@
                     <div class="row">
                         <div class="col-md-12">
                             <div class="form-group mb-0">
-                                <label class="small font-weight-bold d-flex justify-content-between align-items-center">
+                                <label class="small font-weight-bold d-flex justify-content-between align-items-center flex-wrap">
                                     <span><i class="fas fa-list-check mr-1"></i> Columns to Export <small class="text-muted">(CSV only)</small></span>
                                     <span>
                                         <button type="button" class="btn btn-outline-primary btn-xs btn-sm" id="selectAllCols"><i class="fas fa-check-double"></i> Select All</button>
                                         <button type="button" class="btn btn-outline-secondary btn-xs btn-sm" id="clearAllCols"><i class="fas fa-times"></i> Clear</button>
                                     </span>
                                 </label>
-                                <div class="border rounded p-2" style="max-height:220px; overflow-y:auto; background:#fafafa;">
-                                    <div class="row">
+                                <div class="export-column-scroll border rounded p-2" style="max-height:260px; overflow-y:auto; background:#fafafa;">
+                                    <div class="export-column-list" id="exportColumnsList" aria-label="Export columns in output order">
                                         @foreach ($exportColumns as $colKey => $colLabel)
-                                            <div class="col-md-4">
-                                                <label class="mb-1 d-flex align-items-center" style="font-size:12px; cursor:pointer;">
-                                                    <input type="checkbox" class="export-column mr-1" name="columns[]" value="{{ $colKey }}" checked>
-                                                    <span class="text-truncate">{{ $colLabel }}</span>
+                                            <div class="export-column-item" draggable="true" data-export-column-item>
+                                                <button type="button" class="export-column-grip" title="Drag to change order" aria-label="Drag {{ $colLabel }} to change its position"><i class="fas fa-grip-vertical" aria-hidden="true"></i></button>
+                                                <label class="export-column-choice mb-0">
+                                                    <input type="checkbox" class="export-column" name="columns[]" value="{{ $colKey }}" checked>
+                                                    <span>{{ $colLabel }}</span>
                                                 </label>
+                                                <div class="export-column-moves" aria-label="Move {{ $colLabel }}">
+                                                    <button type="button" class="move-column-up" title="Move {{ $colLabel }} up" aria-label="Move {{ $colLabel }} up"><i class="fas fa-chevron-up" aria-hidden="true"></i></button>
+                                                    <button type="button" class="move-column-down" title="Move {{ $colLabel }} down" aria-label="Move {{ $colLabel }} down"><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
+                                                </div>
                                             </div>
                                         @endforeach
                                     </div>
                                 </div>
+                                <small class="text-muted d-block mt-2">Selected CSV columns appear in this order. Drag the grip or use the up/down buttons; PDF keeps its print layout.</small>
                             </div>
                         </div>
                     </div>
@@ -794,6 +800,85 @@
 </div>
 
 <script>
+// Export columns retain this visual order in the downloaded CSV.
+(function(){
+    var list = document.getElementById('exportColumnsList');
+    if (!list) return;
+    list.style.display = 'grid';
+    list.style.gridTemplateColumns = 'repeat(auto-fit, minmax(230px, 1fr))';
+    list.style.gap = '6px';
+    document.querySelectorAll('.export-column-item').forEach(function(item){
+        item.style.display = 'grid';
+        item.style.gridTemplateColumns = '28px minmax(0, 1fr) 48px';
+        item.style.alignItems = 'center';
+        item.style.gap = '5px';
+        item.style.padding = '6px 7px';
+        item.style.border = '1px solid #e2e8f0';
+        item.style.borderRadius = '7px';
+        item.style.background = '#fff';
+    });
+    document.querySelectorAll('.export-column-grip, .export-column-moves button').forEach(function(button){
+        button.style.border = '0';
+        button.style.background = 'transparent';
+        button.style.color = '#49647d';
+        button.style.padding = '4px';
+        button.style.cursor = 'pointer';
+    });
+    document.querySelectorAll('.export-column-choice').forEach(function(label){
+        label.style.display = 'flex';
+        label.style.alignItems = 'center';
+        label.style.gap = '7px';
+        label.style.cursor = 'pointer';
+        label.style.minWidth = '0';
+        label.style.fontSize = '12px';
+    });
+    document.querySelectorAll('.export-column-choice span').forEach(function(label){
+        label.style.overflow = 'hidden';
+        label.style.textOverflow = 'ellipsis';
+        label.style.whiteSpace = 'nowrap';
+    });
+    document.querySelectorAll('.export-column-moves').forEach(function(group){
+        group.style.display = 'flex';
+        group.style.justifyContent = 'end';
+    });
+    document.querySelectorAll('.move-column-up').forEach(function(button){
+        button.addEventListener('click', function(){
+            var item = this.closest('[data-export-column-item]');
+            var previous = item && item.previousElementSibling;
+            if (previous) list.insertBefore(item, previous);
+        });
+    });
+    document.querySelectorAll('.move-column-down').forEach(function(button){
+        button.addEventListener('click', function(){
+            var item = this.closest('[data-export-column-item]');
+            var next = item && item.nextElementSibling;
+            if (next) list.insertBefore(next, item);
+        });
+    });
+    var dragged = null;
+    list.addEventListener('dragstart', function(event){
+        var handle = event.target.closest('.export-column-grip');
+        var item = event.target.closest('[data-export-column-item]');
+        if (!handle || !item) { event.preventDefault(); return; }
+        dragged = item;
+        item.style.opacity = '.45';
+        if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+    });
+    list.addEventListener('dragover', function(event){
+        if (!dragged) return;
+        event.preventDefault();
+        var target = event.target.closest('[data-export-column-item]');
+        if (!target || target === dragged) return;
+        var box = target.getBoundingClientRect();
+        var insertAfter = event.clientY > box.top + box.height / 2;
+        list.insertBefore(dragged, insertAfter ? target.nextElementSibling : target);
+    });
+    list.addEventListener('dragend', function(){
+        if (dragged) dragged.style.opacity = '1';
+        dragged = null;
+    });
+})();
+
 // Conditional NIN required for Create Staff modal
 (function(){
     function syncCreateNin() {

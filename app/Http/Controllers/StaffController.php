@@ -1457,10 +1457,12 @@ class StaffController extends Controller
         };
 
         // Columns selected by the user (default: all columns)
-        $selectedColumns = $request->input('columns', []);
-        if (empty($selectedColumns)) {
-            $selectedColumns = array_keys($this->getExportColumns());
-        }
+        $availableColumns = array_keys($this->getExportColumns());
+        $requestedColumns = $request->input('columns', []);
+        $selectedColumns = is_array($requestedColumns)
+            ? array_values(array_unique(array_filter($requestedColumns, fn ($column) => in_array($column, $availableColumns, true))))
+            : [];
+        if (empty($selectedColumns)) $selectedColumns = $availableColumns;
 
         // Prepare data for export
         $exportData = [];
@@ -1510,7 +1512,11 @@ class StaffController extends Controller
                 'PROFILE STATUS' => $row->profile_status ?? ($row->profile_completion ? $row->profile_completion . '%' : 'N/A'),
             ];
 
-            $exportData[] = array_intersect_key($fullRow, array_flip($selectedColumns));
+            $orderedRow = [];
+            foreach ($selectedColumns as $column) {
+                $orderedRow[$column] = $fullRow[$column] ?? '';
+            }
+            $exportData[] = $orderedRow;
         }
 
         // Generate filename with timestamp
