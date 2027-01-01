@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 use Dompdf\Dompdf;
 use Dompdf\Options;
@@ -1462,7 +1463,9 @@ class StaffController extends Controller
         $selectedColumns = is_array($requestedColumns)
             ? array_values(array_unique(array_filter($requestedColumns, fn ($column) => in_array($column, $availableColumns, true))))
             : [];
-        if (empty($selectedColumns)) $selectedColumns = $availableColumns;
+        if (empty($selectedColumns)) {
+            throw ValidationException::withMessages(['columns' => 'Select at least one column for the CSV export.']);
+        }
 
         // Prepare data for export
         $exportData = [];
