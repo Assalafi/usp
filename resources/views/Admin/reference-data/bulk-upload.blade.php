@@ -17,7 +17,7 @@
                 <div class="form-group">
                     <label>Upload CSV File</label>
                     <input type="file" name="file" class="form-control" accept=".csv" required>
-                    <small class="text-muted">File should contain columns: Name, Order, Status</small>
+                    <small class="text-muted">File should contain columns: Name, Order, Status{{ $type === 'designation' ? ', Title' : '' }}</small>
                 </div>
                 <button type="submit" class="btn btn-primary"><i class="fas fa-upload"></i> Upload</button>
                 <a href="/reference-data/{{ $type }}" class="btn btn-secondary"><i class="fas fa-times"></i> Cancel</a>

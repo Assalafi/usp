@@ -9,5 +9,5 @@ class Designation extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['name', 'order', 'status'];
+    protected $fillable = ['name', 'title', 'order', 'status'];
 }

@@ -1,7 +1,7 @@
-<div class="container-fluid">
+<div class="container-fluid py-3" style="max-width:1100px">
     <div class="card">
         <div class="card-header">
-            <h5 class="mb-0">Edit {{ ucfirst($type) }}</h5>
+            <h5 class="mb-0">{{ $type === 'designation' ? 'Edit designation and title' : 'Edit ' . ucfirst($type) }}</h5>
         </div>
         <div class="card-body">
             <form action="/reference-data/{{ $type }}/{{ $item->id }}/update" method="POST">
@@ -10,6 +10,13 @@
                     <label>Name</label>
                     <input type="text" name="name" class="form-control" value="{{ $item->name }}" required>
                 </div>
+                @if($type === 'designation')
+                <div class="form-group">
+                    <label for="designationTitle">Title used in staff export <span class="text-muted font-weight-normal">(optional)</span></label>
+                    <input type="text" id="designationTitle" name="title" class="form-control" maxlength="100" value="{{ $item->title ?? '' }}" placeholder="e.g. Prof., Dr., Reader">
+                    <small class="form-text text-muted">The exact text is preserved, including case and punctuation. This value is what appears in the staff export Title column.</small>
+                </div>
+                @endif
                 <div class="form-group">
                     <label>Order</label>
                     <input type="number" name="order" class="form-control" value="{{ $item->order }}">

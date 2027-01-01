@@ -53,12 +53,23 @@ class ReferenceDataController extends Controller
     public function store(Request $req, $type) {
         if (!session()->has('log')) return redirect('/');
 
+        $req->validate([
+            'name' => 'required|string|max:255',
+            'title' => 'nullable|string|max:100',
+            'order' => 'nullable|integer|min:0',
+            'status' => 'nullable|in:0,1',
+        ]);
+
         $model = $this->getModel($type);
-        $model::create([
-            'name' => strtoupper($req->name),
+        $values = [
+            'name' => strtoupper(trim($req->name)),
             'order' => $req->order ?? 0,
             'status' => $req->status ?? '1',
-        ]);
+        ];
+        if ($type === 'designation') {
+            $values['title'] = trim((string) $req->input('title')) ?: null;
+        }
+        $model::create($values);
 
         return redirect("/reference-data/$type")->with('success', ucfirst($type) . ' created successfully!');
     }
@@ -79,12 +90,25 @@ class ReferenceDataController extends Controller
     public function update(Request $req, $type, $id) {
         if (!session()->has('log')) return redirect('/');
 
+        $req->validate([
+            'name' => 'required|string|max:255',
+            'title' => 'nullable|string|max:100',
+            'order' => 'nullable|integer|min:0',
+            'status' => 'nullable|in:0,1',
+        ]);
+
         $model = $this->getModel($type);
-        $model::find($id)->update([
-            'name' => strtoupper($req->name),
+        $item = $model::findOrFail($id);
+        $values = [
+            'name' => strtoupper(trim($req->name)),
             'order' => $req->order ?? 0,
             'status' => $req->status ?? '1',
-        ]);
+        ];
+        if ($type === 'designation') {
+            // Preserve the exact casing and punctuation entered by the administrator.
+            $values['title'] = trim((string) $req->input('title')) ?: null;
+        }
+        $item->update($values);
 
         return redirect("/reference-data/$type")->with('success', ucfirst($type) . ' updated successfully!');
     }
@@ -122,9 +146,13 @@ class ReferenceDataController extends Controller
             $header = fgetcsv($handle);
             $imported = 0;
             while (($row = fgetcsv($handle)) !== FALSE) {
+                $values = ['order' => $row[1] ?? 0, 'status' => $row[2] ?? '1'];
+                if ($type === 'designation') {
+                    $values['title'] = isset($row[3]) && trim((string) $row[3]) !== '' ? trim((string) $row[3]) : null;
+                }
                 $model::updateOrCreate(
                     ['name' => strtoupper($row[0])],
-                    ['order' => $row[1] ?? 0, 'status' => $row[2] ?? '1']
+                    $values
                 );
                 $imported++;
             }
@@ -138,7 +166,7 @@ class ReferenceDataController extends Controller
     }
 
     public function downloadTemplate($type) {
-        $headers = ['Name', 'Order', 'Status'];
+        $headers = $type === 'designation' ? ['Name', 'Order', 'Status', 'Title'] : ['Name', 'Order', 'Status'];
         $filename = $type . '_template.csv';
 
         $callback = function() use ($headers) {

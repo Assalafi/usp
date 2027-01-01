@@ -1,7 +1,7 @@
-<div class="container-fluid">
+<div class="container-fluid py-3" style="max-width:1100px">
     <div class="card">
         <div class="card-header">
-            <h5 class="mb-0">Add New {{ ucfirst($type) }}</h5>
+            <h5 class="mb-0">{{ $type === 'designation' ? 'Add designation and title' : 'Add New ' . ucfirst($type) }}</h5>
         </div>
         <div class="card-body">
             <form action="/reference-data/{{ $type }}/store" method="POST">
@@ -10,6 +10,13 @@
                     <label>Name</label>
                     <input type="text" name="name" class="form-control" required>
                 </div>
+                @if($type === 'designation')
+                <div class="form-group">
+                    <label for="designationTitle">Title used in staff export <span class="text-muted font-weight-normal">(optional)</span></label>
+                    <input type="text" id="designationTitle" name="title" class="form-control" maxlength="100" placeholder="e.g. Prof., Dr., Reader">
+                    <small class="form-text text-muted">Enter the exact display value. Capitalisation and punctuation are kept as typed; leave blank if this rank has no title.</small>
+                </div>
+                @endif
                 <div class="form-group">
                     <label>Order</label>
                     <input type="number" name="order" class="form-control" value="0">

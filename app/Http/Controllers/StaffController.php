@@ -1425,7 +1425,8 @@ class StaffController extends Controller
             $exportData[] = [
                 'sno' => $serialNumber++,
                 'sp_no' => $row->username ?? 'N/A',
-                'title' => $nameParts['title'],
+                'title' => trim((string) ($row->designation_title ?? ''))
+                    ?: (trim((string) ($row->designation_name ?? '')) ?: 'N/A'),
                 'full_name' => $nameParts['full'],
                 'first_name' => $nameParts['first'],
                 'middle_name' => $nameParts['middle'],
@@ -1496,7 +1497,8 @@ class StaffController extends Controller
             $fullRow = [
                 'S/NO' => $serialNumber++,
                 'SP. NO' => $row->username ?? 'N/A',
-                'TITLE' => $nameParts['title'],
+                'TITLE' => trim((string) ($row->designation_title ?? ''))
+                    ?: (trim((string) ($row->designation_name ?? '')) ?: 'N/A'),
                 'FULL NAME' => $nameParts['full'],
                 'FIRST NAME' => $nameParts['first'],
                 'MIDDLE NAME' => $nameParts['middle'],
@@ -1582,10 +1584,13 @@ class StaffController extends Controller
         $query = DB::table('staff')
             ->leftJoin('faculty', 'staff.faculty', '=', 'faculty.code')
             ->leftJoin('department', 'staff.department', '=', 'department.code')
+            ->leftJoin('designations as staff_designation', 'staff_designation.id', '=', 'staff.designation_id')
             ->select(
                 'staff.*',
                 'faculty.title as faculty_name',
-                'department.title as department_name'
+                'department.title as department_name',
+                'staff_designation.title as designation_title',
+                'staff_designation.name as designation_name'
             );
 
         // Apply filters (skip 'all' placeholder values from cascading selects)
