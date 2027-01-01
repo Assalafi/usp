@@ -23,9 +23,9 @@ Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
 | Shared Hostel API (consumed by SBRS and PG student portals)
 |--------------------------------------------------------------------------
 | Exposes hostel operations to the SBRS and PG portals. SBRS self-service
-| beds use bed_type = 3. PG self-service beds use bed_type = 4 (online),
-| while PG reserved/new-student allocations use 5 and 6 and remain readable
-| by the PG registration number when assigned by UG Hostel Management.
+| beds use bed_type = 3. PG returning-student self-service uses bed_type = 4,
+| new-student self-service uses bed_type = 6, and PG-admin assignments use
+| reserved bed_type = 5. Existing assigned spaces remain readable by PG ID.
 */
 Route::prefix('v1/hostel')->middleware(['hostel.api', 'throttle:120,1'])->group(function () {
     Route::get('overview', [\App\Http\Controllers\Api\HostelApiController::class, 'overview']);

@@ -413,9 +413,17 @@ class HostelApiController extends Controller
      */
     private function bedType(Request $request): int
     {
-        return strtolower(trim((string) $request->input('school', 'sbrs'))) === 'pg'
-            ? self::PG_ONLINE_BED_TYPE
-            : self::REMEDIAL_BED_TYPE;
+        if (strtolower(trim((string) $request->input('school', 'sbrs'))) !== 'pg') {
+            return self::REMEDIAL_BED_TYPE;
+        }
+
+        // Only the signed PG server may choose the self-service category.
+        // Type 5 is intentionally excluded; it is admin-assigned inventory.
+        $requested = (int) $request->input('bed_type', self::PG_ONLINE_BED_TYPE);
+        abort_unless(in_array($requested, [self::PG_ONLINE_BED_TYPE, self::PG_NEW_STUDENT_BED_TYPE], true), 422,
+            'Choose a valid PG self-service bed category.');
+
+        return $requested;
     }
 
     /**
@@ -706,6 +714,10 @@ class HostelApiController extends Controller
      */
     public function reserve(Request $request)
     {
+        if (strtolower(trim((string) $request->input('school', ''))) === 'pg' && !$request->filled('bed_type')) {
+            return response()->json(['success' => false, 'message' => 'Your PG student category could not be confirmed. Refresh the page and try again.'], 422);
+        }
+
         $bedType = $this->bedType($request);
         $validator = Validator::make($request->all(), [
             'registration_number' => 'required|string|max:50',
