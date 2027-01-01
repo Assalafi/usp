@@ -7,6 +7,7 @@ use App\Models\Unit;
 use App\Models\Designation;
 use App\Models\Grade;
 use App\Models\Step;
+use Illuminate\Validation\Rule;
 
 class ReferenceDataController extends Controller
 {
@@ -36,7 +37,7 @@ class ReferenceDataController extends Controller
         $viewData = [
             'type' => $type,
             'data' => $data,
-            'page' => 'reference-data/index'
+            'page' => $type === 'designation' ? 'reference-data/designations' : 'reference-data/index'
         ];
         return view('main', $viewData);
     }
@@ -52,24 +53,35 @@ class ReferenceDataController extends Controller
 
     public function store(Request $req, $type) {
         if (!session()->has('log')) return redirect('/');
+        if ($type === 'designation') {
+            $req->merge(['name' => strtoupper(trim((string) $req->input('name')))]);
+        }
 
-        $req->validate([
+        $rules = [
             'name' => 'required|string|max:255',
-            'title' => 'nullable|string|max:100',
             'order' => 'nullable|integer|min:0',
             'status' => 'nullable|in:0,1',
-        ]);
+        ];
+        if ($type === 'designation') {
+            $rules['name'] = ['required', 'string', 'max:255', Rule::unique('designations', 'name')];
+            $rules['title'] = 'nullable|string|max:100';
+        }
+        $validated = $req->validate($rules);
 
         $model = $this->getModel($type);
         $values = [
             'name' => strtoupper(trim($req->name)),
-            'order' => $req->order ?? 0,
-            'status' => $req->status ?? '1',
+            'order' => $validated['order'] ?? 0,
+            'status' => $validated['status'] ?? '1',
         ];
         if ($type === 'designation') {
-            $values['title'] = trim((string) $req->input('title')) ?: null;
+            $values['title'] = trim((string) ($validated['title'] ?? '')) ?: null;
         }
-        $model::create($values);
+        $item = $model::create($values);
+
+        if ($req->expectsJson()) {
+            return response()->json(['message' => 'Designation added.', 'item' => $item], 201);
+        }
 
         return redirect("/reference-data/$type")->with('success', ucfirst($type) . ' created successfully!');
     }
@@ -89,35 +101,56 @@ class ReferenceDataController extends Controller
 
     public function update(Request $req, $type, $id) {
         if (!session()->has('log')) return redirect('/');
+        if ($type === 'designation') {
+            $req->merge(['name' => strtoupper(trim((string) $req->input('name')))]);
+        }
 
-        $req->validate([
+        $rules = [
             'name' => 'required|string|max:255',
-            'title' => 'nullable|string|max:100',
             'order' => 'nullable|integer|min:0',
             'status' => 'nullable|in:0,1',
-        ]);
+        ];
+        if ($type === 'designation') {
+            $rules['name'] = ['required', 'string', 'max:255', Rule::unique('designations', 'name')->ignore($id)];
+            $rules['title'] = 'nullable|string|max:100';
+        }
+        $validated = $req->validate($rules);
 
         $model = $this->getModel($type);
         $item = $model::findOrFail($id);
         $values = [
             'name' => strtoupper(trim($req->name)),
-            'order' => $req->order ?? 0,
-            'status' => $req->status ?? '1',
+            'order' => $validated['order'] ?? 0,
+            'status' => $validated['status'] ?? '1',
         ];
         if ($type === 'designation') {
             // Preserve the exact casing and punctuation entered by the administrator.
-            $values['title'] = trim((string) $req->input('title')) ?: null;
+            $values['title'] = trim((string) ($validated['title'] ?? '')) ?: null;
         }
         $item->update($values);
+
+        if ($req->expectsJson()) {
+            return response()->json(['message' => 'Designation updated.', 'item' => $item->fresh()]);
+        }
 
         return redirect("/reference-data/$type")->with('success', ucfirst($type) . ' updated successfully!');
     }
 
-    public function delete($type, $id) {
+    public function delete(Request $req, $type, $id) {
         if (!session()->has('log')) return redirect('/');
 
         $model = $this->getModel($type);
-        $model::destroy($id);
+        $item = $model::findOrFail($id);
+        if ($type === 'designation' && \Illuminate\Support\Facades\DB::table('staff')->where('designation_id', $id)->exists()) {
+            $message = 'This designation is assigned to staff. Update or move those staff records before deleting it.';
+            if ($req->expectsJson()) return response()->json(['message' => $message], 409);
+            return redirect("/reference-data/$type")->with('error', $message);
+        }
+        $item->delete();
+
+        if ($req->expectsJson()) {
+            return response()->json(['message' => ucfirst($type) . ' deleted.']);
+        }
 
         return redirect("/reference-data/$type")->with('success', ucfirst($type) . ' deleted successfully!');
     }
