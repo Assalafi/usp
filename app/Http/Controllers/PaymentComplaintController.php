@@ -317,7 +317,10 @@ class PaymentComplaintController extends Controller
         $key = trim((string) config('app.pg_payment_issues_api_key'));
         if ($base === '' || $key === '') return ['error' => 'Postgraduate reports are temporarily unavailable. Please contact the system administrator.', 'payload' => [], 'response' => null];
         try {
-            $client = Http::withHeaders(['X-API-Key' => $key])->acceptJson()->timeout(25)->connectTimeout(8);
+            // This portal's Laravel HTTP client version does not support
+            // connectTimeout(); timeout() covers the request without raising a
+            // BadMethodCallException before the PG API is contacted.
+            $client = Http::withHeaders(['X-API-Key' => $key])->acceptJson()->timeout(25);
             $response = $method === 'post'
                 ? $client->post($base . $path, $queryOrBody)
                 : $client->get($base . $path, $queryOrBody);
