@@ -126,6 +126,19 @@ class CheckRoleAccess
             return $next($request);
         }
 
+        // The PG payment-claims queue has its own strict controller guard:
+        // Bursary Officers can view and verify PG claims, but cannot approve
+        // or reject them. Keep this exception ahead of the generic page
+        // catalogue check, because installations may not have a matching
+        // `/verify payments` row in the `pages` table.
+        $resolvedPermission = PortalPermission::resolve($request);
+        $isPgPaymentReviewPath = str_starts_with(urldecode(trim($request->path(), '/')), 'verify-payments/pg');
+        if ($isPgPaymentReviewPath
+            && PortalPermission::hasRole('BURSARY OFFICER')
+            && in_array($resolvedPermission['action'] ?? null, ['view', 'verify'], true)) {
+            return $next($request);
+        }
+
         // Every Head of Department may review the programme-course register.
         // Editing is authorised separately by the controller and the academic
         // settings, so a HOD is never locked out simply because editing is off.
@@ -196,11 +209,7 @@ class CheckRoleAccess
         // duplicating permission queries in individual controllers.
         $permission = PortalPermission::resolve($request);
         if ($permission && PortalPermission::pageExists($permission['link'])) {
-            $bursaryPgAccess = session('accType') === 'Staff'
-                && PortalPermission::hasRole('BURSARY OFFICER')
-                && str_starts_with(urldecode(trim($request->path(), '/')), 'verify-payments/pg')
-                && in_array($permission['action'], ['view', 'verify'], true);
-            if (!PortalPermission::hasPageAccess($permission['link']) && !$bursaryPgAccess) {
+            if (!PortalPermission::hasPageAccess($permission['link'])) {
                 if (in_array($page, ['pending-results', 'create approve results', 'update approve results', 'update-mark', 'delete-result', 'update-result-status', 'approve-department-results', 'generate-status'], true)
                     || str_starts_with($page, 'process-next-batch/')) {
                     abort(403, 'You do not have access to this result approval action. Please contact the portal administrator.');
@@ -212,7 +221,7 @@ class CheckRoleAccess
                     || $page === 'process-next-batch'
                     || str_starts_with($page, 'process-next-batch/'))
                 && PortalPermission::hasRole('VC');
-            if (!PortalPermission::allows($permission['link'], $permission['action']) && !$vcApprovalAction && !$bursaryPgAccess) {
+            if (!PortalPermission::allows($permission['link'], $permission['action']) && !$vcApprovalAction) {
                 abort(403, 'You do not have permission to perform this action.');
             }
 
