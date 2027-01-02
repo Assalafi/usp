@@ -867,21 +867,21 @@
                                         <button type="button" class="btn btn-outline-secondary btn-xs btn-sm" id="clearAllCols"><i class="fas fa-times"></i> Clear</button>
                                     </span>
                                 </label>
-                                <div class="border rounded p-2" id="exportColumnsList" style="max-height:260px; overflow-y:auto; background:#fafafa;">
-                                    <p class="small text-muted mb-2">Selected columns are numbered in the order they will appear in the exported file. Select all starts with the listed order.</p>
-                                    <div class="row">
+                                <div class="export-column-scroll border rounded p-2" style="max-height:260px; overflow-y:auto; background:#fafafa;">
+                                    <div class="export-column-list" id="exportColumnsList" aria-label="Select and order student export columns">
                                         @foreach ($exportColumns as $colKey => $colLabel)
-                                            <div class="col-md-6 export-column-item" data-column="{{ $colKey }}">
-                                                <label class="mb-1 d-flex align-items-center" style="font-size:12px; cursor:pointer; gap:8px; min-height:30px;">
-                                                    <span class="column-order-badge badge badge-primary" aria-label="Column order">{{ $loop->iteration }}</span>
+                                            <div class="export-column-item" data-export-column-item>
+                                                <span class="column-order-badge" aria-hidden="true"></span>
+                                                <label class="export-column-choice mb-0">
                                                     <input type="checkbox" class="export-column" name="columns[]" value="{{ $colKey }}" checked>
-                                                    <span class="text-truncate">{{ $colLabel }}</span>
+                                                    <span>{{ $colLabel }}</span>
                                                 </label>
                                             </div>
                                         @endforeach
                                     </div>
                                 </div>
-                                <div id="exportColumnsError" class="small text-danger mt-2" role="alert" style="display:none;">Select at least one column to export.</div>
+                                <small class="text-muted d-block mt-2">All columns are selected by default. To choose a custom order, clear the selection, then check columns one by one; the numbers show how they will appear in the spreadsheet.</small>
+                                <div id="exportColumnsError" class="text-danger small mt-1" role="alert" hidden>Select at least one column to export.</div>
                             </div>
                             <div class="form-group col-md-12">
                                 <button type="submit" class="btn btn-info btn-filter"><i
@@ -973,63 +973,132 @@
 </div>
 
 <script>
-$(document).ready(function() {
-    const $exportList = $('#exportColumnsList');
-    const defaultOrder = $exportList.find('.export-column').map(function() { return this.value; }).get();
-    let checkedOrder = $exportList.find('.export-column:checked').map(function() { return this.value; }).get();
+// Keep student export column selection consistent with the staff export picker.
+(function() {
+    var list = document.getElementById('exportColumnsList');
+    if (!list) return;
 
-    function refreshExportColumnOrder() {
-        const checked = new Set(checkedOrder);
-        const unchecked = defaultOrder.filter(function(value) { return !checked.has(value); });
-        const fullOrder = checkedOrder.concat(unchecked);
+    list.style.display = 'grid';
+    list.style.gridTemplateColumns = 'repeat(auto-fit, minmax(230px, 1fr))';
+    list.style.gap = '6px';
 
-        fullOrder.forEach(function(value) {
-            const $item = $exportList.find('.export-column[value="' + value + '"]').closest('.export-column-item');
-            const position = checkedOrder.indexOf(value);
-            const $badge = $item.find('.column-order-badge');
-            if (position >= 0) {
-                $badge.text(position + 1).attr('aria-label', 'Export column ' + (position + 1)).show();
-                $item.css('opacity', '1');
-            } else {
-                $badge.text('–').attr('aria-label', 'Not selected').removeClass('badge-primary').addClass('badge-secondary').show();
-                $item.css('opacity', '.65');
-            }
-            if (position >= 0) {
-                $badge.removeClass('badge-secondary').addClass('badge-primary');
-            }
-            $item.appendTo($item.parent());
+    var items = Array.from(list.querySelectorAll('[data-export-column-item]'));
+    var defaultOrder = items.map(function(item) {
+        return item.querySelector('.export-column').value;
+    });
+
+    items.forEach(function(item) {
+        item.style.display = 'grid';
+        item.style.gridTemplateColumns = '28px minmax(0, 1fr)';
+        item.style.alignItems = 'center';
+        item.style.gap = '5px';
+        item.style.padding = '6px 7px';
+        item.style.border = '1px solid #e2e8f0';
+        item.style.borderRadius = '7px';
+        item.style.background = '#fff';
+    });
+
+    list.querySelectorAll('.column-order-badge').forEach(function(badge) {
+        badge.style.display = 'inline-flex';
+        badge.style.width = '23px';
+        badge.style.height = '23px';
+        badge.style.alignItems = 'center';
+        badge.style.justifyContent = 'center';
+        badge.style.borderRadius = '50%';
+        badge.style.background = '#eaf2f9';
+        badge.style.color = '#48627b';
+        badge.style.fontSize = '11px';
+        badge.style.fontWeight = '700';
+    });
+
+    list.querySelectorAll('.export-column-choice').forEach(function(label) {
+        label.style.display = 'flex';
+        label.style.alignItems = 'center';
+        label.style.gap = '7px';
+        label.style.cursor = 'pointer';
+        label.style.minWidth = '0';
+        label.style.fontSize = '12px';
+    });
+
+    list.querySelectorAll('.export-column-choice span').forEach(function(label) {
+        label.style.overflow = 'hidden';
+        label.style.textOverflow = 'ellipsis';
+        label.style.whiteSpace = 'nowrap';
+    });
+
+    var checkedOrder = items.map(function(item) {
+        return item.querySelector('.export-column');
+    }).filter(function(input) {
+        return input && input.checked;
+    }).map(function(input) {
+        return input.value;
+    });
+
+    function refreshOrder() {
+        var selectedItems = checkedOrder.map(function(value) {
+            return items.find(function(item) {
+                return item.querySelector('.export-column').value === value;
+            });
+        }).filter(Boolean);
+        var unselectedItems = items.filter(function(item) {
+            return !item.querySelector('.export-column').checked;
+        });
+
+        selectedItems.concat(unselectedItems).forEach(function(item) {
+            list.appendChild(item);
+        });
+        items = Array.from(list.querySelectorAll('[data-export-column-item]'));
+
+        items.forEach(function(item) {
+            var input = item.querySelector('.export-column');
+            var badge = item.querySelector('.column-order-badge');
+            var position = checkedOrder.indexOf(input.value);
+            badge.textContent = position >= 0 ? String(position + 1) : '-';
+            badge.setAttribute('aria-label', position >= 0 ? 'Export column position ' + (position + 1) : 'Not selected');
+            item.style.opacity = input.checked ? '1' : '.62';
         });
     }
 
-    $exportList.on('change', '.export-column', function() {
-        const value = this.value;
-        checkedOrder = checkedOrder.filter(function(item) { return item !== value; });
-        if (this.checked) checkedOrder.push(value);
-        $('#exportColumnsError').hide();
-        refreshExportColumnOrder();
+    items.forEach(function(item) {
+        item.querySelector('.export-column').addEventListener('change', function() {
+            checkedOrder = checkedOrder.filter(function(value) {
+                return value !== this.value;
+            }, this);
+            if (this.checked) checkedOrder.push(this.value);
+            refreshOrder();
+
+            var error = document.getElementById('exportColumnsError');
+            if (error) error.hidden = true;
+        });
     });
 
-    // Select All uses the visible default order; individual selections append in click order.
-    $('#selectAllCols').on('click', function() {
-        $('.export-column').prop('checked', true);
+    refreshOrder();
+
+    document.getElementById('selectAllCols').addEventListener('click', function() {
+        items.forEach(function(item) {
+            item.querySelector('.export-column').checked = true;
+        });
         checkedOrder = defaultOrder.slice();
-        $('#exportColumnsError').hide();
-        refreshExportColumnOrder();
+        refreshOrder();
+        document.getElementById('exportColumnsError').hidden = true;
     });
-    $('#clearAllCols').on('click', function() {
-        $('.export-column').prop('checked', false);
+
+    document.getElementById('clearAllCols').addEventListener('click', function() {
+        items.forEach(function(item) {
+            item.querySelector('.export-column').checked = false;
+        });
         checkedOrder = [];
-        refreshExportColumnOrder();
+        refreshOrder();
     });
 
-    const exportForm = $exportList.closest('form');
-    exportForm.on('submit', function(event) {
-        if (!$exportList.find('.export-column:checked').length) {
-            event.preventDefault();
-            $('#exportColumnsError').show();
-        }
-    });
-
-    refreshExportColumnOrder();
-});
+    var exportForm = list.closest('form');
+    if (exportForm) {
+        exportForm.addEventListener('submit', function(event) {
+            if (!list.querySelector('.export-column:checked')) {
+                event.preventDefault();
+                document.getElementById('exportColumnsError').hidden = false;
+            }
+        });
+    }
+})();
 </script>
