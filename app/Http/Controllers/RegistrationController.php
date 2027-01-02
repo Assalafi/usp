@@ -3042,11 +3042,11 @@ class RegistrationController extends Controller
             $query->where('students.' . $key, $value);
         }
 
-        $query->orderBy('students.username')->orderBy('students.id');
+        $query->addSelect('students.id as export_row_id');
 
         $selectedColumns = $request->input('columns', []);
         $export = new UsersExport($query, $selectedColumns);
-        $rows = $query->lazy(1000)->map(function ($row) use ($export) {
+        $rows = $query->lazyById(2000, 'students.id', 'export_row_id')->map(function ($row) use ($export) {
             return $export->map($row);
         });
         $path = (new \App\Exports\StreamingStudentWorkbook())->write($export->headings(), $rows);
