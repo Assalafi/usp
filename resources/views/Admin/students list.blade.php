@@ -769,7 +769,7 @@
                     <form class="needs-validation" novalidate method="GET" action="/export-users">
                         @csrf
                         <div class="row gx-2">
-                            <div class="form-group col-md-12 facultyAction">
+                            <div class="form-group col-12 col-md-6 facultyAction">
                                 <label for="facultyff">Faculty <span>*</span></label>
                                 <select class="form-control faculty" lang="ff" name="faculty" id="facultyff">
                                     <option value="">Select Option</option>
@@ -778,20 +778,20 @@
                                     @endforeach
                                 </select>
                             </div>
-                            <div class="form-group col-md-12 departmentAction">
+                            <div class="form-group col-12 col-md-6 departmentAction">
                                 <label for="departmentff">Department</label>
                                 <select class="form-control department" lang="ff" id="departmentff"
                                     name="department">
                                     <option value="">Select Faculty First</option>
                                 </select>
                             </div>
-                            <div class="form-group col-md-12 programAction">
+                            <div class="form-group col-12 col-md-6 programAction">
                                 <label for="programff">Program</label>
                                 <select class="form-control" id="programff" lang="ff" name="program">
                                     <option value="">Select Department First</option>
                                 </select>
                             </div>
-                            <div class="form-group col-md-12 levelAction">
+                            <div class="form-group col-12 col-md-6 levelAction">
                                 <label for="level">Level</label>
                                 <select class="form-control" id="level" name="level">
                                     <option value="">Select Option</option>
@@ -800,7 +800,7 @@
                                     @endfor
                                 </select>
                             </div>
-                            <div class="form-group col-md-12 sessionAction">
+                            <div class="form-group col-12 col-md-6 sessionAction">
                                 <label for="session">Session</label>
                                 <select class="form-control" id="session" name="session_of_entry">
                                     <option value="">Select Option</option>
@@ -809,7 +809,7 @@
                                     @endforeach
                                 </select>
                             </div>
-                            <div class="form-group col-md-12 genderAction">
+                            <div class="form-group col-12 col-md-6 genderAction">
                                 <label for="gender">Gender</label>
                                 <select class="form-control" id="gender" name="gender">
                                     <option value="">Select Option</option>
@@ -817,7 +817,7 @@
                                     <option value="F">FEMALE</option>
                                 </select>
                             </div>
-                            <div class="form-group col-md-12 maritalAction">
+                            <div class="form-group col-12 col-md-6 maritalAction">
                                 <label for="gender">Marital Status</label>
                                 <select class="form-control" id="marital_status" name="marital_status">
                                     <option value="">Select Option</option>
@@ -827,7 +827,7 @@
                                     <option value="WIDOWED">WIDOWED</option>
                                 </select>
                             </div>
-                            <div class="form-group col-md-12 stateAction">
+                            <div class="form-group col-12 col-md-6 stateAction">
                                 <label for="state_origin">State</label>
                                 <select class="form-control" id="state_origin" name="state_origin">
                                     <option value="">Select Option</option>
@@ -837,7 +837,7 @@
                                     @endforeach
                                 </select>
                             </div>
-                            <div class="form-group col-md-12 lgaAction">
+                            <div class="form-group col-12 col-md-6 lgaAction">
                                 <label for="lga_origin">LGA</label>
                                 <select class="form-control" id="lga_origin" name="lga_origin">
                                     <option value="">Select Option</option>
@@ -847,15 +847,15 @@
                                     @endforeach
                                 </select>
                             </div>
-                            <div class="form-group col-md-12 phoneAction">
+                            <div class="form-group col-12 col-md-6 phoneAction">
                                 <label for="contact_phone">Phone Number</label>
                                 <input type="number" name="contact_phone" id="contact_phone" class="form-control">
                             </div>
-                            <div class="form-group col-md-12 jambAction">
+                            <div class="form-group col-12 col-md-6 jambAction">
                                 <label for="jamb_no">JAMB Number</label>
                                 <input type="text" name="jamb_no" id="jamb_no" class="form-control">
                             </div>
-                            <div class="form-group col-md-12 idAction">
+                            <div class="form-group col-12 col-md-6 idAction">
                                 <label for="username">ID Number</label>
                                 <input type="text" name="username" id="username" class="form-control">
                             </div>
