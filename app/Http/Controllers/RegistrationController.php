@@ -2983,6 +2983,10 @@ class RegistrationController extends Controller
 
     public function exportUsers(Request $request)
     {
+        // Large all-student spreadsheets can take longer than PHP's 30-second
+        // default. The live gateway allows up to 600 seconds for this request.
+        set_time_limit(540);
+
         $data = $request->all();
         unset($data['_token'], $data['columns']);
         $filteredData = array_filter($data, function ($v) {
