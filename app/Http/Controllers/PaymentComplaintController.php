@@ -279,18 +279,39 @@ class PaymentComplaintController extends Controller
         $this->requireAdminAction($action);
         abort_unless(in_array($action, ['verify', 'approve', 'reject'], true), 404);
         abort_unless((bool) preg_match('/^[0-9a-f-]{36}$/iD', $id), 404);
-        $rules = ['verify' => ['note' => ['nullable','string','max:2000']], 'approve' => [], 'reject' => ['reason' => ['required','string','min:10','max:2000']]];
+        return redirect()->route('verify-payments.pg.show', array_merge(['id' => $id], $request->query()))
+            ->with('error', 'Choose the action on the specific session you want to review. No session was changed.');
+    }
+
+    /** Review one postgraduate session without changing the other sessions in the report. */
+    public function pgItemAction(Request $request, string $id, string $item, string $action)
+    {
+        $this->requireAdminAction($action);
+        abort_unless(in_array($action, ['verify', 'approve', 'reject'], true), 404);
+        abort_unless((bool) preg_match('/^[0-9a-f-]{36}$/iD', $id)
+            && (bool) preg_match('/^[0-9a-f-]{36}$/iD', $item), 404);
+
+        $rules = [
+            'verify' => ['note' => ['nullable', 'string', 'max:2000']],
+            'approve' => [],
+            'reject' => ['reason' => ['required', 'string', 'min:10', 'max:2000']],
+        ];
         $data = $request->validate($rules[$action]);
         $body = [
             'actor_id' => (string) (session('username') ?: session('id')),
             'actor_name' => (string) (session('name') ?: session('fullname') ?: session('username') ?: 'UG administrator'),
         ] + $data;
-        $result = $this->pgApi('post', '/' . rawurlencode($id) . '/' . $action, $body);
+
+        $path = '/' . rawurlencode($id) . '/items/' . rawurlencode($item) . '/' . $action;
+        $result = $this->pgApi('post', $path, $body);
         if ($result['error'] !== null) return back()->with('error', $result['error']);
         $payload = $result['payload'];
-        if (($payload['success'] ?? false) !== true) return back()->with('error', $payload['message'] ?? 'The PG report could not be updated. Refresh and try again.');
+        if (($payload['success'] ?? false) !== true) {
+            return back()->with('error', $payload['message'] ?? 'This session could not be updated. Refresh the report and try again.');
+        }
+
         return redirect()->route('verify-payments.pg.show', array_merge(['id' => $id], $request->query()))
-            ->with('success', $payload['message'] ?? 'The postgraduate report was updated.');
+            ->with('success', $payload['message'] ?? 'The session review was updated. Other sessions were not changed.');
     }
 
     public function pgBulkApprove(Request $request)

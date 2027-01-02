@@ -1923,6 +1923,8 @@ Route::post('/verify-payments/pg/bulk-approve', [PaymentComplaintController::cla
     ->name('verify-payments.pg.bulk-approve')->middleware('role');
 Route::post('/verify-payments/pg/{id}/{action}', [PaymentComplaintController::class, 'pgAction'])
     ->where('action', 'verify|approve|reject')->name('verify-payments.pg.action')->middleware('role');
+Route::post('/verify-payments/pg/{id}/items/{item}/{action}', [PaymentComplaintController::class, 'pgItemAction'])
+    ->where('action', 'verify|approve|reject')->name('verify-payments.pg.item-action')->middleware('role');
 Route::get('/verify-payments/{id}', [PaymentComplaintController::class, 'adminShow'])
     ->whereNumber('id')->name('verify-payments.show')->middleware('role');
 Route::post('/verify-payments/{id}/payments/{invoice}/academic', [PaymentComplaintController::class, 'updatePaymentAcademic'])
