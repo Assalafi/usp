@@ -11,7 +11,8 @@
     ];
     $name = trim(($case['first_name'] ?? '') . ' ' . ($case['middle_name'] ?? '') . ' ' . ($case['last_name'] ?? '')) ?: 'Student name unavailable';
     $id = $case['id'];
-    $canVerify = \App\Support\PortalPermission::allows('/verify payments', 'verify');
+    $canVerify = \App\Support\PortalPermission::allows('/verify payments', 'verify')
+        || (session('accType') === 'Staff' && \App\Support\PortalPermission::hasRole('BURSARY OFFICER'));
     $canApprove = \App\Support\PortalPermission::allows('/verify payments', 'approve');
     $canReject = \App\Support\PortalPermission::allows('/verify payments', 'reject');
     $sessionStatuses = $items->map(function ($item) use ($status) {

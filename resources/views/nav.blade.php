@@ -221,6 +221,15 @@
                 </li>
             @endif
 
+            @if (session('accType') === 'Staff' && \App\Support\PortalPermission::hasRole('BURSARY OFFICER'))
+                <li class="nav-item @if (in_array($page, ['verify pg payments', 'verify pg payment detail'], true)) active @endif">
+                    <a href="{{ route('verify-payments.pg') }}" class="nav-link">
+                        <span class="pcoded-micon"><i class="fas fa-user-check"></i></span>
+                        <span class="pcoded-mtext">PG Payment Verification</span>
+                    </a>
+                </li>
+            @endif
+
             @if (!in_array('/election general', $skiplinks, true))
                 @php $skiplinks[] = '/election general'; @endphp
                 <li class="nav-item">

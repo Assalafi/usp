@@ -30,6 +30,12 @@ class PaymentComplaintController extends Controller
         abort_unless(in_array(session('accType'), ['Staff', 'Admin'], true), 403);
         // An additional page assignment must not expose the unrestricted finance endpoints.
         abort_if(session('accType') === 'Staff' && PortalPermission::hasRole('NELFUND OFFICER'), 403);
+        // Bursary Officers may open postgraduate reports and perform verification only.
+        if (session('accType') === 'Staff' && request()->is('verify-payments/pg*')
+            && PortalPermission::hasRole('BURSARY OFFICER')
+            && in_array($action, ['view', 'verify'], true)) {
+            return;
+        }
         abort_unless(PortalPermission::allows('/verify payments', $action), 403, 'You do not have permission to manage payment reports.');
     }
 

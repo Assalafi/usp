@@ -196,7 +196,11 @@ class CheckRoleAccess
         // duplicating permission queries in individual controllers.
         $permission = PortalPermission::resolve($request);
         if ($permission && PortalPermission::pageExists($permission['link'])) {
-            if (!PortalPermission::hasPageAccess($permission['link'])) {
+            $bursaryPgAccess = session('accType') === 'Staff'
+                && PortalPermission::hasRole('BURSARY OFFICER')
+                && str_starts_with($page, 'verify-payments/pg')
+                && in_array($permission['action'], ['view', 'verify'], true);
+            if (!PortalPermission::hasPageAccess($permission['link']) && !$bursaryPgAccess) {
                 if (in_array($page, ['pending-results', 'create approve results', 'update approve results', 'update-mark', 'delete-result', 'update-result-status', 'approve-department-results', 'generate-status'], true)
                     || str_starts_with($page, 'process-next-batch/')) {
                     abort(403, 'You do not have access to this result approval action. Please contact the portal administrator.');
@@ -208,7 +212,7 @@ class CheckRoleAccess
                     || $page === 'process-next-batch'
                     || str_starts_with($page, 'process-next-batch/'))
                 && PortalPermission::hasRole('VC');
-            if (!PortalPermission::allows($permission['link'], $permission['action']) && !$vcApprovalAction) {
+            if (!PortalPermission::allows($permission['link'], $permission['action']) && !$vcApprovalAction && !$bursaryPgAccess) {
                 abort(403, 'You do not have permission to perform this action.');
             }
 

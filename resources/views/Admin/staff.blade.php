@@ -137,6 +137,9 @@
                                         @if (!$appointment->contains(function ($roww) { return strtoupper(trim((string) ($roww->appointment ?? ''))) === 'NELFUND OFFICER'; }))
                                             <option value="NELFUND OFFICER">NELFUND Officer</option>
                                         @endif
+                                        @if (!$appointment->contains(function ($roww) { return strtoupper(trim((string) ($roww->appointment ?? ''))) === 'BURSARY OFFICER'; }))
+                                            <option value="BURSARY OFFICER">Bursary Officer</option>
+                                        @endif
                                         @if (!$appointment->contains(function ($roww) { return strtoupper(trim((string) ($roww->appointment ?? ''))) === 'MIS SUPPORT'; }))
                                             <option value="MIS SUPPORT">MIS Support</option>
                                         @endif
