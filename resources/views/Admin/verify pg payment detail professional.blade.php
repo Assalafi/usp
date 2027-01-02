@@ -14,6 +14,12 @@
     $canVerify = \App\Support\PortalPermission::allows('/verify payments', 'verify');
     $canApprove = \App\Support\PortalPermission::allows('/verify payments', 'approve');
     $canReject = \App\Support\PortalPermission::allows('/verify payments', 'reject');
+    $sessionStatuses = $items->map(function ($item) use ($status) {
+        return $item['status'] ?? (in_array($status, ['verified', 'approved', 'rejected'], true) ? $status : 'submitted');
+    });
+    $awaitingReview = $sessionStatuses->filter(fn ($value) => in_array($value, ['submitted', 'under_review'], true))->count();
+    $readyForDecision = $sessionStatuses->filter(fn ($value) => $value === 'verified')->count();
+    $resolvedSessions = $sessionStatuses->filter(fn ($value) => in_array($value, ['approved', 'rejected'], true))->count();
 @endphp
 @include('payment-support.ui')
 <div class="ps-work pg-review">
@@ -22,13 +28,22 @@
         .pg-review .pg-review-header{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin-bottom:14px;padding:22px 24px;border:1px solid #dce6ef;border-radius:15px;background:#fff}
         .pg-review .pg-review-header p{margin-top:5px;color:#52697f}
         .pg-review .pg-review-number{font-size:13px;color:#52697f;margin-top:6px}
+        .pg-review .pg-review-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 14px}
+        .pg-review .pg-review-stat{display:flex;align-items:center;gap:12px;padding:13px 15px;border:1px solid #dce6ef;border-radius:12px;background:#fff}
+        .pg-review .pg-review-stat-icon{display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:10px;background:#eaf3fb;color:#17649c}
+        .pg-review .pg-review-stat strong{display:block;font-size:20px;line-height:1.15;color:#142f49}
+        .pg-review .pg-review-stat span{font-size:12px;color:#52697f}
+        .pg-review .pg-review-identity{display:flex;align-items:center;gap:12px;margin-bottom:13px;padding-bottom:13px;border-bottom:1px solid #e3ebf2}
+        .pg-review .pg-review-identity-icon{display:grid;place-items:center;width:44px;height:44px;flex:none;border-radius:12px;background:#eaf3fb;color:#17649c;font-size:18px}
+        .pg-review .pg-review-identity p{margin-top:3px;color:#52697f;font-size:14px}
         .pg-review .pg-review-overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:15px}
         .pg-review .pg-review-fact{padding:11px 13px;border:1px solid #e1eaf2;border-radius:10px;background:#f8fbfd}
         .pg-review .pg-review-fact span{display:block;font-size:12px;color:#637b91;margin-bottom:3px}
         .pg-review .pg-review-fact strong{display:block;overflow-wrap:anywhere;font-size:14px}
         .pg-review .pg-review-section{margin-top:14px}
         .pg-review .pg-review-section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:10px}
-        .pg-review .pg-review-session{padding:17px;margin-top:11px;border:1px solid #dce6ef;border-radius:13px;background:#fff}
+        .pg-review .pg-review-session{padding:17px;margin-top:11px;border:1px solid #dce6ef;border-left:4px solid #78a9cf;border-radius:13px;background:#fff}
+        .pg-review .pg-review-session.is-awaiting{border-left-color:#d88a12}.pg-review .pg-review-session.is-verified{border-left-color:#1768bb}.pg-review .pg-review-session.is-approved{border-left-color:#09805a}.pg-review .pg-review-session.is-rejected{border-left-color:#bd3249}
         .pg-review .pg-review-session-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
         .pg-review .pg-review-session-head p{margin-top:4px;color:#52697f;font-size:14px}
         .pg-review .pg-review-money{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:13px}
@@ -46,6 +61,9 @@
         .pg-review .pg-review-action-grid form{display:grid;gap:8px;align-content:end}
         .pg-review .pg-review-action-grid .ps-btn{width:100%}
         .pg-review .pg-review-action-grid textarea.ps-input{min-height:78px}
+        .pg-review .pg-review-reject{border:1px solid #edc4ca;border-radius:9px;background:#fff;overflow:hidden}
+        .pg-review .pg-review-reject summary{padding:10px 12px;color:#a5233a;font-weight:700}
+        .pg-review .pg-review-reject form{padding:0 12px 12px}
         .pg-review .pg-review-status-note{margin-top:10px;font-size:13px;color:#52697f}
         .pg-review .pg-review-optional{margin-top:13px;border:1px solid #dce6ef;border-radius:11px;background:#fff}
         .pg-review .pg-review-optional summary{padding:13px 15px;color:#174d78}
@@ -56,8 +74,8 @@
         .pg-review .pg-review-history{list-style:none;margin:0;padding:0}
         .pg-review .pg-review-history li{padding:10px 0;border-bottom:1px solid #e6edf3}
         .pg-review .pg-review-history li:last-child{border:0}
-        @media(max-width:700px){.pg-review .pg-review-header{display:block;padding:18px}.pg-review .pg-review-header .ps-pill{margin-top:10px}.pg-review .pg-review-overview{grid-template-columns:repeat(2,minmax(0,1fr))}.pg-review .pg-review-section-head{display:block}.pg-review .pg-review-file{display:block}.pg-review .pg-review-file .ps-btn{margin-top:8px;width:100%}}
-        @media(max-width:460px){.pg-review .pg-review-overview,.pg-review .pg-review-money{grid-template-columns:1fr}.pg-review .pg-review-session-head{display:block}.pg-review .pg-review-session-head .ps-pill{margin-top:8px}}
+        @media(max-width:700px){.pg-review .pg-review-header{display:block;padding:18px}.pg-review .pg-review-header .ps-pill{margin-top:10px}.pg-review .pg-review-overview{grid-template-columns:repeat(2,minmax(0,1fr))}.pg-review .pg-review-section-head{display:block}.pg-review .pg-review-file{display:block}.pg-review .pg-review-file .ps-btn{margin-top:8px;width:100%}.pg-review .pg-review-stats{gap:7px}.pg-review .pg-review-stat{align-items:flex-start;padding:11px 9px;gap:8px}.pg-review .pg-review-stat-icon{width:32px;height:32px}}
+        @media(max-width:460px){.pg-review .pg-review-overview,.pg-review .pg-review-money{grid-template-columns:1fr}.pg-review .pg-review-session-head{display:block}.pg-review .pg-review-session-head .ps-pill{margin-top:8px}.pg-review .pg-review-stats{grid-template-columns:1fr}.pg-review .pg-review-stat{align-items:center}.pg-review .pg-review-stat strong{font-size:18px}}
     </style>
 
     <div class="pg-review-nav">
@@ -67,8 +85,8 @@
     <header class="pg-review-header">
         <div>
             <span class="ps-eyebrow">Postgraduate payment report</span>
-            <h1>Review report</h1>
-            <p>Review each session separately. A decision on one session will not change the others.</p>
+            <h1>Review payment report</h1>
+            <p>Make a separate decision for each academic session.</p>
             <div class="pg-review-number">Report {{ strtoupper(substr($id, 0, 8)) }} · Submitted {{ \Carbon\Carbon::parse($case['created_at'])->format('j M Y, g:i a') }}</div>
         </div>
         <span class="ps-pill ps-{{ $status === 'submitted' ? 'under_review' : $status }}">{{ $reportLabels[$status] ?? ucfirst(str_replace('_', ' ', $status)) }}</span>
@@ -76,9 +94,14 @@
 
     @include('payment-support.messages')
 
+    <section class="pg-review-stats" aria-label="Session review summary">
+        <div class="pg-review-stat"><span class="pg-review-stat-icon"><i class="fas fa-hourglass-half" aria-hidden="true"></i></span><div><strong>{{ $awaitingReview }}</strong><span>Awaiting review</span></div></div>
+        <div class="pg-review-stat"><span class="pg-review-stat-icon"><i class="fas fa-clipboard-check" aria-hidden="true"></i></span><div><strong>{{ $readyForDecision }}</strong><span>Ready for decision</span></div></div>
+        <div class="pg-review-stat"><span class="pg-review-stat-icon"><i class="fas fa-check-double" aria-hidden="true"></i></span><div><strong>{{ $resolvedSessions }}</strong><span>Completed sessions</span></div></div>
+    </section>
+
     <section class="ps-box" aria-labelledby="pg-review-student-heading">
-        <span class="ps-eyebrow">Student details</span>
-        <h2 id="pg-review-student-heading">{{ $name }}</h2>
+        <div class="pg-review-identity"><span class="pg-review-identity-icon"><i class="fas fa-user-graduate" aria-hidden="true"></i></span><div><span class="ps-eyebrow">Student record</span><h2 id="pg-review-student-heading">{{ $name }}</h2><p>{{ $case['matric_number'] ?: 'Student number unavailable' }}</p></div></div>
         <div class="pg-review-overview">
             <div class="pg-review-fact"><span>Student number</span><strong>{{ $case['matric_number'] ?: 'Not available' }}</strong></div>
             <div class="pg-review-fact"><span>Faculty / college</span><strong>{{ $case['faculty_name'] ?: 'Not provided' }}</strong></div>
@@ -102,7 +125,7 @@
                 $itemStatus = $item['status'] ?? (in_array($status, ['verified', 'approved', 'rejected'], true) ? $status : 'submitted');
                 $itemLabel = ['submitted' => 'Awaiting review', 'under_review' => 'Awaiting review', 'verified' => 'Verified · awaiting approval', 'approved' => 'Approved', 'rejected' => 'Rejected'][$itemStatus] ?? ucfirst(str_replace('_', ' ', $itemStatus));
             @endphp
-            <article class="pg-review-session" aria-labelledby="pg-session-{{ $item['id'] }}">
+            <article class="pg-review-session is-{{ in_array($itemStatus, ['submitted', 'under_review'], true) ? 'awaiting' : $itemStatus }}" aria-labelledby="pg-session-{{ $item['id'] }}">
                 <div class="pg-review-session-head">
                     <div><h3 id="pg-session-{{ $item['id'] }}">{{ $item['session_name'] }}</h3><p>Check the student’s explanation and attached evidence for this session.</p></div>
                     <span class="ps-pill ps-{{ $itemStatus === 'submitted' ? 'under_review' : $itemStatus }}">{{ $itemLabel }}</span>
@@ -150,11 +173,14 @@
                                 </form>
                             @endif
                             @if($canReject)
-                                <form method="post" action="{{ route('verify-payments.pg.item-action', array_merge(['id' => $id, 'item' => $item['id'], 'action' => 'reject'], request()->query())) }}" data-title="Reject {{ $item['session_name'] }}?" data-confirm="The student will see the reason you enter. Other sessions will not be changed." data-danger="1">
-                                    @csrf
-                                    <label>Reason for rejection<textarea class="ps-input" name="reason" required minlength="10" maxlength="2000" rows="3" placeholder="Explain what needs correction (at least 10 characters)"></textarea></label>
-                                    <button class="ps-btn ps-danger" type="submit"><i class="fas fa-times-circle" aria-hidden="true"></i> Reject session</button>
-                                </form>
+                                <details class="pg-review-reject">
+                                    <summary>Reject this session</summary>
+                                    <form method="post" action="{{ route('verify-payments.pg.item-action', array_merge(['id' => $id, 'item' => $item['id'], 'action' => 'reject'], request()->query())) }}" data-title="Reject {{ $item['session_name'] }}?" data-confirm="The student will see this reason. Other sessions will not be changed." data-danger="1">
+                                        @csrf
+                                        <label>Reason for rejection<textarea class="ps-input" name="reason" required minlength="10" maxlength="2000" rows="3" placeholder="Explain what needs correction (at least 10 characters)"></textarea></label>
+                                        <button class="ps-btn ps-danger" type="submit"><i class="fas fa-times-circle" aria-hidden="true"></i> Confirm rejection</button>
+                                    </form>
+                                </details>
                             @endif
                             @if(!$canVerify && $itemStatus !== 'verified' && !$canReject)<p class="ps-review-no-access">Your access allows you to view this session, but not review it.</p>@endif
                             @if($itemStatus === 'verified' && !$canApprove && !$canReject)<p class="ps-review-no-access">This session is verified. An authorised officer must approve it.</p>@endif
