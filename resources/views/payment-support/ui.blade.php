@@ -90,7 +90,9 @@
     }
     document.addEventListener('click', function (e) {
         const link = e.target.closest('.ps-work a.ps-btn');
-        if (link && !e.defaultPrevented && !e.ctrlKey && !e.metaKey && !e.shiftKey && !link.hash) busy(link);
+        if (link && !link.hasAttribute('download') && link.dataset.noPending !== 'true'
+            && link.getAttribute('aria-busy') !== 'true'
+            && !e.defaultPrevented && !e.ctrlKey && !e.metaKey && !e.shiftKey && !link.hash) busy(link);
     });
     async function confirmAction(form, button, message) {
         const title = form.dataset.title || 'Check the details';
