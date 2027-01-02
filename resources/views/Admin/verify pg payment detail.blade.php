@@ -1,3 +1,5 @@
+@include('Admin.verify pg payment detail professional')
+@php return; @endphp
 @php
     $case = (array) $pgPaymentCase;
     $items = $pgPaymentItems;
