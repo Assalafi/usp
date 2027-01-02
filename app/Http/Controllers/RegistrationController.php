@@ -3042,24 +3042,19 @@ class RegistrationController extends Controller
             $query->where('students.' . $key, $value);
         }
 
-        // Laravel Excel chunks FromQuery exports with cursor-based pagination,
-        // which requires a deterministic order to avoid skipped or repeated rows.
-        $query->orderBy('students.username');
+        $query->orderBy('students.username')->orderBy('students.id');
 
         $selectedColumns = $request->input('columns', []);
-        // Keep large student exports from retaining every spreadsheet cell in PHP memory.
-        // Use a dedicated cache store so clearing spreadsheet cells never flushes portal caches.
-        $studentExportCachePath = storage_path('framework/student-export-cells');
-        config([
-            'cache.stores.student_export_cells' => [
-                'driver' => 'file',
-                'path' => $studentExportCachePath,
-            ],
-            'excel.cache.driver' => 'batch',
-            'excel.cache.illuminate.store' => 'student_export_cells',
-        ]);
-        app(\Maatwebsite\Excel\SettingsProvider::class)->provide();
-        return Excel::download(new UsersExport($query, $selectedColumns), 'student.xlsx');
+        $export = new UsersExport($query, $selectedColumns);
+        $rows = $query->lazy(1000)->map(function ($row) use ($export) {
+            return $export->map($row);
+        });
+        $path = (new \App\Exports\StreamingStudentWorkbook())->write($export->headings(), $rows);
+
+        return response()->download($path, 'student.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'private, no-store',
+        ])->deleteFileAfterSend(true);
     }
 
     public function exportCourses(Request $request)
