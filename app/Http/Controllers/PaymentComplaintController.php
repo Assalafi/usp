@@ -270,12 +270,17 @@ class PaymentComplaintController extends Controller
         $result = $this->pgApi('get', '/attachments/' . rawurlencode($attachment), [], false);
         abort_if($result['error'] !== null, 503, 'The evidence file is not available right now. Please try again.');
         $remote = $result['response'];
+        $body = $remote->body();
         $disposition = (string) $remote->header('Content-Disposition', 'attachment; filename="payment-evidence"');
         $filename = basename(trim(str_replace(['attachment;', 'filename=', '"'], '', $disposition)));
         $filename = preg_replace('/[^A-Za-z0-9._ -]/', '_', $filename) ?: 'payment-evidence';
-        return response($remote->body(), 200, [
-            'Content-Type' => $remote->header('Content-Type', 'application/octet-stream'),
-            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+        $detectedType = (new \finfo(FILEINFO_MIME_TYPE))->buffer($body) ?: 'application/octet-stream';
+        $inlineTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+        $openInline = in_array(strtolower($detectedType), $inlineTypes, true);
+        return response($body, 200, [
+            'Content-Type' => $openInline ? $detectedType : 'application/octet-stream',
+            'Content-Disposition' => ($openInline ? 'inline' : 'attachment') . '; filename="' . $filename . '"',
+            'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, no-store',
         ]);
     }

@@ -146,7 +146,7 @@
                         @foreach($item['attachments'] as $attachment)
                             <div class="pg-review-file">
                                 <div><strong><i class="fas fa-paperclip" aria-hidden="true"></i> {{ $attachment['original_name'] }}</strong><p>{{ $attachment['description'] ?: 'No description provided' }} · {{ number_format(((int) $attachment['size_bytes']) / 1024, 0) }} KB</p></div>
-                                <a class="ps-btn" download href="{{ route('verify-payments.pg.attachment', $attachment['id']) }}"><i class="fas fa-download" aria-hidden="true"></i> Open file</a>
+                                <a class="ps-btn" target="_blank" rel="noopener noreferrer" href="{{ route('verify-payments.pg.attachment', $attachment['id']) }}"><i class="fas fa-external-link-alt" aria-hidden="true"></i> Open file</a>
                             </div>
                         @endforeach
                     </div>
