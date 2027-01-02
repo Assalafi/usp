@@ -198,7 +198,7 @@ class CheckRoleAccess
         if ($permission && PortalPermission::pageExists($permission['link'])) {
             $bursaryPgAccess = session('accType') === 'Staff'
                 && PortalPermission::hasRole('BURSARY OFFICER')
-                && str_starts_with($page, 'verify-payments/pg')
+                && str_starts_with(urldecode(trim($request->path(), '/')), 'verify-payments/pg')
                 && in_array($permission['action'], ['view', 'verify'], true);
             if (!PortalPermission::hasPageAccess($permission['link']) && !$bursaryPgAccess) {
                 if (in_array($page, ['pending-results', 'create approve results', 'update approve results', 'update-mark', 'delete-result', 'update-result-status', 'approve-department-results', 'generate-status'], true)
