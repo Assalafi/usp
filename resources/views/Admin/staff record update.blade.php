@@ -231,6 +231,7 @@
                                             <option value="DSO">DSO</option>
                                             <option value="MIS HEAD">MIS Head</option>
                                             <option value="MIS SUPPORT">MIS Support</option>
+                                            <option value="BURSARY OFFICER">Bursary Officer</option>
                                             <option value="NELFUND OFFICER">NELFUND Officer</option>
                                             <option value="HOD">HOD</option>
                                             <option value="DEAN">DEAN</option>
