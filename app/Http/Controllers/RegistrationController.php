@@ -3038,6 +3038,10 @@ class RegistrationController extends Controller
             $query->where('students.' . $key, $value);
         }
 
+        // Laravel Excel chunks FromQuery exports with cursor-based pagination,
+        // which requires a deterministic order to avoid skipped or repeated rows.
+        $query->orderBy('students.username');
+
         $selectedColumns = $request->input('columns', []);
         // Keep large student exports from retaining every spreadsheet cell in PHP memory.
         config(['excel.cache.driver' => 'batch']);
