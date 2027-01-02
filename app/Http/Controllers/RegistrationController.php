@@ -3044,7 +3044,17 @@ class RegistrationController extends Controller
 
         $selectedColumns = $request->input('columns', []);
         // Keep large student exports from retaining every spreadsheet cell in PHP memory.
-        config(['excel.cache.driver' => 'batch']);
+        // Use a dedicated cache store so clearing spreadsheet cells never flushes portal caches.
+        $studentExportCachePath = storage_path('framework/student-export-cells');
+        config([
+            'cache.stores.student_export_cells' => [
+                'driver' => 'file',
+                'path' => $studentExportCachePath,
+            ],
+            'excel.cache.driver' => 'batch',
+            'excel.cache.illuminate.store' => 'student_export_cells',
+        ]);
+        app(\Maatwebsite\Excel\SettingsProvider::class)->provide();
         return Excel::download(new UsersExport($query, $selectedColumns), 'student.xlsx');
     }
 
