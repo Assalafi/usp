@@ -756,7 +756,7 @@
 <!-- Show modal content -->
 <div id="exportStudent" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="myModalLabel"
     aria-hidden="true">
-    <div class="modal-dialog modal-md" role="document">
+    <div class="modal-dialog modal-lg" role="document">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="myModalLabel">Export Student</h5>
@@ -979,7 +979,13 @@
     if (!list) return;
 
     list.style.display = 'grid';
-    list.style.gridTemplateColumns = 'repeat(auto-fit, minmax(230px, 1fr))';
+    function setExportColumnGrid() {
+        list.style.gridTemplateColumns = window.matchMedia('(max-width: 575px)').matches
+            ? 'minmax(0, 1fr)'
+            : 'repeat(2, minmax(0, 1fr))';
+    }
+    setExportColumnGrid();
+    window.addEventListener('resize', setExportColumnGrid);
     list.style.gap = '6px';
 
     var items = Array.from(list.querySelectorAll('[data-export-column-item]'));
