@@ -2,11 +2,11 @@
 
 namespace App\Exports;
 
-use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\WithHeadings;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithMapping;
 
-class UsersExport implements FromCollection, WithHeadings, ShouldAutoSize
+class UsersExport implements FromQuery, WithHeadings, WithMapping
 {
     protected $query;
     protected $selectedColumns;
@@ -127,18 +127,22 @@ class UsersExport implements FromCollection, WithHeadings, ShouldAutoSize
         ];
     }
 
-    public function collection()
+    public function query()
     {
-        return $this->query->map(function ($row) {
-            $formatted = $this->formatRow($row);
-            $ordered = [];
-            foreach ($this->selectedColumns as $column) {
-                if (array_key_exists($column, $formatted)) {
-                    $ordered[] = $formatted[$column];
-                }
+        return $this->query;
+    }
+
+    public function map($row): array
+    {
+        $formatted = $this->formatRow($row);
+        $ordered = [];
+        foreach ($this->selectedColumns as $column) {
+            if (array_key_exists($column, $formatted)) {
+                $ordered[] = $formatted[$column];
             }
-            return $ordered;
-        });
+        }
+
+        return $ordered;
     }
 
     public function headings(): array

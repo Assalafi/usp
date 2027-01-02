@@ -3038,9 +3038,10 @@ class RegistrationController extends Controller
             $query->where('students.' . $key, $value);
         }
 
-        $record = $query->get();
         $selectedColumns = $request->input('columns', []);
-        return Excel::download(new UsersExport($record, $selectedColumns), 'student.xlsx');
+        // Keep large student exports from retaining every spreadsheet cell in PHP memory.
+        config(['excel.cache.driver' => 'batch']);
+        return Excel::download(new UsersExport($query, $selectedColumns), 'student.xlsx');
     }
 
     public function exportCourses(Request $request)
