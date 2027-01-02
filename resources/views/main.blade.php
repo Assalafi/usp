@@ -312,11 +312,15 @@
                                 : null;
                             $isMisSupportCardCentre = $page == 'student id card'
                                 && \App\Support\MisSupportAccess::isSupport($misSupportStaff);
+                            $isBursaryPgPaymentReview = in_array($page, ['verify pg payments', 'verify pg payment detail'], true)
+                                && session('accType') === 'Staff'
+                                && \App\Support\PortalPermission::hasRole('BURSARY OFFICER');
                             if (
                                 session('accType') != 'Admin' &&
                                 session('accType') != 'Student' &&
                                 session('accType') != 'Transfer' &&
                                 !$isMisSupportCardCentre &&
+                                !$isBursaryPgPaymentReview &&
                                 ($page != 'dashboards' &&
                                     $page != 'update password' &&
                                     $page != 'reset password' &&
